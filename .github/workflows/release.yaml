@@ -1,0 +1,52 @@
+name: Release
+
+# Publishes the platform for the cluster. The signature is made in this repository's own job on main:
+# Flux checks only issuer and subject, so a reusable workflow or a branch must never be able to sign.
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # push the artifact
+      id-token: write # keyless cosign
+    env:
+      ARTIFACT: ghcr.io/bnidp/platform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          version: 2026.12.21
+          install_args: --locked
+          cache: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Signed under its commit tag first; `latest`, which the cluster follows, moves only afterwards.
+      - name: Publish, sign, then move latest
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/stage"
+          mise run platform:pack "$RUNNER_TEMP/stage"
+          digest=$(mise x -- flux push artifact "oci://${ARTIFACT}:${GITHUB_SHA}" \
+            --path "$RUNNER_TEMP/stage" --source "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --revision "main@sha1:${GITHUB_SHA}" --output json | mise x -- jq -er .digest)
+          mise x -- cosign sign --yes "${ARTIFACT}@${digest}"
+          mise x -- flux tag artifact "oci://${ARTIFACT}:${GITHUB_SHA}" --tag latest
+          echo "Published \`${ARTIFACT}@${digest}\`" >> "$GITHUB_STEP_SUMMARY"

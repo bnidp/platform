@@ -1,5 +1,4 @@
-# Audit until the placeholder commit below is replaced and the first released app image verifies here
-# without a violation. Then change validationActions to [Deny] and failurePolicy to Fail (enforce).
+# Audit until the first released app image verifies here without a violation. Then change validationActions to [Deny] and failurePolicy to Fail (enforce).
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:
@@ -37,9 +36,8 @@ spec:
           # The releases of app-release.yaml whose signatures count, by commit. Never a pattern: a fork's
           # commit is reachable through the parent repository, so any other ref can be forged. A new
           # release of the workflow is one more line here; drop the old one when no image needs it.
-          # The zeros stand in until bnidp/.github is published.
           identities:
-            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@0000000000000000000000000000000000000000}
+            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@9a4d88e0d63d0efd80a4990630231e0d1665d2d7}
         ctlog:
           url: https://rekor.sigstore.dev
   validations:

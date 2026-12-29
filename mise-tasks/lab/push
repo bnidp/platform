@@ -7,43 +7,7 @@ cd "${ROOT}"
 
 stage="$(mktemp -d)"
 trap 'rm -rf "${stage}"' EXIT
-cp -R clusters components policies "${stage}/"
-
-# check_catalog: what one team's file cannot know about the others.
-check_catalog() {
-  local file team duplicates
-  for file in "$@"; do
-    team="$(yq '.team' "${file}")"
-    [[ "${team}" == "$(basename "${file}" .yaml)" ]] || die "${file}: team is '${team}', it must equal the file name"
-  done
-  duplicates="$(yq --no-doc '.apps[].name' "$@" | sort | uniq -d)"
-  [[ -z "${duplicates}" ]] || die "app in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
-  duplicates="$(yq --no-doc '.members[].name' "$@" | sort | uniq -d)"
-  [[ -z "${duplicates}" ]] || die "person in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
-}
-
-# render_tenants: one file per catalog entry, and a ConfigMap that lists them. The ConfigMap also keeps
-# the directory valid for Kustomize while the catalog is empty.
-render_tenants() {
-  local file team files teams=()
-  mkdir "${stage}/tenants"
-  shopt -s nullglob
-  files=(catalog/teams/*.yaml)
-  shopt -u nullglob
-  if [[ ${#files[@]} -gt 0 ]]; then
-    check_catalog "${files[@]}"
-  fi
-  for file in ${files[@]+"${files[@]}"}; do
-    team="$(basename "${file}" .yaml)"
-    helm template "${team}" charts/team --values "${file}" >"${stage}/tenants/${team}.yaml" ||
-      die "rendering ${file} with charts/team failed"
-    teams+=("${team}")
-  done
-  kubectl create configmap tenants --namespace flux-system \
-    --from-literal "teams=${teams[*]-}" --dry-run=client --output yaml >"${stage}/tenants/tenants.yaml"
-  echo "rendered teams: ${teams[*]-none}"
-}
-render_tenants
+mise-tasks/platform/pack "${stage}"
 
 revision="$(git rev-parse --abbrev-ref HEAD)@sha1:$(git rev-parse HEAD)"
 flux push artifact "oci://localhost:${REGISTRY_PORT}/bnidp/platform:lab" --insecure-registry \

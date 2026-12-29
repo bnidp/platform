@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          version: 2026.12.21
+          install_args: --locked
+          cache: false
+      - name: Lint scripts and workflows
+        run: |
+          git ls-files mise-tasks '*.sh' | xargs mise x -- shellcheck -x
+          mise x -- actionlint
+          mise x -- zizmor --format=github .
+      - name: Assemble the platform and build every directory Flux applies
+        run: |
+          mkdir "$RUNNER_TEMP/stage"
+          mise run platform:pack "$RUNNER_TEMP/stage"
+          find "$RUNNER_TEMP/stage" -name kustomization.yaml -printf '%h\n' | while read -r dir; do
+            mise x -- kubectl kustomize "$dir" > /dev/null || { echo "::error::$dir does not build"; exit 1; }
+          done

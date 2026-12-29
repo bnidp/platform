@@ -1,3 +1,6 @@
+[settings]
+lockfile = true
+
 [tools]
 "aqua:kubernetes-sigs/kind" = "0.33.0"
 "aqua:kubernetes/kubectl" = "1.37.4"
@@ -5,3 +8,7 @@
 "aqua:fluxcd/flux2" = "2.10.2"
 "aqua:mikefarah/yq" = "4.55.1"
 "aqua:jqlang/jq" = "1.8.2"
+"aqua:sigstore/cosign" = "3.1.6"
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:zizmorcore/zizmor" = "1.33.1"
+"aqua:koalaman/shellcheck" = "0.12.0"
