@@ -1,5 +1,6 @@
 team: aurora
 description: Aurora product team, no apps yet
+githubTeamId: 21103029
 members:
   - {name: bob, displayName: Bob}
 quota: {cpu: "2", memory: 4Gi, pods: 30}

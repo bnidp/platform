@@ -7,10 +7,12 @@ cd "${ROOT}"
 
 CA_DIR="${HOME}/.config/bnidp-lab/ca"
 UNSEAL_KEY="${CONFIG_DIR}/openbao-unseal.key"
+APP_KEY="${HOME}/.config/bnidp-lab/github-app/private-key.pem"
 
 for file in root_ca.crt intermediate_ca.crt intermediate_ca.key; do
   [[ -f "${CA_DIR}/${file}" ]] || die "missing ${CA_DIR}/${file}: the lab CA must exist"
 done
+[[ -f "${APP_KEY}" ]] || die "missing ${APP_KEY}: the private key of the GitHub App bnidp-platform"
 
 # create_cluster: kind makes its context the current one; put the user's back.
 create_cluster() {
@@ -51,7 +53,8 @@ install_release() {
 apply_secret_inputs() {
   local apply=(apply --server-side --force-conflicts --field-manager lab-up --filename -)
   kc apply --server-side --force-conflicts --field-manager lab-up \
-    --filename components/cert-manager/namespace.yaml --filename components/openbao/namespace.yaml
+    --filename components/cert-manager/namespace.yaml --filename components/openbao/namespace.yaml \
+    --filename components/crossplane/namespace.yaml
   cat "${CA_DIR}/intermediate_ca.crt" "${CA_DIR}/root_ca.crt" |
     kc --namespace cert-manager-system create secret tls lab-ca --cert /dev/stdin \
       --key "${CA_DIR}/intermediate_ca.key" --dry-run=client --output yaml | kc "${apply[@]}"
@@ -60,6 +63,14 @@ apply_secret_inputs() {
   fi
   kc --namespace openbao-system create secret generic openbao-unseal \
     --from-file "key=${UNSEAL_KEY}" --dry-run=client --output yaml | kc "${apply[@]}"
+  # The key of the GitHub App. The Crossplane provider reads `credentials`; External Secrets makes Kargo's
+  # credential from `privateKey`. IDs of an App are public.
+  jq --null-input --rawfile key "${APP_KEY}" '{
+      apiVersion: "v1", kind: "Secret", metadata: {name: "github-app", namespace: "crossplane-system"},
+      stringData: {
+        privateKey: $key,
+        credentials: ({owner: "bnidp", app_auth: [{id: "5075742", installation_id: "164870573", pem_file: $key}]} | tojson)
+      }}' | kc "${apply[@]}"
   # Public: components that call Kanidm or OpenBao trust it.
   kc --namespace flux-system create configmap lab-root-ca \
     --from-literal "LAB_ROOT_CA=$(base64 <"${CA_DIR}/root_ca.crt" | tr -d '\n')" \
@@ -86,4 +97,3 @@ echo "waiting for Flux to deploy the platform (follow it with: mise run lab:stat
 # `platform` creates the others.
 kc --namespace flux-system wait --for=condition=Ready kustomization/platform --timeout=5m
 kc --namespace flux-system wait --for=condition=Ready kustomization --all --timeout=25m
-mise-tasks/kargo/credentials

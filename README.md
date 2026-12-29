@@ -2,17 +2,19 @@
 
 A multi-tenant container platform on a laptop: kind with Cilium (no kube-proxy), Flux for the
 platform, Argo CD with its UI for teams, Kargo for promotion, Argo Rollouts for canaries, Kanidm for
-sign-in, OpenBao for secrets, VictoriaMetrics to judge canaries and Kyverno as the fence. Everything is Helm and YAML; no Terraform.
+sign-in, OpenBao for secrets, Crossplane for GitHub, VictoriaMetrics to judge canaries and Kyverno as the fence. Everything is Helm and YAML; no Terraform.
 
 | Path | What |
 |---|---|
 | `catalog/teams/` | one file per team: members, quota, apps. The only thing onboarding changes |
 | `charts/team` | what a team gets: namespaces, quotas, network policy, Argo CD and Kargo projects, groups |
+| `charts/github` | what a team gets on GitHub: team, repositories, access. Crossplane applies it |
 | `charts/app` | the golden path for an app, a thin wrapper around [chartpack](https://github.com/cotzo/chartpack) |
 | `components/` | the platform's own parts, one directory each |
 | `policies/` | what admission refuses in team namespaces |
 | `clusters/lab/` | the cluster and the order the components are deployed in |
 | `docs/contracts.md` | names and interfaces; read this first |
+| `docs/onboarding.md` | how a new team or app gets on the platform |
 
 ## Run it
 
@@ -24,6 +26,8 @@ mise run lab:up              # create or update the cluster
 mise run lab:status
 mise run idm:reset-password  # passwords for the people in the catalog
 ```
+
+It also needs the private key of the GitHub App in `~/.config/bnidp-lab/github-app/private-key.pem`.
 
 Then open https://argocd.lab.localhost and https://kargo.lab.localhost.
 

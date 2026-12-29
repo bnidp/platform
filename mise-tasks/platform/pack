@@ -19,13 +19,27 @@ check_catalog() {
   [[ -z "${duplicates}" ]] || die "app in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
   duplicates="$(yq --no-doc '.members[].name' "$@" | sort | uniq -d)"
   [[ -z "${duplicates}" ]] || die "person in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
+  # GitHub does not tell upper from lower case.
+  duplicates="$(yq --no-doc '.members[].github | select(. != null) | downcase' "$@" | sort | uniq -d)"
+  [[ -z "${duplicates}" ]] || die "GitHub login more than once in catalog/teams: ${duplicates//$'\n'/, }"
+}
+
+# render_kargo_credential <team>...: the shared credential for gitops. Kargo gives the project of every team
+# in the annotation a token for gitops, and for no other repository of the App.
+render_kargo_credential() {
+  local scopes
+  scopes="$(jq --null-input --compact-output '[$ARGS.positional[] | {(.): ["gitops"]}] | add // {}' --args "$@")"
+  scopes="${scopes}" yq '.spec.target.template.metadata.annotations["kargo.akuity.io/github-token-scopes"] = strenv(scopes)' \
+    components/kargo-credentials/externalsecret.yaml
 }
 
 # render_tenants: one file per catalog entry, and a ConfigMap that lists them. The ConfigMap also keeps
-# the directory valid for Kustomize while the catalog is empty.
+# the directory valid for Kustomize while the catalog is empty. What a team has on GitHub is a directory
+# of its own: when GitHub or Crossplane is broken, the cluster side of a team must still be deployed.
 render_tenants() {
   local file team files teams=()
-  mkdir "${stage}/tenants"
+  mkdir "${stage}/tenants" "${stage}/github"
+  cp components/crossplane-github/providerconfig.yaml "${stage}/github/"
   shopt -s nullglob
   files=(catalog/teams/*.yaml)
   shopt -u nullglob
@@ -36,8 +50,11 @@ render_tenants() {
     team="$(basename "${file}" .yaml)"
     helm template "${team}" charts/team --values "${file}" >"${stage}/tenants/${team}.yaml" ||
       die "rendering ${file} with charts/team failed"
+    helm template "${team}" charts/github --values "${file}" >"${stage}/github/${team}.yaml" ||
+      die "rendering ${file} with charts/github failed"
     teams+=("${team}")
   done
+  render_kargo_credential ${teams[@]+"${teams[@]}"} >"${stage}/tenants/kargo-credential.yaml"
   kubectl create configmap tenants --namespace flux-system \
     --from-literal "teams=${teams[*]-}" --dry-run=client --output yaml >"${stage}/tenants/tenants.yaml"
   echo "rendered teams: ${teams[*]-none}"

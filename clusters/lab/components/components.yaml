@@ -214,6 +214,76 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
+  name: crossplane
+  namespace: flux-system
+spec:
+  path: ./components/crossplane
+  dependsOn:
+    - name: cilium
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: crossplane-github
+  namespace: flux-system
+spec:
+  path: ./components/crossplane-github
+  dependsOn:
+    - name: crossplane
+  # Healthy means that the kinds of the provider exist, which `github` needs.
+  healthCheckExprs:
+    - apiVersion: pkg.crossplane.io/v1
+      kind: Provider
+      current: status.conditions.exists(c, c.type == 'Healthy' && c.status == 'True')
+    - apiVersion: pkg.crossplane.io/v1
+      kind: Function
+      current: status.conditions.exists(c, c.type == 'Healthy' && c.status == 'True')
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: github
+  namespace: flux-system
+spec:
+  path: ./github
+  dependsOn:
+    - name: crossplane-github
+  # What GitHub answers for one team must not hold up the others: `mise run lab:status` shows it.
+  healthCheckExprs:
+    - apiVersion: platform.bnidp.io/v1alpha1
+      kind: GithubTeam
+      current: "true"
+    - apiVersion: repo.github.m.upbound.io/v1alpha1
+      kind: Repository
+      current: "true"
+    - apiVersion: repo.github.m.upbound.io/v1alpha1
+      kind: RepositoryFile
+      current: "true"
+    - apiVersion: repo.github.m.upbound.io/v1alpha1
+      kind: RepositoryLabel
+      current: "true"
+    - apiVersion: team.github.m.upbound.io/v1alpha1
+      kind: TeamMembership
+      current: "true"
+    - apiVersion: team.github.m.upbound.io/v1alpha1
+      kind: TeamRepository
+      current: "true"
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kargo-credentials
+  namespace: flux-system
+spec:
+  path: ./components/kargo-credentials
+  dependsOn:
+    - name: kargo
+    - name: external-secrets
+    - name: crossplane
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
   name: tenants
   namespace: flux-system
 spec:
@@ -225,6 +295,7 @@ spec:
     - name: argo-rollouts
     - name: victoria-metrics
     - name: kargo
+    - name: kargo-credentials
     - name: external-secrets
     - name: openbao
   # Whether a team's app has a release, or its repository exists, is the team's state, not the platform's.
