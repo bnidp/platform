@@ -288,8 +288,10 @@ spec:
             sourceBranch: ${{ "{{" }} outputs.push.branch {{ "}}" }}
             targetBranch: prod
             title: Deploy {{ $app }} ${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }} to prod
+        # skipped with open-pr when prod already has exactly this version
         - uses: git-wait-for-pr
           as: wait-for-pr
+          if: ${{ "{{" }} success() && status('open-pr') == 'Succeeded' {{ "}}" }}
           config:
             repoURL: {{ $gitops }}
             prNumber: ${{ "{{" }} outputs['open-pr'].pr.id {{ "}}" }}
@@ -301,6 +303,6 @@ spec:
                 namespace: argocd-system
                 sources:
                   - repoURL: {{ $gitops }}
-                    desiredRevision: ${{ "{{" }} outputs{{ if eq $env "staging" }}.push{{ else }}['wait-for-pr']{{ end }}.commit {{ "}}" }}
+                    desiredRevision: ${{ "{{" }} {{ if eq $env "prod" }}outputs['wait-for-pr']?.commit ?? {{ end }}outputs.push.commit {{ "}}" }}
 {{- end }}
 {{- end }}
