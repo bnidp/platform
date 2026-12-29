@@ -1,0 +1,51 @@
+# Onboarding
+
+## A new team, or a new app
+
+1. A member of the organization opens an issue in this repository with the form
+   [New team](https://github.com/bnidp/platform/issues/new?template=new-team.yaml) or
+   [New app](https://github.com/bnidp/platform/issues/new?template=new-app.yaml). Issues are public: no
+   e-mail addresses, nothing secret. If the form does nothing, your membership of the organization is private.
+2. A workflow checks every field and opens a pull request that changes one file in `catalog/teams/`. A
+   mistake is answered on the issue; open a new one, editing starts nothing.
+3. The platform team reviews and merges it. That is the only approval.
+4. Flux and Crossplane create the rest, and the issue gets the links: namespaces, quota, Argo CD and Kargo
+   projects, sign-in group, GitHub team, repository from the template, access, code owners.
+
+Someone who is not yet in the GitHub organization gets an invitation by mail and has to accept it.
+
+## What still needs a person
+
+| Step | Who | Why |
+|---|---|---|
+| First password of a person: `mise run idm:reset-password <name>`, handed over in private | platform team | Kanidm can mail a link, but the lab has no mail server and mail addresses must not be in this public repository. It cannot take GitHub as identity provider: it demands token introspection (RFC 7662), which GitHub does not have |
+| After the first release of an app, make its package public: Package settings, Change visibility | organization owner | GitHub has no API for it. Until then the cluster cannot pull the image |
+
+Once, not per team: `CODEOWNERS` on branch `prod` of `gitops` gives every path without a line of its own to the
+platform team. So a prod pull request of a new team needs both teams, until a pull request there replaces
+the lines of the teams with `/apps/` and no owner. Then the rule that Crossplane makes for each team decides alone.
+
+## The first change
+
+Clone the repository, push a branch, open a pull request, label it `preview`: the preview is
+`https://<app>-pr-<n>.lab.localhost`. After merging, release-please opens a release pull request; merging
+that deploys to staging. Promote to prod in Kargo, then a member of the team approves the pull request in
+`gitops`. Commits follow [Conventional Commits](https://www.conventionalcommits.org/): only `feat` and `fix`
+make a release.
+
+## What an existing app must bring
+
+The platform does not touch the code of a repository that exists. It has to be public and in the
+organization, and its name is the name of the app. Before the request, it needs
+
+- a `Containerfile` at the root that builds for amd64 and arm64 and runs as a non-root user with a read-only
+  root filesystem,
+- the endpoints and ports of [contracts.md](contracts.md#app-repository): `/healthz`, `/readyz`, and
+  `http_requests_total` on port `metrics`. Without that metric every canary is aborted,
+- `deploy/values.yaml` and `values-{preview,staging,prod}.yaml`; `charts/app/check-values.sh <app> deploy` checks them,
+- the workflows `preview`, `release` and `release-please` of
+  [rust-app-template](https://github.com/bnidp/rust-app-template), pinned as they are there: images that another
+  workflow signed are refused in staging and prod,
+- tags `v<major>.<minor>.<patch>` on `main`.
+
+Recommended: squash merges only and `.github/CODEOWNERS` with `* @bnidp/<team>`. The platform sets neither here.

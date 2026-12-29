@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+#MISE description="Turn the body of an onboarding issue into a change of catalog/teams: catalog:request <file>"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+[[ $# -eq 1 && -f "$1" ]] || die "usage: catalog:request <file with the issue body>"
+# Anyone may have written this text. It is only ever data here: compared with patterns, written by jq.
+# Messages name the field and never repeat its value, because they are posted on the issue.
+body="$(tr -d '\r' <"$1")"
+cd "${ROOT}"
+# Ranges like a-z must mean ASCII, whatever the machine speaks.
+export LC_ALL=C
+
+NAME='^[a-z][a-z0-9-]{1,18}[a-z0-9]$'
+APP='^[a-z][a-z0-9-]{1,38}[a-z0-9]$'
+PERSON='^[a-z][a-z0-9]{1,30}$'
+LOGIN='^[a-zA-Z0-9](-?[a-zA-Z0-9]){0,38}$'
+DESCRIPTION='^[a-zA-Z0-9][a-zA-Z0-9 ,.()/-]{0,99}$'
+# Names are written in any alphabet: refuse what means something to YAML, Markdown or a shell instead.
+NOT_IN_DISPLAY_NAME='[]<>@$`"\\{}|*_#&;:![:cntrl:][]'
+
+# An answer could bring headings of its own.
+duplicates="$(awk '/^### / && seen[$0]++' <<<"${body}")"
+[[ -z "${duplicates}" ]] || die "a heading of the form appears more than once"
+
+# field <label>: the answer under that heading of the form, or nothing.
+field() {
+  awk -v heading="### $1" '$0 == heading {on = 1; next} /^### / {on = 0} on && NF' <<<"${body}" |
+    sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | grep --invert-match --line-regexp '_No response_' || true
+}
+
+# matching <label> <pattern>: the answer, which must be one line of that pattern.
+matching() {
+  local value
+  value="$(field "$1")"
+  [[ "${value}" != *$'\n'* && "${value}" =~ $2 ]] || die "'$1' must match $2"
+  printf '%s' "${value}"
+}
+
+trim() {
+  sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<<"$1"
+}
+
+members() {
+  local line name display login rest list='[]' count=0
+  while IFS= read -r line; do
+    IFS=, read -r name display login rest <<<"${line}"
+    name="$(trim "${name}")"
+    login="$(trim "${login}")"
+    display="$(trim "${display}")"
+    [[ -z "${rest}" && "${name}" =~ ${PERSON} && "${login}" =~ ${LOGIN} ]] ||
+      die "every line of 'Members' must be: name, Display Name, github-login (name: ${PERSON})"
+    [[ -n "${display}" && ${#display} -le 100 && ! "${display}" =~ ${NOT_IN_DISPLAY_NAME} ]] ||
+      die "a display name in 'Members' is empty, too long or has special characters"
+    list="$(jq --compact-output --arg name "${name}" --arg display "${display}" --arg login "${login}" \
+      '. + [{name: $name, displayName: $display, github: $login}]' <<<"${list}")"
+    count=$((count + 1))
+  done <<<"$(field Members)"
+  [[ "${count}" -le 20 ]] || die "'Members' has more than 20 lines"
+  printf '%s' "${list}"
+}
+
+# app: the entry of the app, or nothing when the form names none.
+app() {
+  local name source
+  [[ -n "$(field 'App name')" ]] || return 0
+  name="$(matching 'App name' "${APP}")"
+  source="$(field 'Repository')"
+  case "${source}" in
+    "New, from rust-app-template") jq --null-input --compact-output --arg name "${name}" '{name: $name, template: "rust-app-template"}' ;;
+    "Existing repository of this name") jq --null-input --compact-output --arg name "${name}" '{name: $name}' ;;
+    *) die "'Repository' must be one of the offered answers" ;;
+  esac
+}
+
+team="$(matching 'Team name' "${NAME}")"
+file="catalog/teams/${team}.yaml"
+app="$(app)"
+if [[ -n "$(field Members)" ]]; then
+  [[ ! -e "${file}" ]] || die "this team exists already; use the form for another app"
+  description="$(matching 'Description' "${DESCRIPTION}")"
+  members="$(members)"
+  jq --null-input --arg team "${team}" --arg description "${description}" --argjson members "${members}" \
+    --argjson app "${app:-null}" '{team: $team, description: $description, members: $members,
+      quota: {cpu: "2", memory: "4Gi", pods: 30}, apps: ([$app] - [null])}' |
+    yq --input-format json --output-format yaml '.. style = ""' >"${file}"
+else
+  [[ -f "${file}" ]] || die "no such team in the catalog"
+  [[ -n "${app}" ]] || die "'App name' is missing"
+  # As the lines that are there already: {name: x, template: y}. The patterns leave nothing to quote.
+  app="$(jq --raw-output '"{" + (to_entries | map("\(.key): \(.value)") | join(", ")) + "}"' <<<"${app}")" \
+    yq --inplace '.apps += [env(app)]' "${file}"
+fi
+echo "${team}"

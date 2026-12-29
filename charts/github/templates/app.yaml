@@ -1,0 +1,89 @@
+{{- $team := .Values.team }}
+{{- range .Values.apps }}
+{{- $app := .name }}
+---
+apiVersion: repo.github.m.upbound.io/v1alpha1
+kind: Repository
+metadata:
+  name: {{ $app }}
+  namespace: crossplane-system
+  {{- if not .template }}
+  # The name on GitHub: this repository exists. One made from a template has no annotation here, so a
+  # name that is taken fails the creation and the team gets no access to somebody else's repository:
+  # everything below refers to this object and waits for it.
+  annotations:
+    crossplane.io/external-name: {{ $app }}
+  {{- end }}
+spec:
+  {{- include "github.provider" $ | nindent 2 }}
+  {{- if .template }}
+  managementPolicies: [Observe, Create, Update, LateInitialize]
+  # Only for the creation: never compared again, so never changed on an existing repository.
+  initProvider:
+    visibility: public
+    template:
+      - {owner: bnidp, repository: {{ .template }}}
+  forProvider:
+    name: {{ $app }}
+    description: {{ printf "%s, an app of team %s" $app $team | quote }}
+    hasIssues: true
+    hasProjects: false
+    hasWiki: false
+    allowSquashMerge: true
+    allowMergeCommit: false
+    allowRebaseMerge: false
+    deleteBranchOnMerge: true
+  {{- else }}
+  managementPolicies: [Observe]
+  forProvider: {}
+  {{- end }}
+---
+apiVersion: team.github.m.upbound.io/v1alpha1
+kind: TeamRepository
+metadata:
+  name: {{ $app }}
+  namespace: crossplane-system
+spec:
+  {{- include "github.provider" $ | nindent 2 }}
+  forProvider:
+    teamIdRef: {name: {{ $team }}}
+    repositoryRef: {name: {{ $app }}}
+    permission: push
+---
+# A pull request with this label gets a preview environment.
+apiVersion: repo.github.m.upbound.io/v1alpha1
+kind: RepositoryLabel
+metadata:
+  name: {{ $app }}-preview
+  namespace: crossplane-system
+  annotations:
+    crossplane.io/external-name: {{ $app }}:preview
+spec:
+  {{- include "github.provider" $ | nindent 2 }}
+  managementPolicies: [Observe, Create]
+  forProvider:
+    repositoryRef: {name: {{ $app }}}
+    name: preview
+    color: 1d76db
+    description: Deploy this pull request to a preview environment
+{{- if .template }}
+---
+# Create without Update: from then on the file is the team's.
+apiVersion: repo.github.m.upbound.io/v1alpha1
+kind: RepositoryFile
+metadata:
+  name: {{ $app }}-codeowners
+  namespace: crossplane-system
+spec:
+  {{- include "github.provider" $ | nindent 2 }}
+  managementPolicies: [Observe, Create, LateInitialize]
+  forProvider:
+    repositoryRef: {name: {{ $app }}}
+    branch: main
+    file: .github/CODEOWNERS
+    content: |
+      * @bnidp/{{ $team }}
+    commitMessage: "chore: make team {{ $team }} the owner"
+    overwriteOnCreate: false
+{{- end }}
+{{- end }}

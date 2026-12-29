@@ -10,7 +10,8 @@ disagree, fix one of them in the same change.
 - **Helm, not CUE.** Platform components are `HelmRelease` objects or plain YAML. Teams and apps use
   two charts of ours: `charts/team` and `charts/app` (a thin wrapper around chartpack).
 - **No Terraform.** Team resources are rendered from `catalog/teams/<team>.yaml`. OpenBao is
-  configured by its declarative self-initialisation plus one policy templated by namespace.
+  configured by its declarative self-initialisation plus one policy templated by namespace. What is on
+  GitHub is Crossplane objects, rendered from the same file by `charts/github`.
 - **Values and versions in git, not rendered YAML.** Per app and environment `gitops` holds one
   `release.yaml`: version, digest, chart commit, app commit. Argo CD runs Helm on exactly those, so
   previews, staging and prod are rendered the same way. ~~Rendered YAML in git~~: about 250 lines per
@@ -51,17 +52,21 @@ or plain YAML. `clusters/lab/` holds the kind config, the `FluxInstance` and one
 
 ## Catalog: `catalog/teams/<team>.yaml`
 
-This file is the values file of `charts/team`.
+This file is the values file of `charts/team` and `charts/github`. People do not write it: an
+[onboarding issue](onboarding.md) does.
 
 ```yaml
 team: notes                 # ^[a-z][a-z0-9-]{1,18}[a-z0-9]$, equals the file name; platform
                             # namespaces and environment suffixes are refused
 description: Notes product team
 members:                    # Kanidm persons; a person is in one team
-  - {name: alice, displayName: Alice}
+  - {name: alice, displayName: Alice, github: alice-gh}   # github: login, optional; without it the
+                            # person signs in to the platform but is in no GitHub team
+githubTeamId: 1234          # only for a GitHub team that is older than its entry: it is used as it is
 quota: {cpu: "2", memory: 4Gi, pods: 30}   # per environment namespace
 apps:
-  - {name: notes-api}       # repository bnidp/<name>
+  - {name: notes-api}       # repository bnidp/<name>, which exists
+  - {name: notes-web, template: rust-app-template}   # repository that is made from the template
 ```
 
 `charts/team` renders: namespaces (PSA `restricted`), ResourceQuota, LimitRange, default-deny
@@ -69,6 +74,32 @@ CiliumNetworkPolicies, RBAC, ServiceAccount `deployer`, the canary's AnalysisTem
 `destinationServiceAccounts`, an ApplicationSet per environment and one for previews,
 Kargo `Project`, `ProjectConfig`, `PromotionTask`, a `Warehouse` and two `Stage`s per app, Kanidm
 group and persons, and an ESO `SecretStore` per namespace.
+
+## GitHub
+
+`charts/github` renders Crossplane objects in `crossplane-system`, a chart and a Flux `Kustomization` of
+their own: when GitHub or Crossplane is down, the cluster side of a team is still deployed.
+
+| Object | May | So |
+|---|---|---|
+| Repository with `template` | observe, create, update settings | squash only, branches deleted on merge. If the name is taken the creation fails, and the team gets no access |
+| Repository without `template` | observe | nothing in it changes, except the label `preview` when it is missing |
+| `.github/CODEOWNERS`, with `template` only | observe, create | written when it does not exist, then never again |
+| Team | observe, create, update; with `githubTeamId` observe | |
+| Rule `prod: team <team>` in `gitops` | observe, create, update | the team must approve `apps/<team>/**` on `prod`. It adds to the ruleset `prod`, without a bypass |
+| Membership, access of the team to its repositories and to `gitops` | everything | goes away with the catalog entry |
+
+Nothing here has `Delete` for a repository, a team or a rule: what leaves the catalog stays on GitHub.
+
+IDs that GitHub gives live only in the cluster. After `lab:down` and `lab:up`, repositories and teams that were
+made through the catalog exist already, so set `githubTeamId` and remove `template`. Until then
+nothing changes on GitHub; `mise run lab:status` lists them.
+
+The key of the GitHub App is the Secret `github-app` in `crossplane-system`, made by `lab:up`. The provider
+reads it, and External Secrets copies it to Kargo's shared credential, whose `github-token-scopes` follow
+the catalog. No team can read either. The App administers every repository of the organization, so
+whoever holds the key, or controls the provider, controls the organization's repositories and with them
+what the cluster runs.
 
 ## App repository
 

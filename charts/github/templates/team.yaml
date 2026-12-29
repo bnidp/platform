@@ -1,0 +1,50 @@
+{{- $team := .Values.team }}
+{{- /*
+managementPolicies decide what Crossplane may do. Without Delete, GitHub keeps what leaves the catalog.
+LateInitialize belongs to Create: without it the provider does not store the ID of what it created.
+Team membership and access have no such list: they are taken away with the catalog entry.
+*/ -}}
+apiVersion: platform.bnidp.io/v1alpha1
+kind: GithubTeam
+metadata:
+  name: {{ $team }}
+  namespace: crossplane-system
+spec:
+  description: {{ .Values.description | quote }}
+  gitopsRepository: gitops
+  {{- if .Values.githubTeamId }}
+  # the team is older than its catalog entry: used as it is
+  teamId: {{ .Values.githubTeamId | int64 | quote }}
+  managementPolicies: [Observe]
+  {{- else }}
+  managementPolicies: [Observe, Create, Update, LateInitialize]
+  {{- end }}
+---
+# To approve pull requests to prod, a team needs write access; the rulesets of gitops keep it from pushing.
+apiVersion: team.github.m.upbound.io/v1alpha1
+kind: TeamRepository
+metadata:
+  name: gitops.{{ $team }}
+  namespace: crossplane-system
+spec:
+  {{- include "github.provider" . | nindent 2 }}
+  forProvider:
+    teamIdRef: {name: {{ $team }}}
+    repository: gitops
+    permission: push
+{{- range .Values.members }}
+{{- if .github }}
+---
+# Someone outside the organization gets an invitation by mail and is a member after accepting it.
+apiVersion: team.github.m.upbound.io/v1alpha1
+kind: TeamMembership
+metadata:
+  name: {{ .name }}
+  namespace: crossplane-system
+spec:
+  {{- include "github.provider" $ | nindent 2 }}
+  forProvider:
+    teamIdRef: {name: {{ $team }}}
+    username: {{ .github }}
+{{- end }}
+{{- end }}

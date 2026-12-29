@@ -1,0 +1,92 @@
+# The kinds charts/github uses. The provider ships 146; the others stay without a CRD.
+apiVersion: apiextensions.crossplane.io/v1alpha1
+kind: ManagedResourceActivationPolicy
+metadata:
+  name: github
+spec:
+  activate:
+    - repositories.repo.github.m.upbound.io
+    - repositoryfiles.repo.github.m.upbound.io
+    - repositorylabels.repo.github.m.upbound.io
+    - repositoryrulesets.repo.github.m.upbound.io
+    - teams.team.github.m.upbound.io
+    - teammemberships.team.github.m.upbound.io
+    - teamrepositories.team.github.m.upbound.io
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: github
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-upjet-github:v0.24.0@sha256:a782c190493f5cc929c973888f0f74c691ff7b6c456e7a9b9e7d048a72b3f179
+  runtimeConfigRef:
+    name: provider-github
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: provider-github
+spec:
+  serviceAccountTemplate:
+    metadata:
+      name: provider-github
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: package-runtime
+              # No cache of Secrets: it would need the right to read those of every namespace.
+              args: [--no-enable-secret-cache]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests: {cpu: 25m, memory: 128Mi}
+                limits: {memory: 384Mi}
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata:
+  name: patch-and-transform
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/function-patch-and-transform:v0.11.4@sha256:ba0f9df91c4664341da5181237c023d1a236843515107595b609b7b1d8f110b8
+  runtimeConfigRef:
+    name: function
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: function
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: package-runtime
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}

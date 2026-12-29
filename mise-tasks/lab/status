@@ -14,4 +14,10 @@ kc get pods --all-namespaces --output json |
     | select([.status.containerStatuses[]?.ready] | length == 0 or all | not)
     | "  \(.metadata.namespace)/\(.metadata.name) \(.status.phase)"'
 echo
+echo "Objects on GitHub that do not match the catalog:"
+kc --namespace crossplane-system get --output json \
+  githubteams.platform.bnidp.io,repositories.repo.github.m.upbound.io,repositoryfiles.repo.github.m.upbound.io,repositorylabels.repo.github.m.upbound.io,repositoryrulesets.repo.github.m.upbound.io,teams.team.github.m.upbound.io,teammemberships.team.github.m.upbound.io,teamrepositories.team.github.m.upbound.io |
+  jq --raw-output '.items[] | . as $object | [.status.conditions[]? | select((.type == "Synced" or .type == "Ready") and .status != "True")]
+    | select(length > 0) | "  \($object.kind)/\($object.metadata.name) \(map(.message // .reason) | join("; ") | .[0:200])"'
+echo
 docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' "${CLUSTER}-control-plane"

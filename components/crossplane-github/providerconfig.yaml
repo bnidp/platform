@@ -1,0 +1,14 @@
+# Not in this kustomization.yaml: the kind exists only once the provider runs. platform:pack puts it next to
+# the teams' objects. The Secret is made by lab:up.
+apiVersion: github.m.upbound.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: default
+  namespace: crossplane-system
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      name: github-app
+      namespace: crossplane-system
+      key: credentials

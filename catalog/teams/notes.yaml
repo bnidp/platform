@@ -1,5 +1,6 @@
 team: notes
 description: Notes product team
+githubTeamId: 21354726
 members:
   - {name: alice, displayName: Alice}
 quota: {cpu: "2", memory: 4Gi, pods: 30}

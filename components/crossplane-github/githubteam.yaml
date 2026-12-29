@@ -1,0 +1,115 @@
+# A GitHub team and the rule that makes it approve its own directory on branch prod of gitops. These two
+# are composed, unlike the rest of charts/github, because the rule wants the number GitHub gave the team.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: githubteams.platform.bnidp.io
+spec:
+  scope: Namespaced
+  group: platform.bnidp.io
+  names:
+    kind: GithubTeam
+    plural: githubteams
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [description, gitopsRepository, managementPolicies]
+              properties:
+                description: {type: string}
+                gitopsRepository: {type: string}
+                teamId:
+                  type: string
+                  description: Number of a team that exists already; without it the team is created
+                managementPolicies:
+                  type: array
+                  items: {type: string}
+                  description: Of the team. [Observe] leaves an adopted one as it is
+            status:
+              type: object
+              properties:
+                teamId: {type: string}
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: githubteam
+spec:
+  compositeTypeRef:
+    apiVersion: platform.bnidp.io/v1alpha1
+    kind: GithubTeam
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef:
+        name: patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: team
+            base:
+              apiVersion: team.github.m.upbound.io/v1alpha1
+              kind: Team
+              spec:
+                providerConfigRef: {kind: ProviderConfig, name: default}
+                forProvider:
+                  privacy: closed
+            patches:
+              - {fromFieldPath: metadata.name, toFieldPath: metadata.name}
+              - {fromFieldPath: metadata.name, toFieldPath: spec.forProvider.name}
+              - {fromFieldPath: spec.description, toFieldPath: spec.forProvider.description}
+              - {fromFieldPath: spec.managementPolicies, toFieldPath: spec.managementPolicies}
+              - {fromFieldPath: spec.teamId, toFieldPath: "metadata.annotations[crossplane.io/external-name]"}
+              - type: ToCompositeFieldPath
+                fromFieldPath: metadata.annotations[crossplane.io/external-name]
+                toFieldPath: status.teamId
+          - name: prod-approval
+            base:
+              apiVersion: repo.github.m.upbound.io/v1alpha1
+              kind: RepositoryRuleset
+              spec:
+                # Never deleted: without the rule any team could approve what is left in the directory.
+                managementPolicies: [Observe, Create, Update, LateInitialize]
+                providerConfigRef: {kind: ProviderConfig, name: default}
+                forProvider:
+                  target: branch
+                  enforcement: active
+                  conditions:
+                    - refName:
+                        - include: [refs/heads/prod]
+                          exclude: []
+                  rules:
+                    # Adds to the ruleset `prod`, which demands the approval itself, and replaces nothing.
+                    - pullRequest:
+                        - requiredApprovingReviewCount: 0
+                          requiredReviewers:
+                            - minimumApprovals: 1
+                              reviewer:
+                                - type: Team
+            patches:
+              - {fromFieldPath: metadata.name, toFieldPath: metadata.name}
+              - {fromFieldPath: spec.gitopsRepository, toFieldPath: spec.forProvider.repository}
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.name
+                transforms:
+                  - {type: string, string: {type: Format, fmt: "prod: team %s"}}
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.rules[0].pullRequest[0].requiredReviewers[0].filePatterns[0]
+                transforms:
+                  - {type: string, string: {type: Format, fmt: "apps/%s/**"}}
+              # Until GitHub has given the team a number there is no rule to create.
+              - type: FromCompositeFieldPath
+                fromFieldPath: status.teamId
+                toFieldPath: spec.forProvider.rules[0].pullRequest[0].requiredReviewers[0].reviewer[0].id
+                policy: {fromFieldPath: Required}
+                transforms:
+                  - {type: convert, convert: {toType: int64}}

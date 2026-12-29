@@ -1,0 +1,40 @@
+name: New team
+description: Namespaces, sign-in, a GitHub team and, if you like, the first app
+title: "[onboarding] new team"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For members of the organization. This issue is public: no e-mail addresses, nothing secret.
+        A pull request follows in a minute; the platform team approves it, and nothing else is needed.
+  - type: input
+    attributes:
+      label: Team name
+      description: Lower case letters, digits and dashes, 3 to 20 characters. It cannot be changed later.
+      placeholder: payments
+    validations: {required: true}
+  - type: input
+    attributes:
+      label: Description
+      placeholder: Payments product team
+    validations: {required: true}
+  - type: textarea
+    attributes:
+      label: Members
+      description: "One per line: name for sign-in, Display Name, GitHub login. A person is in one team."
+      placeholder: |
+        carol, Carol Example, carol-gh
+    validations: {required: true}
+  - type: input
+    attributes:
+      label: App name
+      description: Optional. It is the name of the repository, the image and the host.
+      placeholder: payments-api
+  - type: dropdown
+    attributes:
+      label: Repository
+      description: Read docs/onboarding.md first when the repository exists already.
+      options:
+        - New, from rust-app-template
+        - Existing repository of this name
+      default: 0
