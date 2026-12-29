@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  # onboarding.yaml starts it: a pull request made with the workflow token starts nothing by itself.
+  workflow_dispatch:
 
 permissions: {}
 
