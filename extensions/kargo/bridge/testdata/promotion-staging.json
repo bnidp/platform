@@ -1,0 +1,303 @@
+{
+  "apiVersion": "kargo.akuity.io/v1alpha1",
+  "kind": "Promotion",
+  "metadata": {
+    "annotations": {
+      "kargo.akuity.io/stage": "notes-api-staging"
+    },
+    "creationTimestamp": "2026-12-29T20:29:23Z",
+    "generateName": "promo-",
+    "generation": 1,
+    "labels": {
+      "kargo.akuity.io/stage": "notes-api-staging"
+    },
+    "name": "notes-api-staging.01mb1qwjs9pnf58611kg6z0421.21b5100",
+    "namespace": "notes"
+  },
+  "spec": {
+    "freight": "21b5100a7dd3b2420e5d6c07bd463334adbbb107",
+    "stage": "notes-api-staging",
+    "steps": [
+      {
+        "as": "write-release::step-1",
+        "config": {
+          "checkout": [
+            {
+              "branch": "main",
+              "path": "./out"
+            }
+          ],
+          "repoURL": "${{ vars.gitopsRepo }}"
+        },
+        "uses": "git-clone"
+      },
+      {
+        "as": "write-release::step-2",
+        "config": {
+          "contents": "# Written by Kargo; Argo CD deploys exactly this.\nversion: \"${{ imageFrom(vars.imageRepo).Tag }}\"\ndigest: \"${{ imageFrom(vars.imageRepo).Digest }}\"\nchartCommit: \"${{ commitFrom(vars.platformRepo).ID }}\" # bnidp/platform, charts/app\nappCommit: \"${{ commitFrom(vars.appRepo).ID }}\" # the app repository, deploy/\n",
+          "overwrite": true,
+          "path": "./out/apps/${{ vars.team }}/${{ vars.app }}/${{ vars.env }}.yaml"
+        },
+        "uses": "file-write"
+      },
+      {
+        "as": "write-release::step-3",
+        "config": {
+          "message": "${{ vars.app }} ${{ vars.env }} ${{ imageFrom(vars.imageRepo).Tag }}",
+          "path": "./out"
+        },
+        "uses": "git-commit"
+      },
+      {
+        "as": "push",
+        "config": {
+          "generateTargetBranch": true,
+          "path": "./out"
+        },
+        "uses": "git-push"
+      },
+      {
+        "as": "open-pr",
+        "config": {
+          "repoURL": "https://github.com/bnidp/gitops.git",
+          "sourceBranch": "${{ outputs.push.branch }}",
+          "targetBranch": "main",
+          "title": "Deploy notes-api ${{ imageFrom(vars.imageRepo).Tag }} to staging"
+        },
+        "uses": "git-open-pr"
+      },
+      {
+        "as": "merge-pr",
+        "config": {
+          "deleteSourceBranch": true,
+          "mergeMethod": "squash",
+          "prNumber": "${{ outputs['open-pr'].pr.id }}",
+          "repoURL": "https://github.com/bnidp/gitops.git",
+          "wait": true
+        },
+        "if": "${{ success() && status('open-pr') == 'Succeeded' }}",
+        "retry": {
+          "errorThreshold": 5,
+          "timeout": "15m0s"
+        },
+        "uses": "git-merge-pr"
+      },
+      {
+        "as": "step-5",
+        "config": {
+          "apps": [
+            {
+              "name": "notes-api-staging",
+              "namespace": "argocd-system",
+              "sources": [
+                {
+                  "desiredRevision": "${{ commitFrom(vars.platformRepo).ID }}",
+                  "repoURL": "https://github.com/bnidp/platform.git"
+                },
+                {
+                  "desiredRevision": "${{ commitFrom(vars.appRepo).ID }}",
+                  "repoURL": "https://github.com/bnidp/notes-api.git"
+                }
+              ]
+            }
+          ]
+        },
+        "retry": {
+          "errorThreshold": 30,
+          "timeout": "15m0s"
+        },
+        "uses": "argocd-update"
+      }
+    ],
+    "vars": [
+      {
+        "name": "team",
+        "value": "notes"
+      },
+      {
+        "name": "app",
+        "value": "notes-api"
+      },
+      {
+        "name": "env",
+        "value": "staging"
+      },
+      {
+        "name": "imageRepo",
+        "value": "ghcr.io/bnidp/notes-api"
+      },
+      {
+        "name": "appRepo",
+        "value": "https://github.com/bnidp/notes-api.git"
+      },
+      {
+        "name": "platformRepo",
+        "value": "https://github.com/bnidp/platform.git"
+      },
+      {
+        "name": "gitopsRepo",
+        "value": "https://github.com/bnidp/gitops.git"
+      }
+    ]
+  },
+  "status": {
+    "currentStep": 6,
+    "finishedAt": "2026-12-29T20:30:46Z",
+    "freight": {
+      "commits": [
+        {
+          "id": "813dc3c71037a69783e8dd7097a9f898c021b05d",
+          "message": "chore(main): release 0.4.0 (#6)",
+          "repoURL": "https://github.com/bnidp/notes-api.git",
+          "tag": "v0.4.0"
+        },
+        {
+          "branch": "main",
+          "id": "c06168687fbeaf7ac9badad4bec8929f0aff61f3",
+          "message": "Make charts/app one chart of our own instead of a wrapper around chartpack (#13)",
+          "repoURL": "https://github.com/bnidp/platform.git"
+        }
+      ],
+      "images": [
+        {
+          "digest": "sha256:f916c437e960c02e8a462ca8a581057a0615d74eb26ed35f9bc9a1a113368eb2",
+          "repoURL": "ghcr.io/bnidp/notes-api",
+          "tag": "v0.4.0"
+        }
+      ],
+      "name": "21b5100a7dd3b2420e5d6c07bd463334adbbb107",
+      "origin": {
+        "kind": "Warehouse",
+        "name": "notes-api"
+      }
+    },
+    "freightCollection": {
+      "id": "5ea3e89f6f398087cd058d24a9a5adc95df264bd",
+      "items": {
+        "Warehouse/notes-api": {
+          "commits": [
+            {
+              "id": "813dc3c71037a69783e8dd7097a9f898c021b05d",
+              "message": "chore(main): release 0.4.0 (#6)",
+              "repoURL": "https://github.com/bnidp/notes-api.git",
+              "tag": "v0.4.0"
+            },
+            {
+              "branch": "main",
+              "id": "c06168687fbeaf7ac9badad4bec8929f0aff61f3",
+              "message": "Make charts/app one chart of our own instead of a wrapper around chartpack (#13)",
+              "repoURL": "https://github.com/bnidp/platform.git"
+            }
+          ],
+          "images": [
+            {
+              "digest": "sha256:f916c437e960c02e8a462ca8a581057a0615d74eb26ed35f9bc9a1a113368eb2",
+              "repoURL": "ghcr.io/bnidp/notes-api",
+              "tag": "v0.4.0"
+            }
+          ],
+          "name": "21b5100a7dd3b2420e5d6c07bd463334adbbb107",
+          "origin": {
+            "kind": "Warehouse",
+            "name": "notes-api"
+          }
+        }
+      }
+    },
+    "healthChecks": [
+      {
+        "config": {
+          "apps": [
+            {
+              "desiredRevisions": [
+                "c06168687fbeaf7ac9badad4bec8929f0aff61f3",
+                "813dc3c71037a69783e8dd7097a9f898c021b05d"
+              ],
+              "name": "notes-api-staging",
+              "namespace": "argocd-system"
+            }
+          ]
+        },
+        "uses": "argocd-update"
+      }
+    ],
+    "phase": "Succeeded",
+    "startedAt": "2026-12-29T20:29:23Z",
+    "state": {
+      "merge-pr": {
+        "commit": "20c33ffadc73cd1460d3d240feee0cbe4f413378"
+      },
+      "open-pr": {
+        "pr": {
+          "id": 9,
+          "url": "https://github.com/bnidp/gitops/pull/9"
+        }
+      },
+      "push": {
+        "branch": "kargo/promotion/notes-api-staging.01mb1qwjs9pnf58611kg6z0421.21b5100",
+        "commit": "e6cf607b8d3affc3c56e6f860d95f2075bf44746",
+        "commitURL": "https://github.com/bnidp/gitops/commit/e6cf607b8d3affc3c56e6f860d95f2075bf44746"
+      },
+      "step-5": {
+        "apps": [
+          {
+            "name": "notes-api-staging",
+            "namespace": "argocd-system"
+          }
+        ]
+      },
+      "write-release::step-1": {
+        "commits": {
+          "./out": "3a5fd1b61073db1c34a74137342c3217d50f9949"
+        }
+      },
+      "write-release::step-3": {
+        "commit": "e6cf607b8d3affc3c56e6f860d95f2075bf44746"
+      }
+    },
+    "stepExecutionMetadata": [
+      {
+        "alias": "write-release::step-1",
+        "finishedAt": "2026-12-29T20:29:24Z",
+        "startedAt": "2026-12-29T20:29:23Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "write-release::step-2",
+        "finishedAt": "2026-12-29T20:29:24Z",
+        "startedAt": "2026-12-29T20:29:24Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "write-release::step-3",
+        "finishedAt": "2026-12-29T20:29:24Z",
+        "startedAt": "2026-12-29T20:29:24Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "push",
+        "finishedAt": "2026-12-29T20:29:26Z",
+        "startedAt": "2026-12-29T20:29:24Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "open-pr",
+        "finishedAt": "2026-12-29T20:29:30Z",
+        "startedAt": "2026-12-29T20:29:26Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "merge-pr",
+        "finishedAt": "2026-12-29T20:29:47Z",
+        "startedAt": "2026-12-29T20:29:30Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "step-5",
+        "finishedAt": "2026-12-29T20:30:46Z",
+        "startedAt": "2026-12-29T20:29:47Z",
+        "status": "Succeeded"
+      }
+    ]
+  }
+}

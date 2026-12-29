@@ -150,6 +150,7 @@ spec:
   path: ./components/argocd
   dependsOn:
     - name: kanidm
+    - name: external-secrets
   # The lab root certificate, base64: public, but particular to this machine (lab:up creates it).
   postBuild:
     substituteFrom:
@@ -190,6 +191,17 @@ spec:
     - apiVersion: kaniop.rs/v1beta1
       kind: KanidmOAuth2Client
       current: has(status.ready) && status.ready
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kargo-bridge
+  namespace: flux-system
+spec:
+  path: ./components/kargo-bridge
+  dependsOn:
+    - name: argocd
+    - name: kargo
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

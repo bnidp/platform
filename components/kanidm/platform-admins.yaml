@@ -20,3 +20,4 @@ spec:
     name: idm
   personAttributes:
     displayname: Platform Admin
+    mail: [platform-admin@idm.lab.localhost]

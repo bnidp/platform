@@ -11,10 +11,12 @@ sign-in, OpenBao for secrets, Crossplane for GitHub, VictoriaMetrics to judge ca
 | `charts/github` | what a team gets on GitHub: team, repositories, access. Crossplane applies it |
 | `charts/app` | the golden path for an app, derived from [chartpack](https://github.com/cotzo/chartpack) |
 | `components/` | the platform's own parts, one directory each |
+| `extensions/kargo` | Kargo's pipelines and promotions inside Argo CD's UI |
 | `policies/` | what admission refuses in team namespaces |
 | `clusters/lab/` | the cluster and the order the components are deployed in |
 | `docs/contracts.md` | names and interfaces; read this first |
 | `docs/onboarding.md` | how a new team or app gets on the platform |
+| `docs/kargo-ui.md` | what teams can do with Kargo inside Argo CD, and its security |
 
 ## Run it
 

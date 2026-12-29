@@ -22,7 +22,7 @@ disagree, fix one of them in the same change.
 
 | Repo | Contents |
 |---|---|
-| `bnidp/platform` | `catalog/ charts/ clusters/ components/ policies/ mise-tasks/ docs/` |
+| `bnidp/platform` | `catalog/ charts/ clusters/ components/ extensions/ policies/ mise-tasks/ docs/` |
 | `bnidp/gitops` | `apps/<team>/<app>/staging.yaml` and `prod.yaml` on `main`, written by Kargo only, by pull request |
 | `bnidp/.github` (local folder `dot-github`) | reusable workflows, Renovate preset, org profile |
 | `bnidp/rust-app-template` | template for `<app>` repos |
@@ -41,7 +41,7 @@ or plain YAML. `clusters/lab/` holds the kind config, the `FluxInstance` and one
 | Environments | `preview`, `staging`, `prod` |
 | Tenant namespaces | `<team>-staging`, `<team>-prod`, `<team>-preview` |
 | Kargo project namespace | `<team>` |
-| Applications namespace | `argocd-system`; Application `<app>-<env>`, AppProject `<team>` |
+| Applications namespace | `argocd-system`; Application `<app>-<env>`, AppProject `<team>`. Application `<team>-pipelines` deploys nothing: [it shows the team's pipelines](kargo-ui.md) |
 | App repo / image | `bnidp/<app>` / `ghcr.io/bnidp/<app>`, tag `v<semver>`, preview `pr-<n>-<full head sha>` |
 | Hosts | prod `<app>.lab.localhost`, staging `<app>-staging.lab.localhost`, preview `<app>-pr-<n>.lab.localhost` |
 | Platform UIs | `argocd.lab.localhost`, `kargo.lab.localhost`, `idm.lab.localhost` |

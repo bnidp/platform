@@ -1,0 +1,318 @@
+/* Argo CD 3.6 has no CSS variables for its theme: these are the colours of argo-ui by theme class. */
+.kargo-ui {
+    --kargo-surface: #fff;
+    --kargo-soft: #eff3f5;
+    --kargo-text: #495763;
+    --kargo-strong: #363c4a;
+    --kargo-muted: #5b6b76;
+    --kargo-border: #ccd6dd;
+    --kargo-link: #006f8a;
+    --kargo-error: #b3323b;
+    color: var(--kargo-text);
+}
+.theme-dark .kargo-ui {
+    --kargo-surface: #303237;
+    --kargo-soft: #28292a;
+    --kargo-text: #dee6eb;
+    --kargo-strong: #fff;
+    --kargo-muted: #a9b8c2;
+    --kargo-border: #495763;
+    --kargo-link: #1fbdd0;
+    --kargo-error: #ff9aa1;
+}
+.kargo-ui:not(.application-status-panel__item) {
+    padding: 18px;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-y: auto;
+}
+.kargo-ui :is(h3, h4, p, dl, ol, pre) {
+    margin: 0;
+}
+.kargo-ui h2 {
+    margin: 0 0 18px;
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--kargo-strong);
+}
+.kargo-ui h3 {
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--kargo-strong);
+}
+.kargo-ui h4 {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--kargo-strong);
+}
+.kargo-ui a,
+.kargo-ui__link {
+    color: var(--kargo-link);
+}
+.kargo-ui a:hover,
+.kargo-ui__link:hover {
+    text-decoration: underline;
+}
+.kargo-ui :is(a, button):focus-visible,
+.kargo-ui__dialog :is(a, button):focus-visible {
+    outline: 2px solid var(--kargo-link);
+    outline-offset: 2px;
+}
+.kargo-ui__link {
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    background: none;
+    border: 0;
+}
+.kargo-ui__link + .kargo-ui__link {
+    margin-left: 12px;
+}
+.kargo-ui button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+.kargo-ui__pipeline {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    margin-bottom: 18px;
+    background: var(--kargo-surface);
+    border-radius: 4px;
+    box-shadow: 1px 2px 3px rgb(0 0 0 / 10%);
+}
+.kargo-ui__pipeline > h4 {
+    margin-top: 12px;
+}
+.kargo-ui__flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-start;
+}
+.kargo-ui__arrow {
+    margin-top: 52px;
+    font-size: 20px;
+    color: var(--kargo-muted);
+}
+.kargo-ui__card {
+    display: flex;
+    flex: 1 1 240px;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+    min-width: 0;
+    padding: 14px;
+    background: var(--kargo-soft);
+    border: 1px solid var(--kargo-border);
+    border-radius: 4px;
+}
+.kargo-ui__card > div[aria-live] {
+    align-self: stretch;
+}
+.kargo-ui__card > div[aria-live]:empty,
+.kargo-ui__card > p:empty {
+    display: none;
+}
+.kargo-ui__tag {
+    padding: 1px 8px;
+    margin-left: 8px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--kargo-text);
+    border: 1px solid var(--kargo-border);
+    border-radius: 10px;
+}
+.kargo-ui__version {
+    font-size: 24px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--kargo-strong);
+}
+.kargo-ui__active {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+    align-self: stretch;
+    padding-top: 8px;
+    border-top: 1px solid var(--kargo-border);
+}
+.kargo-ui__details {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-self: stretch;
+    min-width: 0;
+}
+.kargo-ui__steps {
+    padding: 0;
+    list-style: none;
+}
+.kargo-ui__steps li {
+    padding: 2px 0;
+}
+.kargo-ui__status {
+    display: inline-flex;
+    gap: 6px;
+    align-items: baseline;
+}
+.kargo-ui__tone--good {
+    color: #18be94;
+}
+.kargo-ui__tone--bad {
+    color: #e96d76;
+}
+.kargo-ui__tone--busy {
+    color: #0dadea;
+}
+.kargo-ui__tone--wait {
+    color: #f4c030;
+}
+.kargo-ui__tone--idle {
+    color: var(--kargo-muted);
+}
+.kargo-ui__muted {
+    font-size: 13px;
+    color: var(--kargo-muted);
+}
+.kargo-ui pre {
+    padding: 8px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-size: 12px;
+    color: var(--kargo-text);
+    background: var(--kargo-surface);
+    border: 1px solid var(--kargo-border);
+    border-radius: 4px;
+}
+.kargo-ui .kargo-ui__error,
+.kargo-ui__dialog .kargo-ui__error {
+    color: var(--kargo-error);
+}
+.kargo-ui__pr {
+    align-self: stretch;
+    padding: 8px 10px;
+    font-weight: 500;
+    background: var(--kargo-surface);
+    border-left: 4px solid #f4c030;
+    border-radius: 2px;
+}
+.kargo-ui__pr--merged {
+    border-color: #18be94;
+}
+.kargo-ui__pr--closed {
+    border-color: #e96d76;
+}
+.kargo-ui__external {
+    margin-left: 4px;
+    font-size: 0.75em;
+}
+.kargo-ui__notice {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 12px 14px;
+    margin-bottom: 18px !important;
+    background: var(--kargo-surface);
+    border-left: 4px solid var(--kargo-border);
+    border-radius: 2px;
+}
+.kargo-ui__notice--bad {
+    border-color: #e96d76;
+}
+.kargo-ui__grow {
+    flex: 1;
+}
+.kargo-ui__empty {
+    padding: 30px;
+    text-align: center;
+}
+.kargo-ui__scroll {
+    overflow-x: auto;
+}
+.kargo-ui__table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+}
+.kargo-ui__table :is(th, td) {
+    padding: 8px 12px 8px 0;
+    text-align: left;
+    vertical-align: top;
+    font-weight: 400;
+    color: var(--kargo-text);
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--kargo-border);
+}
+.kargo-ui__table tbody th {
+    font-weight: 500;
+    color: var(--kargo-strong);
+}
+.kargo-ui__table thead th {
+    font-size: 13px;
+    color: var(--kargo-muted);
+    white-space: nowrap;
+}
+.kargo-ui__table :is(thead, tbody, tr) {
+    background: none;
+    border: 0;
+}
+.kargo-ui__dialog {
+    width: min(520px, calc(100vw - 40px));
+    padding: 24px;
+    color: var(--kargo-text);
+    background: var(--kargo-surface);
+    border: 1px solid var(--kargo-border);
+    border-radius: 4px;
+}
+.kargo-ui__dialog::backdrop {
+    background: rgb(0 0 0 / 50%);
+}
+.kargo-ui__dialog p {
+    margin-top: 12px;
+}
+.kargo-ui__facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 16px;
+    margin-top: 12px !important;
+}
+.kargo-ui__facts :is(dt, dd) {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--kargo-text);
+}
+.kargo-ui__facts dd {
+    font-weight: 500;
+    color: var(--kargo-strong);
+}
+.kargo-ui__buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+.kargo-ui label.kargo-ui__label {
+    font-weight: 600;
+    color: var(--kargo-muted);
+}
+.kargo-ui__summary {
+    font-size: 16px;
+    text-align: left;
+}
+.kargo-ui__hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+    .kargo-ui .fa-spin {
+        animation: none;
+    }
+}
