@@ -30,3 +30,23 @@ Selector of the pods of this release, the same labels chartpack puts on its pods
 app.kubernetes.io/instance: {{ .Release.Name }}
 platform.bnidp.io/app: {{ .Values.platform.app }}
 {{- end }}
+
+{{/*
+The steps and the analysis of a canary, as in values.yaml: guard.yaml compares the two, so a team
+cannot shorten the canary or leave the analysis out.
+*/}}
+{{- define "app.canary" -}}
+steps:
+  - setWeight: 20
+  - pause: {duration: 60s}
+  - setWeight: 50
+  - pause: {duration: 60s}
+  - setWeight: 100
+analysis:
+  templates:
+    - templateName: canary
+  startingStep: 1
+  args:
+    - name: canary-hash
+      valueFrom: {podTemplateHashValue: Latest}
+{{- end }}

@@ -2,7 +2,7 @@
 
 A multi-tenant container platform on a laptop: kind with Cilium (no kube-proxy), Flux for the
 platform, Argo CD with its UI for teams, Kargo for promotion, Argo Rollouts for canaries, Kanidm for
-sign-in, OpenBao for secrets and Kyverno as the fence. Everything is Helm and YAML; no Terraform.
+sign-in, OpenBao for secrets, VictoriaMetrics to judge canaries and Kyverno as the fence. Everything is Helm and YAML; no Terraform.
 
 | Path | What |
 |---|---|

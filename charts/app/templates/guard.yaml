@@ -46,8 +46,8 @@ copy-pasted value can never ship an image, host or label the platform did not de
 {{- fail "app.workloads.rollout.strategy.blueGreen: the platform rolls out with canary only" }}
 {{- end }}
 {{- if eq $p.env "preview" }}
-{{- if or $strategy.canary.steps $strategy.canary.trafficRouting }}
-{{- fail (printf "preview is a plain rollout: app.workloads.rollout.strategy.canary must be {steps: []}, got %s" (toJson $strategy)) }}
+{{- if or $strategy.canary.steps $strategy.canary.trafficRouting $strategy.canary.analysis }}
+{{- fail (printf "preview is a plain rollout: app.workloads.rollout.strategy.canary must be {steps: [], analysis: null}, got %s" (toJson $strategy)) }}
 {{- end }}
 {{- else }}
 {{- $canary := $strategy.canary }}
@@ -62,5 +62,11 @@ copy-pasted value can never ship an image, host or label the platform did not de
 {{- end }}
 {{- if ne (dig "trafficRouting" "plugins" "argoproj-labs/gatewayAPI" "httpRoute" "" $canary) $name }}
 {{- fail (printf "strategy.canary.trafficRouting.plugins.argoproj-labs/gatewayAPI.httpRoute must be %q" $name) }}
+{{- end }}
+{{- $expected := include "app.canary" . | fromYaml }}
+{{- range $key := list "steps" "analysis" }}
+{{- if ne (toJson (index $canary $key)) (toJson (index $expected $key)) }}
+{{- fail (printf "strategy.canary.%s is set by the platform: expected %s, got %s" $key (toJson (index $expected $key)) (toJson (index $canary $key))) }}
+{{- end }}
 {{- end }}
 {{- end }}

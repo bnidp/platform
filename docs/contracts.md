@@ -65,7 +65,7 @@ apps:
 ```
 
 `charts/team` renders: namespaces (PSA `restricted`), ResourceQuota, LimitRange, default-deny
-CiliumNetworkPolicies, RBAC, ServiceAccount `deployer`, AppProject with
+CiliumNetworkPolicies, RBAC, ServiceAccount `deployer`, the canary's AnalysisTemplate, AppProject with
 `destinationServiceAccounts`, an ApplicationSet per environment and one for previews,
 Kargo `Project`, `ProjectConfig`, `PromotionTask`, a `Warehouse` and two `Stage`s per app, Kanidm
 group and persons, and an ESO `SecretStore` per namespace.
@@ -76,11 +76,49 @@ group and persons, and an ESO `SecretStore` per namespace.
 sit under the key `app`. Teams never set the image tag, the host or platform labels: these arrive as
 `platform.{team,env,app,version,digest,host}` plus the chartpack paths derived from them
 (`charts/app/README.md`). App container is `app`, HTTP port is named `http`,
-probes are `/healthz` and `/readyz`, metrics on port `metrics`.
+probes are `/healthz` and `/readyz`, metrics on port `metrics` (see Metrics).
 
 `charts/app` defaults to an Argo Rollout canary, traffic-weighted through the Gateway API plugin
 (`argoproj-labs/gatewayAPI`) on HTTPRoute `<app>` between Services `<app>-stable` and
 `<app>-canary`. Argo CD ignores the HTTPRoute backend weights.
+
+## Metrics
+
+What an app must expose, in any language: `GET /metrics` on the container port named `metrics`, in the
+Prometheus text format, with
+
+| Name | Type | Labels |
+|---|---|---|
+| `http_requests_total` | counter | `route`: the route template (`/v1/notes/{id}`, not the path); `status`: the three-digit code |
+
+It counts every answered request on port `http`, **including the kubelet's** to `/healthz` and
+`/readyz`: that is how an idle app differs from one that measures nothing. Every 5xx must be counted,
+also those of middleware. More labels and metrics are welcome (the Rust template adds `method` and
+`http_request_duration_seconds`); a target with more than 5000 samples is not scraped.
+
+VictoriaMetrics scrapes the pods of tenant namespaces every 5 seconds and keeps 7 days. It sets
+`namespace`, `pod`, `app`, `team`, `env` and `pod_template_hash`; the same label from an app becomes
+`exported_<label>`. Only the Argo Rollouts controller can query it.
+
+## Canary
+
+Staging and prod: 20% for 60 s, 50% for 60 s, then 100%: about 2 minutes, plus the start of the new
+pods. The first version of an app in an environment, and previews, have no canary and no analysis.
+
+From 20 s after the canary pods are ready, every 10 s, AnalysisTemplate `canary` (`charts/team`) looks
+at the canary pods only. The steps, the analysis and the provider are the platform's; a team's values
+that change them fail the render.
+
+| Situation | Decision |
+|---|---|
+| 5% or more of the canary's requests since its start are 5xx, probes not counted | abort at the first such measurement. With little traffic one 5xx is enough |
+| No traffic, but the probes are counted | pass: an idle app must be able to roll out. The version is then **not** tested by requests |
+| No `http_requests_total` with these labels, or the pods cannot be scraped | abort: no signal is not a good signal |
+| VictoriaMetrics does not answer | abort at the fourth error in a row, 30 to 50 s later; a restart takes less. An outage that starts in the last minute of a canary can go unnoticed |
+
+An abort sends all traffic back to the stable version, and the Application is `Degraded`. The Rollout
+stays aborted until the next version, or until a platform admin retries it
+(`kubectl argo rollouts retry rollout <app>`).
 
 ## Promotion
 

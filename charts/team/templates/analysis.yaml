@@ -1,0 +1,47 @@
+{{- /*
+The background analysis charts/app names in every canary. It is here and not in charts/app: it is the
+same for every app of a namespace, and a team's deployer needs no right to write AnalysisTemplates.
+*/ -}}
+{{- range $env := list "staging" "prod" }}
+{{- $ns := printf "%s-%s" $.Values.team $env }}
+{{- /* Only the new pods: the hash is of the newest ReplicaSet. */}}
+{{- $canary := printf `namespace="%s",pod_template_hash="{{args.canary-hash}}"` $ns }}
+{{- $requests := printf `%s,route!~"|/healthz|/readyz"` $canary }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary
+  namespace: {{ $ns }}
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    # Fails when the canary is not scraped or does not count its requests as docs/contracts.md says.
+    # An idle app passes: the kubelet's probes are requests too.
+    - name: metrics-present
+      initialDelay: 20s
+      interval: 10s
+      # When VictoriaMetrics does not answer: abort at the fourth error in a row, a restart takes less.
+      consecutiveErrorLimit: 3
+      successCondition: len(result) == 1 && result[0] > 0
+      provider:
+        prometheus:
+          address: http://victoria-metrics.victoria-metrics-system.svc:8428
+          timeout: 5
+          query: count(http_requests_total{ {{- $canary }},status=~"[1-5]..",route!=""})
+    # Counted since the canary pods started. Without a request other than a probe there is no result,
+    # and nothing to hold against the version.
+    - name: server-errors
+      initialDelay: 20s
+      interval: 10s
+      consecutiveErrorLimit: 3
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] < 0.05
+      provider:
+        prometheus:
+          address: http://victoria-metrics.victoria-metrics-system.svc:8428
+          timeout: 5
+          query: |
+            (sum(http_requests_total{ {{- $requests }},status=~"5.."}) or vector(0))
+            / sum(http_requests_total{ {{- $requests }}})
+{{- end }}

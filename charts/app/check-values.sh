@@ -24,7 +24,7 @@ for env in preview staging prod; do
   elif [[ $env == preview ]]; then
     name="$app-pr-1" version="pr-1-$(printf '0%.0s' {1..40})" host="$app-pr-1.lab.localhost"
     tag=$version
-    rollout="{replicaCount: 1, strategy: {canary: {steps: []}}}"
+    rollout="{replicaCount: 1, strategy: {canary: {steps: [], analysis: null}}}"
   fi
   # a preview runs a tag, so the schema refuses a digest there
   pin=()
