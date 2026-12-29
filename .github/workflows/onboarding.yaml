@@ -28,6 +28,7 @@ jobs:
       pull-requests: write # open the pull request
       issues: write # answer on the issue
       actions: write # start CI on the branch
+      statuses: write # report its result
     env:
       ISSUE: ${{ github.event.issue.number }}
       BRANCH: onboarding/issue-${{ github.event.issue.number }}
@@ -87,7 +88,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TEAM: ${{ steps.change.outputs.team }}
 
-      # The required check `check` must be on the head commit of the pull request.
+      # GitHub does not count a run started this way as the required check `check`, and the run of the
+      # pull request itself waits for a click. So the result is reported as a status of the same commit,
+      # only after CI has passed on exactly that commit.
       - name: Run CI on the branch
         run: |
           set -euo pipefail
@@ -104,6 +107,10 @@ jobs:
             echo "CI failed: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$run" | tee "$RUNNER_TEMP/error" >&2
             exit 1
           fi
+          [[ "$(gh run view "$run" --json headSha,conclusion --jq '.headSha + " " + .conclusion')" == "$sha success" ]] ||
+            { echo "CI ran on another commit" | tee "$RUNNER_TEMP/error" >&2; exit 1; }
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/$sha" -f state=success -f context=check \
+            -f description="CI passed" -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$run" > /dev/null
         env:
           GH_TOKEN: ${{ github.token }}
 
