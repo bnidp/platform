@@ -42,5 +42,5 @@ spec:
           url: https://rekor.sigstore.dev
   validations:
     - expression: >-
-        images.containers.map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
+        (images.containers + images.initContainers).map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
       message: The image is not signed by an accepted release of bnidp/.github app-release.yaml.
