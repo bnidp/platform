@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+#MISE description="Create the lab, or bring an existing one up to date with this checkout"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+cd "${ROOT}"
+
+CA_DIR="${HOME}/.config/bnidp-lab/ca"
+UNSEAL_KEY="${CONFIG_DIR}/openbao-unseal.key"
+
+for file in root_ca.crt intermediate_ca.crt intermediate_ca.key; do
+  [[ -f "${CA_DIR}/${file}" ]] || die "missing ${CA_DIR}/${file}: the lab CA must exist"
+done
+
+# create_cluster: kind makes its context the current one; put the user's back.
+create_cluster() {
+  local previous
+  if previous="$(kubectl config current-context 2>/dev/null)"; then
+    kind create cluster --config clusters/lab/kind.yaml
+    kubectl config use-context "${previous}"
+  else
+    kind create cluster --config clusters/lab/kind.yaml
+    kubectl config unset current-context
+  fi
+}
+
+# start_registry: the container Flux pulls the platform artifact from.
+start_registry() {
+  local state
+  state="$(docker ps --all --filter "name=^${REGISTRY}$" --format '{{.State}}')"
+  case "${state}" in
+    running) ;;
+    "")
+      docker run --detach --name "${REGISTRY}" --restart unless-stopped --network kind \
+        --memory 128m --publish "127.0.0.1:${REGISTRY_PORT}:5000" \
+        docker.io/library/registry:3.1.5
+      ;;
+    *) docker start "${REGISTRY}" ;;
+  esac
+}
+
+# install_release <component>: install a chart Flux needs to exist first, with the values Flux will use.
+install_release() {
+  local file="components/$1/helmrelease.yaml" name namespace url chart
+  name="$(yq 'select(.kind == "HelmRelease") | .metadata.name' "${file}")"
+  namespace="$(yq 'select(.kind == "HelmRelease") | .metadata.namespace' "${file}")"
+  if [[ -n "$(helm list --kube-context "${CONTEXT}" --namespace "${namespace}" --filter "^${name}\$" --deployed --short)" ]]; then
+    echo "release ${namespace}/${name} exists; Flux keeps it up to date"
+    return
+  fi
+  url="$(yq 'select(.kind == "OCIRepository") | .spec.url' "${file}")"
+  if [[ -n "${url}" ]]; then
+    chart=("${url}"
+      --version "$(yq 'select(.kind == "OCIRepository") | .spec.ref.tag' "${file}")")
+  else
+    chart=("$(yq 'select(.kind == "HelmRelease") | .spec.chart.spec.chart' "${file}")"
+      --version "$(yq 'select(.kind == "HelmRelease") | .spec.chart.spec.version' "${file}")"
+      --repo "$(yq 'select(.kind == "HelmRepository") | .spec.url' "${file}")")
+  fi
+  yq 'select(.kind == "HelmRelease") | .spec.values | explode(.)' "${file}" |
+    helm upgrade --install "${name}" "${chart[@]}" --kube-context "${CONTEXT}" \
+      --namespace "${namespace}" --create-namespace --values - --wait --timeout 10m
+}
+
+# apply_secret_inputs: what must not be in git. Server-side apply leaves no copy of a key in an annotation.
+apply_secret_inputs() {
+  local apply=(apply --server-side --force-conflicts --field-manager lab-up --filename -)
+  kc apply --server-side --force-conflicts --field-manager lab-up \
+    --filename components/cert-manager/namespace.yaml --filename components/openbao/namespace.yaml
+  cat "${CA_DIR}/intermediate_ca.crt" "${CA_DIR}/root_ca.crt" |
+    kc --namespace cert-manager-system create secret tls lab-ca --cert /dev/stdin \
+      --key "${CA_DIR}/intermediate_ca.key" --dry-run=client --output yaml | kc "${apply[@]}"
+  if [[ ! -f "${UNSEAL_KEY}" ]]; then
+    (umask 077 && mkdir -p "${CONFIG_DIR}" && openssl rand -out "${UNSEAL_KEY}" 32)
+  fi
+  kc --namespace openbao-system create secret generic openbao-unseal \
+    --from-file "key=${UNSEAL_KEY}" --dry-run=client --output yaml | kc "${apply[@]}"
+  # Public: components that call Kanidm or OpenBao trust it.
+  kc --namespace flux-system create configmap lab-root-ca \
+    --from-literal "LAB_ROOT_CA=$(base64 <"${CA_DIR}/root_ca.crt" | tr -d '\n')" \
+    --dry-run=client --output yaml | kc "${apply[@]}"
+}
+
+clusters="$(kind get clusters)"
+if ! grep --quiet --line-regexp "${CLUSTER}" <<<"${clusters}"; then
+  create_cluster
+fi
+start_registry
+
+install_release cilium
+kc wait --for=condition=Ready node --all --timeout=5m
+# kubeadm starts two replicas; one node needs one.
+kc --namespace kube-system scale deployment/coredns --replicas=1
+install_release flux-operator
+apply_secret_inputs
+mise-tasks/lab/push
+
+kc apply --server-side --force-conflicts --field-manager lab-up --filename clusters/lab/flux-instance.yaml
+kc --namespace flux-system wait --for=condition=Ready fluxinstance/flux --timeout=5m
+kc apply --server-side --force-conflicts --field-manager lab-up --kustomize clusters/lab
+
+echo "waiting for Flux to deploy the platform (follow it with: mise run lab:status)"
+# `platform` creates the others.
+kc --namespace flux-system wait --for=condition=Ready kustomization/platform --timeout=5m
+kc --namespace flux-system wait --for=condition=Ready kustomization --all --timeout=25m

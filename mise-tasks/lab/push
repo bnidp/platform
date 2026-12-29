@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+#MISE description="Pack this checkout, with the rendered teams, and let Flux deploy it"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+cd "${ROOT}"
+
+stage="$(mktemp -d)"
+trap 'rm -rf "${stage}"' EXIT
+cp -R clusters components policies "${stage}/"
+
+# check_catalog: what one team's file cannot know about the others.
+check_catalog() {
+  local file team duplicates
+  for file in "$@"; do
+    team="$(yq '.team' "${file}")"
+    [[ "${team}" == "$(basename "${file}" .yaml)" ]] || die "${file}: team is '${team}', it must equal the file name"
+  done
+  duplicates="$(yq --no-doc '.apps[].name' "$@" | sort | uniq -d)"
+  [[ -z "${duplicates}" ]] || die "app in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
+  duplicates="$(yq --no-doc '.members[].name' "$@" | sort | uniq -d)"
+  [[ -z "${duplicates}" ]] || die "person in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
+}
+
+# render_tenants: one file per catalog entry, and a ConfigMap that lists them. The ConfigMap also keeps
+# the directory valid for Kustomize while the catalog is empty.
+render_tenants() {
+  local file team files teams=()
+  mkdir "${stage}/tenants"
+  shopt -s nullglob
+  files=(catalog/teams/*.yaml)
+  shopt -u nullglob
+  if [[ ${#files[@]} -gt 0 ]]; then
+    check_catalog "${files[@]}"
+  fi
+  for file in ${files[@]+"${files[@]}"}; do
+    team="$(basename "${file}" .yaml)"
+    helm template "${team}" charts/team --values "${file}" >"${stage}/tenants/${team}.yaml" ||
+      die "rendering ${file} with charts/team failed"
+    teams+=("${team}")
+  done
+  kubectl create configmap tenants --namespace flux-system \
+    --from-literal "teams=${teams[*]-}" --dry-run=client --output yaml >"${stage}/tenants/tenants.yaml"
+  echo "rendered teams: ${teams[*]-none}"
+}
+render_tenants
+
+revision="$(git rev-parse --abbrev-ref HEAD)@sha1:$(git rev-parse HEAD)"
+flux push artifact "oci://localhost:${REGISTRY_PORT}/bnidp/platform:lab" --insecure-registry \
+  --path "${stage}" --source https://github.com/bnidp/platform --revision "${revision}"
+
+# The first lab:up pushes before Flux and its source exist.
+crd="$(kc get crd ocirepositories.source.toolkit.fluxcd.io --ignore-not-found --output name)"
+[[ -n "${crd}" ]] || exit 0
+source="$(kc --namespace flux-system get ocirepository platform --ignore-not-found --output name)"
+[[ -n "${source}" ]] || exit 0
+flux --context "${CONTEXT}" reconcile kustomization platform --with-source

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="Show what Flux deployed, unhealthy pods and memory"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+
+kc --namespace flux-system get kustomizations
+echo
+kc get helmreleases --all-namespaces
+echo
+echo "Pods that are not ready:"
+kc get pods --all-namespaces --output json |
+  jq --raw-output '.items[] | select(.status.phase != "Succeeded")
+    | select([.status.containerStatuses[]?.ready] | length == 0 or all | not)
+    | "  \(.metadata.namespace)/\(.metadata.name) \(.status.phase)"'
+echo
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' "${CLUSTER}-control-plane" "${REGISTRY}"
