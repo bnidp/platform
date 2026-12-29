@@ -1,0 +1,22 @@
+# Administrators of Argo CD and Kargo. Set a password with `mise run idm:reset-password platform-admin`.
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmGroup
+metadata:
+  name: platform
+  namespace: kanidm-system
+spec:
+  kanidmRef:
+    name: idm
+  members:
+    - platform-admin
+---
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmPersonAccount
+metadata:
+  name: platform-admin
+  namespace: kanidm-system
+spec:
+  kanidmRef:
+    name: idm
+  personAttributes:
+    displayname: Platform Admin

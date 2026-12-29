@@ -1,0 +1,76 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: argo-rollouts
+  namespace: argo-rollouts-system
+spec:
+  interval: 1h
+  url: oci://ghcr.io/argoproj/argo-helm/argo-rollouts
+  ref:
+    tag: 2.44.2
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: argo-rollouts
+  namespace: argo-rollouts-system
+spec:
+  interval: 1h
+  timeout: 10m
+  chartRef:
+    kind: OCIRepository
+    name: argo-rollouts
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+  values:
+    controller:
+      replicas: 1
+      resources:
+        requests: {cpu: 20m, memory: 64Mi}
+        limits: {memory: 256Mi}
+      initContainers:
+        - name: gateway-api-plugin
+          image: ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:v0.18.0
+          command: [cp, /bin/rollouts-plugin-trafficrouter-gatewayapi, /plugins/]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: plugins, mountPath: /plugins}
+      volumes:
+        - name: plugins
+          emptyDir: {}
+      volumeMounts:
+        - {name: plugins, mountPath: /plugins}
+      trafficRouterPlugins:
+        - name: argoproj-labs/gatewayAPI
+          location: file:///plugins/rollouts-plugin-trafficrouter-gatewayapi
+    podSecurityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    # Only the Gateway API is used for traffic.
+    providerRBAC:
+      providers:
+        istio: false
+        smi: false
+        ambassador: false
+        awsLoadBalancerController: false
+        awsAppMesh: false
+        traefik: false
+        apisix: false
+        contour: false
+        glooPlatform: false
+        gatewayAPI: true

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lab-root-ca
+  namespace: kargo-system
+binaryData:
+  ca.crt: ${LAB_ROOT_CA}

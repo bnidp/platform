@@ -1,0 +1,16 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kargo
+  namespace: kargo-system
+spec:
+  parentRefs:
+    - name: lab
+      namespace: envoy-gateway-system
+      sectionName: kargo
+  hostnames:
+    - kargo.lab.localhost
+  rules:
+    - backendRefs:
+        - name: kargo-api
+          port: 80

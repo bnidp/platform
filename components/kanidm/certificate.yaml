@@ -1,0 +1,18 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: idm
+  namespace: kanidm-system
+spec:
+  secretName: idm-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: lab-ca
+  dnsNames:
+    - idm.lab.localhost
+    - idm.kanidm-system.svc
+    - idm.kanidm-system.svc.cluster.local
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always

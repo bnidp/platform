@@ -1,0 +1,16 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: TLSRoute
+metadata:
+  name: idm
+  namespace: kanidm-system
+spec:
+  parentRefs:
+    - name: lab
+      namespace: envoy-gateway-system
+      sectionName: idm
+  hostnames:
+    - idm.lab.localhost
+  rules:
+    - backendRefs:
+        - name: idm
+          port: 8443

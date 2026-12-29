@@ -1,0 +1,187 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: argocd
+  namespace: argocd-system
+spec:
+  interval: 1h
+  url: oci://ghcr.io/argoproj/argo-helm/argo-cd
+  ref:
+    tag: 10.20.14
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: argocd
+  namespace: argocd-system
+spec:
+  interval: 1h
+  timeout: 10m
+  chartRef:
+    kind: OCIRepository
+    name: argocd
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+  values:
+    fullnameOverride: argocd
+    global:
+      domain: argocd.lab.localhost
+      networkPolicy:
+        create: false
+    dex:
+      enabled: false
+    notifications:
+      enabled: false
+    configs:
+      params:
+        # The Gateway terminates TLS.
+        server.insecure: true
+      cm:
+        admin.enabled: false
+        application.sync.impersonation.enabled: true
+        oidc.config: |
+          name: Kanidm
+          issuer: https://idm.lab.localhost/oauth2/openid/argocd
+          clientID: argocd
+          enablePKCEAuthentication: true
+          requestedScopes: [openid, profile, email, groups_spn]
+        # Only the kinds tenants use. The controller caches nothing else and has no right to read it.
+        resource.inclusions: |
+          - apiGroups: [""]
+            kinds: [ConfigMap, PersistentVolumeClaim, Pod, Service, ServiceAccount]
+            clusters: ["*"]
+          - apiGroups: [apps]
+            kinds: [Deployment, ReplicaSet, StatefulSet]
+            clusters: ["*"]
+          - apiGroups: [batch]
+            kinds: [CronJob, Job]
+            clusters: ["*"]
+          - apiGroups: [autoscaling]
+            kinds: [HorizontalPodAutoscaler]
+            clusters: ["*"]
+          - apiGroups: [policy]
+            kinds: [PodDisruptionBudget]
+            clusters: ["*"]
+          - apiGroups: [networking.k8s.io]
+            kinds: [NetworkPolicy]
+            clusters: ["*"]
+          - apiGroups: [cilium.io]
+            kinds: [CiliumNetworkPolicy]
+            clusters: ["*"]
+          - apiGroups: [gateway.networking.k8s.io]
+            kinds: [HTTPRoute]
+            clusters: ["*"]
+          - apiGroups: [argoproj.io]
+            kinds: [AnalysisRun, AnalysisTemplate, Experiment, Rollout]
+            clusters: ["*"]
+          - apiGroups: [external-secrets.io]
+            kinds: [ExternalSecret]
+            clusters: ["*"]
+      rbac:
+        policy.default: ""
+        policy.csv: |
+          g, platform@idm.lab.localhost, role:admin
+    # Read the tenant kinds, and act only as a team's ServiceAccount `deployer`, whose own Role says
+    # what a sync may write. No platform namespace has a `deployer`.
+    controller:
+      clusterRoleRules: &tenantAccess
+        enabled: true
+        rules:
+          - apiGroups: [""]
+            resources: [configmaps, persistentvolumeclaims, pods, services, serviceaccounts]
+            verbs: [get, list, watch]
+          - apiGroups: [apps]
+            resources: [deployments, replicasets, statefulsets]
+            verbs: [get, list, watch]
+          - apiGroups: [batch]
+            resources: [cronjobs, jobs]
+            verbs: [get, list, watch]
+          - apiGroups: [autoscaling]
+            resources: [horizontalpodautoscalers]
+            verbs: [get, list, watch]
+          - apiGroups: [policy]
+            resources: [poddisruptionbudgets]
+            verbs: [get, list, watch]
+          - apiGroups: [networking.k8s.io]
+            resources: [networkpolicies]
+            verbs: [get, list, watch]
+          - apiGroups: [cilium.io]
+            resources: [ciliumnetworkpolicies]
+            verbs: [get, list, watch]
+          - apiGroups: [gateway.networking.k8s.io]
+            resources: [httproutes]
+            verbs: [get, list, watch]
+          - apiGroups: [argoproj.io]
+            resources: [analysisruns, analysistemplates, experiments, rollouts]
+            verbs: [get, list, watch]
+          - apiGroups: [external-secrets.io]
+            resources: [externalsecrets]
+            verbs: [get, list, watch]
+          # Events and logs in the UI.
+          - apiGroups: [""]
+            resources: [events]
+            verbs: [list]
+          - apiGroups: [""]
+            resources: [pods/log]
+            verbs: [get]
+          - apiGroups: [""]
+            resources: [serviceaccounts]
+            resourceNames: [deployer]
+            verbs: [impersonate]
+      resources:
+        requests: {cpu: 50m, memory: 192Mi}
+        limits: {memory: 768Mi}
+    server:
+      clusterRoleRules: *tenantAccess
+      extensions:
+        enabled: true
+        extensionList:
+          - name: rollout-extension
+            env:
+              - name: EXTENSION_URL
+                value: https://github.com/argoproj-labs/rollout-extension/releases/download/v0.4.5/extension.tar
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {memory: 128Mi}
+      # Trust the lab CA, in addition to the system roots, to reach Kanidm.
+      env:
+        - {name: SSL_CERT_DIR, value: /etc/lab-ca}
+      volumes:
+        - name: lab-ca
+          configMap:
+            name: lab-root-ca
+      volumeMounts:
+        - {name: lab-ca, mountPath: /etc/lab-ca, readOnly: true}
+      resources:
+        requests: {cpu: 20m, memory: 96Mi}
+        limits: {memory: 256Mi}
+    repoServer:
+      copyutil:
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {memory: 128Mi}
+      resources:
+        requests: {cpu: 20m, memory: 96Mi}
+        limits: {memory: 512Mi}
+    applicationSet:
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 256Mi}
+    redis:
+      image:
+        # The chart's default, ECR Public, has refused anonymous pulls here.
+        repository: docker.io/library/redis
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}
+        limits: {memory: 128Mi}
+    redisSecretInit:
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}
+        limits: {memory: 128Mi}

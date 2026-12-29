@@ -1,0 +1,99 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: kargo
+  namespace: kargo-system
+spec:
+  interval: 1h
+  url: oci://ghcr.io/akuity/kargo-charts/kargo
+  ref:
+    tag: 1.12.10
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kargo
+  namespace: kargo-system
+spec:
+  interval: 1h
+  timeout: 10m
+  chartRef:
+    kind: OCIRepository
+    name: kargo
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+  values:
+    global:
+      securityContext:
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+        seccompProfile:
+          type: RuntimeDefault
+    api:
+      host: kargo.lab.localhost
+      # The Gateway terminates TLS.
+      tls:
+        enabled: false
+        terminatedUpstream: true
+      adminAccount:
+        enabled: false
+      # Projects and their credentials come from git and OpenBao, not from the UI.
+      secretManagementEnabled: false
+      oidc:
+        enabled: true
+        issuerURL: https://idm.lab.localhost/oauth2/openid/kargo
+        clientID: kargo
+        cliClientID: kargo
+        additionalScopes: [groups_spn]
+        usernameClaim: preferred_username
+        admins:
+          claims:
+            groups: [platform@idm.lab.localhost]
+      # Trust the lab CA, in addition to the system roots, to reach Kanidm. The chart's own `cabundle`
+      # runs a root init container, which Pod Security refuses.
+      env:
+        - {name: SSL_CERT_DIR, value: /etc/lab-ca}
+      volumes:
+        - name: lab-ca
+          configMap:
+            name: lab-root-ca
+      volumeMounts:
+        - {name: lab-ca, mountPath: /etc/lab-ca, readOnly: true}
+      argocd:
+        urls:
+          "": https://argocd.lab.localhost
+      resources:
+        requests: {cpu: 20m, memory: 64Mi}
+        limits: {memory: 256Mi}
+    controller:
+      argocd:
+        namespace: argocd-system
+        # A Role in that namespace instead of a ClusterRole on every Application.
+        watchArgocdNamespaceOnly: true
+      resources:
+        requests: {cpu: 20m, memory: 128Mi}
+        limits: {memory: 512Mi}
+    managementController:
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 256Mi}
+    webhooksServer:
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 256Mi}
+    garbageCollector:
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 256Mi}
+    # GitHub cannot reach a laptop: Kargo polls.
+    externalWebhooksServer:
+      enabled: false

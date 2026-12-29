@@ -1,0 +1,22 @@
+# Kargo signs in from the browser with PKCE and has no client secret.
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmOAuth2Client
+metadata:
+  name: kargo
+  namespace: kargo-system
+spec:
+  kanidmRef:
+    name: idm
+    namespace: kanidm-system
+  displayname: Kargo
+  origin: https://kargo.lab.localhost
+  redirectUrl:
+    - https://kargo.lab.localhost/login
+  public: true
+  # Kargo only accepts RS256; Kanidm signs with ES256 otherwise.
+  jwtLegacyCryptoEnable: true
+  # For `kargo login --sso`.
+  allowLocalhostRedirect: true
+  scopeMap:
+    - group: idm_all_persons
+      scopes: [openid, profile, email, groups_spn]

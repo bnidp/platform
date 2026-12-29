@@ -1,0 +1,11 @@
+# Argo CD creates a `default` project that allows everything. Teams have their own; this one allows
+# nothing.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd-system
+spec:
+  description: Locked. Applications belong to their team's project.
+  sourceRepos: []
+  destinations: []
