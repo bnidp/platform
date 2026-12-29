@@ -7,6 +7,7 @@
     "team": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$",
+      "not": {"pattern": "^(default|platform)$|^kube-|-(system|staging|prod|preview)$"},
       "description": "team must match ^[a-z][a-z0-9-]{1,18}[a-z0-9]$ and equal the file name"
     },
     "description": {"type": "string", "minLength": 1},

@@ -8,7 +8,7 @@ metadata:
   name: {{ $team }}
   namespace: argocd-system
 spec:
-  description: {{ .Values.description }}
+  description: {{ .Values.description | quote }}
   sourceRepos:
     - {{ $gitops }}
     - {{ $platform }}

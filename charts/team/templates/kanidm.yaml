@@ -9,7 +9,7 @@ metadata:
 spec:
   kanidmRef:
     name: idm
-  description: {{ .Values.description }}
+  description: {{ .Values.description | quote }}
   # exact list: removing a person from the catalog removes them from the group
   members:
     {{- range .Values.members }}
@@ -26,5 +26,5 @@ spec:
   kanidmRef:
     name: idm
   personAttributes:
-    displayname: {{ .displayName }}
+    displayname: {{ .displayName | quote }}
 {{- end }}

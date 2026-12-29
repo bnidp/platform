@@ -51,7 +51,8 @@ or plain YAML. `clusters/lab/` holds the kind config, the `FluxInstance` and one
 This file is the values file of `charts/team`.
 
 ```yaml
-team: notes                 # ^[a-z][a-z0-9-]{1,18}[a-z0-9]$, equals the file name
+team: notes                 # ^[a-z][a-z0-9-]{1,18}[a-z0-9]$, equals the file name; platform
+                            # namespaces and environment suffixes are refused
 description: Notes product team
 members:                    # Kanidm persons; a person is in one team
   - {name: alice, displayName: Alice}
@@ -70,7 +71,8 @@ group and persons, and an ESO `SecretStore` per namespace.
 
 `deploy/values.yaml` plus `deploy/values-<env>.yaml` are values of `charts/app`; chartpack values
 sit under the key `app`. Teams never set the image tag, the host or platform labels: these arrive as
-`platform.{team,env,app,version,digest,host}`. App container is `app`, HTTP port is named `http`,
+`platform.{team,env,app,version,digest,host}` plus the chartpack paths derived from them
+(`charts/app/README.md`). App container is `app`, HTTP port is named `http`,
 probes are `/healthz` and `/readyz`, metrics on port `metrics`.
 
 `charts/app` defaults to an Argo Rollout canary, traffic-weighted through the Gateway API plugin
@@ -85,11 +87,13 @@ probes are `/healthz` and `/readyz`, metrics on port `metrics`.
    `apps/<team>/<app>/` to branch `staging` of `gitops`.
 4. `prod` takes Freight verified in staging and opens a PR to branch `prod`. The PR is opened by the
    GitHub App, so a person can approve it. Kargo waits for the merge.
+   Until its first promotion an Application reports a comparison error: its branch path is missing.
 5. Argo CD syncs the branch as ServiceAccount `deployer` of the target namespace.
 
 ## Rules
 
-- Images by digest in staging and prod. Kyverno (CEL policies only) verifies the signature:
+- Images by digest in staging and prod, as `<tag>@<digest>` (chartpack has no digest field).
+  Kyverno (CEL policies only) verifies the signature:
   issuer `https://token.actions.githubusercontent.com`, workflow
   `bnidp/.github/.github/workflows/app-release.yaml`.
 - Every chart version is pinned; Renovate moves it. Actions are pinned by SHA.
