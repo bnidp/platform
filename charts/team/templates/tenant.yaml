@@ -12,6 +12,9 @@ metadata:
     platform.bnidp.io/tenant: "true"
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
+  annotations:
+    # the hostnames policy tenant-route-hostnames allows
+    platform.bnidp.io/apps: "{{ range $i, $app := $.Values.apps }}{{ if $i }},{{ end }}{{ $app.name }}{{ end }}"
 ---
 apiVersion: v1
 kind: ResourceQuota
