@@ -37,7 +37,7 @@ spec:
           # commit is reachable through the parent repository, so any other ref can be forged. A new
           # release of the workflow is one more line here; drop the old one when no image needs it.
           identities:
-            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@9a4d88e0d63d0efd80a4990630231e0d1665d2d7}
+            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@2b8223a6d6dfe3ba9426637be5a44d44641a13c2}
         ctlog:
           url: https://rekor.sigstore.dev
   validations:
