@@ -47,3 +47,87 @@ spec:
             - port: {{ $ports.metrics.port | quote }}
               protocol: TCP
 {{- end }}
+{{- if and .Values.calledBy (ne .Values.workloadType "Rollout") }}
+{{- fail (printf "calledBy: a %s has no port http that could be called" .Values.workloadType) }}
+{{- end }}
+{{- /* Nobody calls a preview: it comes and goes, so it has no URL to declare. */}}
+{{- if and .Values.calledBy (ne .Values.platform.env "preview") }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  {{- include "app.metadata" (dict "root" . "suffix" "from-apps") | nindent 2 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ include "app.name" . }}
+      platform.bnidp.io/app: {{ .Values.platform.app }}
+  ingress:
+    - fromEndpoints:
+        {{- range $caller := .Values.calledBy }}
+        {{- /* The calls of a preview go to staging. */}}
+        {{- range $env := eq $.Values.platform.env "staging" | ternary (list "staging" "preview") (list $.Values.platform.env) }}
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ dir $caller }}-{{ $env }}
+            app.kubernetes.io/name: app
+            platform.bnidp.io/app: {{ base $caller }}
+        {{- end }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - port: {{ $ports.http.port | quote }}
+              protocol: TCP
+{{- end }}
+{{- if .Values.calls }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  {{- include "app.metadata" (dict "root" . "suffix" "to-apps") | nindent 2 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ include "app.name" . }}
+      platform.bnidp.io/app: {{ .Values.platform.app }}
+  egress:
+    # No port: only the other app knows its number, and its own policy admits calls to that one only.
+    - toEndpoints:
+        {{- range .Values.calls }}
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ dir . }}-{{ include "app.callEnv" $ }}
+            app.kubernetes.io/name: app
+            platform.bnidp.io/app: {{ base . }}
+        {{- end }}
+{{- end }}
+{{- if .Values.internet }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  {{- include "app.metadata" (dict "root" . "suffix" "to-internet") | nindent 2 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ include "app.name" . }}
+      platform.bnidp.io/app: {{ .Values.platform.app }}
+  egress:
+    - toFQDNs:
+        {{- range .Values.internet }}
+        - matchName: {{ . }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}
+    # Cilium learns the addresses of those names from the answers it passes on. Any name, as the
+    # namespace's policy allow-dns: a refused query would end the search through the cluster's domains.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}
+          rules:
+            dns:
+              - matchPattern: "*"
+{{- end }}

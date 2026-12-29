@@ -34,3 +34,8 @@ autoscaling:
 pdb: {}         # used with more than one replica; maxUnavailable: 1 unless set
 
 hooks: {}
+
+database: {}    # postgres: {} makes one
+calls: []       # <team>/<app> this app calls
+calledBy: []    # <team>/<app> that may call this one
+internet: []    # host names it may reach on port 443

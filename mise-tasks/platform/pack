@@ -33,6 +33,17 @@ render_kargo_credential() {
     components/kargo-credentials/externalsecret.yaml
 }
 
+# watch_tenants <team>...: the operator for databases works, and has rights, in the namespaces of the teams only.
+watch_tenants() {
+  local team namespaces=()
+  for team in "$@"; do
+    namespaces+=("${team}-staging" "${team}-prod" "${team}-preview")
+  done
+  namespaces="$(IFS=,; echo "${namespaces[*]}")" \
+    yq --inplace '(select(.kind == "HelmRelease") | .spec.values.config.data.WATCH_NAMESPACE) = strenv(namespaces)' \
+    "${stage}/components/cloudnative-pg/helmrelease.yaml"
+}
+
 # render_tenants: one file per catalog entry, and a ConfigMap that lists them. The ConfigMap also keeps
 # the directory valid for Kustomize while the catalog is empty. What a team has on GitHub is a directory
 # of its own: when GitHub or Crossplane is broken, the cluster side of a team must still be deployed.
@@ -55,6 +66,9 @@ render_tenants() {
     teams+=("${team}")
   done
   render_kargo_credential ${teams[@]+"${teams[@]}"} >"${stage}/tenants/kargo-credential.yaml"
+  if [[ ${#teams[@]} -gt 0 ]]; then
+    watch_tenants "${teams[@]}"
+  fi
   kubectl create configmap tenants --namespace flux-system \
     --from-literal "teams=${teams[*]-}" --dry-run=client --output yaml >"${stage}/tenants/tenants.yaml"
   echo "rendered teams: ${teams[*]-none}"

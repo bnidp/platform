@@ -1,0 +1,132 @@
+suite: Database, calls and internet access
+values: [values-prod.yaml]
+tests:
+  - it: gives the app and its hooks a database, made before the hooks run
+    set:
+      database.postgres: {}
+      hooks.migrate: {when: before, containers: {migrate: {args: [migrate]}}}
+    asserts:
+      - template: database.yaml
+        documentSelector: &cluster {path: kind, value: Cluster}
+        equal: {path: metadata.name, value: notes-api-db}
+      - template: database.yaml
+        documentSelector: *cluster
+        equal: {path: 'metadata.annotations["argocd.argoproj.io/sync-wave"]', value: "-2"}
+      - template: database.yaml
+        documentSelector: *cluster
+        equal: {path: spec.instances, value: 1}
+      - template: database.yaml
+        documentSelector: *cluster
+        equal: {path: spec.storage.size, value: 1Gi}
+      - template: rollout.yaml
+        equal:
+          path: spec.template.spec.containers[0].env
+          value: &env
+            - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: notes-api-db-app, key: uri}}}
+      - template: hook.yaml
+        equal: {path: "spec.template.spec.containers[0].env", value: *env}
+
+  # policies/images.yaml and policies/databases.yaml accept this image only; CI compares them.
+  - it: runs the PostgreSQL of the platform, without a superuser
+    template: database.yaml
+    documentSelector: *cluster
+    set:
+      database.postgres: {storage: 5Gi, instances: 2}
+    asserts:
+      - matchRegex: {path: spec.imageName, pattern: '^ghcr\.io/cloudnative-pg/postgresql:[^@]+@sha256:[0-9a-f]{64}$'}
+      - equal: {path: spec.enableSuperuserAccess, value: false}
+      - equal: {path: spec.instances, value: 2}
+      - equal: {path: spec.storage.size, value: 5Gi}
+
+  - it: lets only the app and its hooks, the operator and its own instances reach the database
+    template: database.yaml
+    documentIndex: 1
+    set:
+      database.postgres: {}
+    asserts:
+      - equal: {path: spec.endpointSelector.matchLabels, value: {cnpg.io/cluster: notes-api-db}}
+      - lengthEqual: {path: spec.ingress, count: 3}
+      - equal:
+          path: spec.ingress[0]
+          value:
+            fromEndpoints:
+              - matchLabels: {app.kubernetes.io/instance: notes-api, platform.bnidp.io/app: notes-api}
+              - matchLabels: {app.kubernetes.io/instance: notes-api-hook, platform.bnidp.io/app: notes-api}
+            toPorts: [{ports: [{port: "5432", protocol: TCP}]}]
+
+  - it: keeps the database of prod when the setting or the app goes
+    template: database.yaml
+    documentSelector: {path: metadata.name, value: notes-api-db, matchMany: true}
+    set:
+      database.postgres: {}
+    asserts:
+      - equal: {path: 'metadata.annotations["argocd.argoproj.io/sync-options"]', value: "Prune=false,Delete=false"}
+
+  - it: has no database where values-<env>.yaml takes it away
+    set:
+      database.postgres: null
+    asserts:
+      - template: database.yaml
+        hasDocuments: {count: 0}
+      - template: rollout.yaml
+        notExists: {path: "spec.template.spec.containers[0].env"}
+
+  - it: opens calls to the same environment and tells the app where
+    set:
+      calls: [payments/payments-api]
+    asserts:
+      - template: networkpolicy.yaml
+        documentSelector: {path: metadata.name, value: notes-api-to-apps}
+        equal:
+          path: spec.egress[0].toEndpoints
+          value:
+            - matchLabels:
+                k8s:io.kubernetes.pod.namespace: payments-prod
+                app.kubernetes.io/name: app
+                platform.bnidp.io/app: payments-api
+      - template: rollout.yaml
+        equal:
+          path: spec.template.spec.containers[0].env
+          value: [{name: PAYMENTS_API_URL, value: http://payments-api-stable.payments-prod.svc}]
+
+  - it: admits callers of the same environment on port http only
+    template: networkpolicy.yaml
+    documentSelector: &callers {path: metadata.name, value: notes-api-from-apps}
+    set:
+      calledBy: [payments/payments-api]
+      containers.app.ports.http.port: 8000
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - fromEndpoints:
+                - matchLabels:
+                    k8s:io.kubernetes.pod.namespace: payments-prod
+                    app.kubernetes.io/name: app
+                    platform.bnidp.io/app: payments-api
+              toPorts: [{ports: [{port: "8000", protocol: TCP}]}]
+
+  - it: admits previews of a caller in staging
+    template: networkpolicy.yaml
+    documentSelector: *callers
+    set:
+      platform.env: staging
+      calledBy: [payments/payments-api]
+    asserts:
+      - equal:
+          path: spec.ingress[0].fromEndpoints[0].matchLabels["k8s:io.kubernetes.pod.namespace"]
+          value: payments-staging
+      - equal:
+          path: spec.ingress[0].fromEndpoints[1].matchLabels["k8s:io.kubernetes.pod.namespace"]
+          value: payments-preview
+
+  - it: reaches the declared hosts on port 443, through the DNS proxy
+    template: networkpolicy.yaml
+    documentSelector: {path: metadata.name, value: notes-api-to-internet}
+    set:
+      internet: [api.github.com]
+    asserts:
+      - equal:
+          path: spec.egress[0]
+          value: {toFQDNs: [{matchName: api.github.com}], toPorts: [{ports: [{port: "443", protocol: TCP}]}]}
+      - equal: {path: "spec.egress[1].toPorts[0].rules.dns", value: [{matchPattern: "*"}]}

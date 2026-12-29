@@ -24,6 +24,10 @@ config:
     db: {data: [{secretKey: password, remoteRef: {key: db, property: password}}]}   # kv/<namespace>/db
 workloads:
   rollout: {replicaCount: 2}
+database: {postgres: {}}                  # DATABASE_URL in container `app` and in hooks
+calls: [payments/payments-api]            # PAYMENTS_API_URL in container `app`
+calledBy: [aurora/aurora-web]
+internet: [api.github.com]
 ```
 
 | Key | What |
@@ -39,8 +43,11 @@ workloads:
 | `autoscaling.hpa` | `enabled minReplicas maxReplicas metrics behavior`. The cluster has no metrics API yet, so an HPA only keeps `minReplicas` |
 | `pdb` | `minAvailable` or `maxUnavailable` (default 1), used with more than one replica |
 | `hooks.<name>` | a Job with `containers`, `backoffLimit` and `activeDeadlineSeconds`; `when: before` the workload is updated, or `after` it is healthy. It can run more than once per release, so it must be repeatable |
+| `database.postgres` | a PostgreSQL database of the app's own, in every environment: `storage` (`1Gi`), `instances` (1 to 3, default 1). `null` in `values-<env>.yaml` leaves it out there. [Database](../../docs/contracts.md#database) |
+| `calls`, `calledBy` | `<team>/<app>` this app calls, and that may call it. Both sides must say so. [Calls](../../docs/contracts.md#calls) |
+| `internet` | exact host names the app may reach on port 443. [Internet](../../docs/contracts.md#internet) |
 
-A preview always has one replica, no canary and no HPA.
+A preview always has one replica, no canary and no HPA, and one database instance.
 
 ## What is not here
 
@@ -52,6 +59,8 @@ Job is a hook. StatefulSets are not offered.
 - The selector and pod labels must stay as they are: a selector is immutable, and a changed pod template
   restarts every app. Nothing that changes with the version of the chart may be in the pod template.
 - A new kind also goes into `team.appKinds` of `charts/team`; CI compares the two.
+- PostgreSQL is `app.postgresImage` in `templates/_helpers.tpl`. A new image first goes into `policies/images.yaml`
+  and `policies/databases.yaml`, next to the old one, which stays until no release uses it.
 - `mise x -- untt charts/app` runs the tests. `check-values.sh <app> <deploy directory>` is what the CI of an
   app runs, with the chart on `main`.
 - A release that names an older chart commit keeps the chart, and the canary, of that commit.

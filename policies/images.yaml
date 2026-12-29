@@ -1,10 +1,12 @@
+# Pods only: a Rollout, Deployment or Job cannot run an image without one. The exception is a database: a pod
+# that the CloudNativePG operator itself makes, of the images below only. (Its Jobs, which only an upgrade to
+# another PostgreSQL major uses, are refused: their pods are made by the Job controller, like a team's.)
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   name: tenant-image-registry
 spec:
   validationActions: [Deny]
-  # Pods only: a Rollout, Deployment or Job cannot run an image without one.
   autogen:
     podControllers:
       controllers: []
@@ -23,9 +25,33 @@ spec:
         (object.spec.containers
         + object.spec.?initContainers.orValue([])
         + object.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+    # What an update leaves as it was has been admitted before: the garbage collector, too, updates pods.
+    - name: admittedImages
+      expression: >-
+        request.operation == 'CREATE' ? [] : (oldObject.spec.containers
+        + oldObject.spec.?initContainers.orValue([])
+        + oldObject.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+    - name: admittedLabels
+      expression: "request.operation == 'CREATE' ? {} : oldObject.metadata.?labels.orValue({})"
+    # Also in databases.yaml. The operator's image starts every instance.
+    - name: databaseImages
+      expression: >-
+        ['ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e',
+        'ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d']
+    - name: isDatabase
+      expression: >-
+        request.userInfo.username == 'system:serviceaccount:cloudnative-pg-system:cloudnative-pg'
+        && variables.images.all(i, i in variables.databaseImages)
   validations:
-    - expression: variables.images.all(i, i.startsWith('ghcr.io/bnidp/'))
+    - expression: >-
+        variables.isDatabase
+        || variables.images.all(i, i.startsWith('ghcr.io/bnidp/') || i in variables.admittedImages)
       message: Tenant images must come from ghcr.io/bnidp/.
+    # Network policies tell a database by these labels.
+    - expression: >-
+        variables.isDatabase
+        || object.metadata.?labels.orValue({}).all(k, v, !k.startsWith('cnpg.io/') || variables.admittedLabels[?k] == optional.of(v))
+      message: Labels cnpg.io/ are for the pods of a database.
 ---
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy

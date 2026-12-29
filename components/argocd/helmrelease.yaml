@@ -94,6 +94,9 @@ spec:
           - apiGroups: [external-secrets.io]
             kinds: [ExternalSecret]
             clusters: ["*"]
+          - apiGroups: [postgresql.cnpg.io]
+            kinds: [Cluster]
+            clusters: ["*"]
       rbac:
         # Only lets a request through to kargo-bridge. Argo CD also demands that the user may see the
         # Application, and the bridge decides who may promote.
@@ -136,6 +139,9 @@ spec:
             verbs: [get, list, watch]
           - apiGroups: [external-secrets.io]
             resources: [externalsecrets]
+            verbs: [get, list, watch]
+          - apiGroups: [postgresql.cnpg.io]
+            resources: [clusters]
             verbs: [get, list, watch]
           # Events and logs in the UI.
           - apiGroups: [""]

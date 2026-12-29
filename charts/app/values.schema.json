@@ -56,7 +56,7 @@
         "labels": {
           "type": "object",
           "additionalProperties": {"type": "string"},
-          "propertyNames": {"not": {"pattern": "^(platform\\.bnidp\\.io|app\\.kubernetes\\.io)/"}}
+          "propertyNames": {"not": {"pattern": "^(platform\\.bnidp\\.io|app\\.kubernetes\\.io|cnpg\\.io)/"}}
         }
       }
     },
@@ -66,6 +66,33 @@
     "autoscaling": {"$ref": "#/$defs/autoscaling"},
     "pdb": {"$ref": "#/$defs/pdb"},
     "hooks": {"$ref": "#/$defs/hooks"},
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "postgres": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "storage": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$", "description": "1Gi unless set; it cannot be changed later in this lab"},
+            "instances": {"enum": [1, 2, 3], "description": "1 unless set; a preview always has 1"}
+          }
+        }
+      }
+    },
+    "calls": {"$ref": "#/$defs/apps"},
+    "calledBy": {"$ref": "#/$defs/apps"},
+    "internet": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]$",
+        "not": {"pattern": "\\.(svc|local|localhost|internal)$"},
+        "description": "an exact host name on the internet, reached on port 443: no URL, port, wildcard or address"
+      }
+    },
     "app": {
       "type": "object",
       "description": "Deprecated layout, see templates/_legacy.tpl: the same values, plus the paths charts/team passes for the older chart",
@@ -105,6 +132,15 @@
     }
   },
   "$defs": {
+    "apps": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]/[a-z][a-z0-9-]{1,38}[a-z0-9]$",
+        "description": "<team>/<app>, both as in catalog/teams"
+      }
+    },
     "workloadType": {"enum": ["Rollout", "Deployment", "CronJob"]},
     "container": {
       "type": "object",

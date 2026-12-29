@@ -1,0 +1,71 @@
+# Cilium adds up what policies allow, so one that a team's deployer could write would undo the default-deny.
+# This admits what charts/app and charts/team render, and nothing wider.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: tenant-network-policies
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform.bnidp.io/tenant: "true"
+    resourceRules:
+      - apiGroups: [cilium.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [ciliumnetworkpolicies]
+  variables:
+    - name: env
+      expression: namespaceObject.metadata.?labels[?'platform.bnidp.io/env'].orValue('')
+    # Calls stay in their environment; those of a preview go to staging.
+    - name: callers
+      expression: "{'staging': ['staging', 'preview'], 'prod': ['prod']}[?variables.env].orValue([])"
+    - name: called
+      expression: "{'staging': ['staging'], 'prod': ['prod'], 'preview': ['staging']}[?variables.env].orValue([])"
+    - name: ingress
+      expression: object.?spec.?ingress.orValue([])
+    - name: egress
+      expression: object.?spec.?egress.orValue([])
+    - name: peers
+      expression: >-
+        variables.ingress.map(r, r.?fromEndpoints.orValue([])).flatten()
+        + variables.egress.map(r, r.?toEndpoints.orValue([])).flatten()
+  validations:
+    # Other fields are deny rules, or switch the default-deny off.
+    - expression: >-
+        !has(object.specs) && object.?spec.orValue({}).all(k, k in ['endpointSelector', 'ingress', 'egress'])
+        && (variables.ingress + variables.egress).all(r, r.?toPorts.orValue([]).all(p, p.all(k, k in ['ports', 'rules'])))
+      message: A network policy has one spec with endpointSelector, ingress and egress.
+    # Keys without these prefixes can mean Cilium's own labels, for example reserved:world.
+    - expression: >-
+        variables.peers.all(s, s.all(k, k == 'matchLabels') && s.?matchLabels.orValue({}).size() > 0
+        && s.matchLabels.all(k, k.matches(
+        '^(k8s:(io[.]kubernetes[.]pod[.]namespace|k8s-app)|(app[.]kubernetes[.]io|platform[.]bnidp[.]io|gateway[.]envoyproxy[.]io|cnpg[.]io)/[a-z-]+)$')))
+      message: Peers are chosen by matchLabels, with the labels charts/app uses.
+    - expression: >-
+        variables.ingress.all(r, r.size() == 0 || (r.all(k, k in ['fromEndpoints', 'toPorts'])
+        && r.?fromEndpoints.orValue([]).size() > 0 && r.?toPorts.orValue([]).size() > 0
+        && r.fromEndpoints.all(s, !('k8s:io.kubernetes.pod.namespace' in s.matchLabels)
+        || s.matchLabels['k8s:io.kubernetes.pod.namespace'] in ['envoy-gateway-system', 'victoria-metrics-system', 'cloudnative-pg-system']
+        || ('platform.bnidp.io/app' in s.matchLabels
+        && variables.callers.exists(e, s.matchLabels['k8s:io.kubernetes.pod.namespace'].endsWith('-' + e))))))
+      message: >-
+        Ingress is allowed on named ports only, from pods of this namespace, the gateway, VictoriaMetrics, the
+        database operator, and single apps of the same environment (in staging also of previews).
+    - expression: >-
+        variables.egress.all(r, r.size() == 0
+        || (r.all(k, k in ['toEndpoints', 'toPorts']) && r.?toEndpoints.orValue([]).size() > 0
+        && r.toEndpoints.all(s, !('k8s:io.kubernetes.pod.namespace' in s.matchLabels)
+        || (s.matchLabels['k8s:io.kubernetes.pod.namespace'] == 'kube-system' && s.matchLabels[?'k8s:k8s-app'].orValue('') == 'kube-dns'
+        && r.?toPorts.orValue([]).size() > 0 && r.toPorts.all(p, p.?ports.orValue([]).size() > 0 && p.ports.all(q, q.port == '53')))
+        || ('platform.bnidp.io/app' in s.matchLabels
+        && variables.called.exists(e, s.matchLabels['k8s:io.kubernetes.pod.namespace'].endsWith('-' + e)))))
+        || (r.all(k, k in ['toFQDNs', 'toPorts']) && r.?toFQDNs.orValue([]).size() > 0
+        && r.toFQDNs.all(f, f.all(k, k == 'matchName'))
+        && r.?toPorts.orValue([]).size() > 0 && r.toPorts.all(p, p.?ports.orValue([]).size() > 0 && p.ports.all(q, q.port == '443')))
+        || (r.all(k, k in ['toEntities', 'toPorts']) && r.?toEntities.orValue([]) == ['kube-apiserver']
+        && 'cnpg.io/cluster' in object.spec.endpointSelector.?matchLabels.orValue({})))
+      message: >-
+        Egress is allowed to pods of this namespace, the cluster's DNS, single apps of the same environment (from
+        a preview: of staging), exact host names on port 443, and for databases the API server.

@@ -29,6 +29,20 @@ that deploys to staging. Promote to prod in Kargo, then a member of the team app
 `gitops`. Commits follow [Conventional Commits](https://www.conventionalcommits.org/): only `feat` and `fix`
 make a release.
 
+## A database, another app, the internet
+
+An app reaches nothing but the cluster's DNS until its `deploy/values.yaml` says so. Nobody at the platform
+has to approve it; it is reviewed with the code.
+
+```yaml
+database: {postgres: {}}          # DATABASE_URL; migrations run in a hook with `when: before`
+calls: [payments/payments-api]    # PAYMENTS_API_URL; payments-api must list this app under calledBy
+internet: [api.github.com]        # port 443
+```
+
+What each of them means, in a canary and in a preview too: [contracts.md](contracts.md#database). **There are no
+backups in this lab.**
+
 ## What an existing app must bring
 
 The platform does not touch the code of a repository that exists. It has to be public and in the

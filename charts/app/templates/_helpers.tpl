@@ -79,3 +79,22 @@ Replicas of a Rollout or Deployment: (dict "root" $ "workload" <values>). A prev
 true
 {{- end -}}
 {{- end }}
+
+{{- define "app.hasDatabase" -}}
+{{- if kindIs "map" .Values.database.postgres }}true{{ end -}}
+{{- end }}
+
+{{/*
+PostgreSQL of every database. A change restarts it, so it goes through staging like any other change of
+this chart. policies/ lists the images that are accepted: add the new one there first.
+*/}}
+{{- define "app.postgresImage" -}}
+ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d
+{{- end }}
+
+{{/*
+The environment that `calls` reach: the same one, and staging for a preview, which has no neighbours.
+*/}}
+{{- define "app.callEnv" -}}
+{{- eq .Values.platform.env "preview" | ternary "staging" .Values.platform.env -}}
+{{- end }}

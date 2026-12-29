@@ -129,6 +129,64 @@ probes are `/healthz` and `/readyz`, metrics on port `metrics` (see Metrics).
 `<app>-canary`. Argo CD ignores the HTTPRoute backend weights. A worker (`Deployment`) or `CronJob` has no
 route and no canary.
 
+### Database
+
+`database: {postgres: {}}` gives the app a PostgreSQL of its own in every environment: a CloudNativePG `Cluster`
+`<app>-db` in the team's namespace, in the version the platform chooses. It is no superuser's: the app owns the
+database `app`.
+
+| What | How |
+|---|---|
+| Connection | `DATABASE_URL`, `postgresql://<user>:<password>@<host>:5432/app`, in container `app` and in every container of a hook. The platform sets it, a team that sets it too is refused |
+| Order | the database is healthy before hooks with `when: before` run, and these are done before the app's pods start |
+| Migrations | in a hook. The version before keeps running during a canary and after an abort, so a migration only adds; what nothing uses any more goes in a later release |
+| Reached by | the app's pods and its hooks, nobody else. A team can read no Secret; in staging and previews, who opens a terminal in a pod has what the pod has |
+| Preview | an empty one of its own, deleted with the preview |
+| Size | `storage`, 1Gi unless set. The lab's volumes cannot grow: another size later needs a new database |
+| Cost | 128Mi requested and 256Mi limit per instance, one volume; both count in the team's quota. With 5 volumes per namespace, 5 previews at a time can have a database |
+| `instances: 2` | the database survives the loss of a pod within seconds; replication is asynchronous, so the last writes can be lost. With one instance it is away while its pod restarts |
+
+**There are no backups.** The data is on one disk of one node, and `lab:down` deletes it.
+
+In prod, neither removing the setting nor removing the app deletes the database: Argo CD leaves the `Cluster` and
+its network policy (`Prune=false,Delete=false`), and the setting takes them up again. A platform admin deletes
+them (`kubectl -n <team>-prod delete cluster.postgresql.cnpg.io <app>-db`). In staging the database goes with the
+setting. Removing a **team** from the catalog deletes its namespaces, and with them every database of the team.
+
+The operator has rights in the namespaces of teams only, which `platform:pack` lists from the catalog.
+
+### Calls
+
+The caller declares `calls: [<team>/<app>]`, the app it calls `calledBy: [<team>/<app>]`. Traffic opens when both do,
+to port `http` only. Within one team it takes both as well: a chart renders one app's values, so it cannot know
+the other side, and a policy that opened another app would be one that admission has to refuse.
+
+| Caller in | Calls | URL, in `<APP>_URL` of container `app` (`payments-api`: `PAYMENTS_API_URL`) |
+|---|---|---|
+| prod | prod | `http://<app>-stable.<team>-prod.svc` |
+| staging | staging | `http://<app>-stable.<team>-staging.svc` |
+| preview | staging | the same as staging. A preview has no neighbours, and never reaches prod |
+
+`calledBy` in staging therefore admits previews of the caller too, which run code nobody has reviewed: they can
+change data of your staging. Nobody can call a preview.
+
+**During a canary an internal call always gets the stable version.** Only the Gateway splits traffic, and a Service
+over both versions would split by number of pods: half the calls from the first second, for an app with one
+replica. The price: the canary is judged by the traffic of the Gateway alone. An app that only other apps call
+has an idle canary, which passes [untested](#canary).
+
+The network decides who can connect. It does not tell the called app who is calling.
+
+### Internet
+
+`internet: [api.github.com]` opens port 443 to exact host names; no wildcards, addresses or other ports. The team
+decides and its reviewers see it in the pull request. The platform does not approve hosts: it could not judge
+whether a team needs one, and every policy can be listed (`kubectl get ciliumnetworkpolicies -A`).
+
+Cilium allows the **addresses** the cluster's DNS returned for the name. Another site at the same address, as on
+a CDN, is reachable too, and any name can still be looked up: this stops accidents and simple malware, not
+someone who prepares for it. Hooks have no internet access and call no other app.
+
 ### Moving off `app:`
 
 Before `charts/app` 1.0.0 the values were under a top-level key `app`. A release names its chart commit and
@@ -201,6 +259,9 @@ stays aborted until the next version, or until a platform admin retries it
   issuer `https://token.actions.githubusercontent.com`, workflow
   `bnidp/.github/.github/workflows/app-release.yaml` at an exact, listed commit. Not "any ref": a
   fork's commit is reachable through the parent repository, so any ref would accept a forged workflow.
+- The one image from elsewhere is a database: pods that the CloudNativePG operator itself makes may run its image
+  and the PostgreSQL of `charts/app`, by digest, and no other pod may have a label `cnpg.io/`.
+- A team's network policies are those `charts/app` renders. Policy `tenant-network-policies` refuses any wider one.
 - Every chart version is pinned; Renovate moves it. Actions are pinned by SHA.
 - Every container has requests and a memory limit, no CPU limit. The Docker VM has 12 GiB.
 - Nothing secret, no personal email and no private hostname in git: the repositories are public.

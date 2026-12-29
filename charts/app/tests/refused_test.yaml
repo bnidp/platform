@@ -103,3 +103,51 @@ tests:
       hooks.migrate: {when: before, containers: {migrate: {mounts: [{path: /data, persistence: data}]}}}
     asserts:
       - failedTemplate: {errorPattern: 'hooks.migrate.containers.migrate.mounts /data: a hook cannot mount persistence'}
+
+  - it: refuses another image, or other settings, for the database
+    set:
+      database.postgres: {imageName: postgres}
+    asserts:
+      - failedTemplate: {errorPattern: '''/database/postgres'': additional properties ''imageName'' not allowed'}
+
+  - it: refuses a variable the platform sets
+    set:
+      database.postgres: {}
+      containers.app.env.DATABASE_URL: {value: postgres://elsewhere}
+    asserts:
+      - failedTemplate: {errorPattern: 'containers.app.env.DATABASE_URL: the platform sets this variable'}
+
+  - it: refuses names that the objects of the database have
+    set:
+      database.postgres: {}
+      config.externalSecrets.db-app: {data: [{secretKey: a, remoteRef: {key: a, property: a}}]}
+    asserts:
+      - failedTemplate: {errorPattern: 'externalSecrets: rename "db-app"'}
+
+  - it: refuses labels of a database
+    set:
+      podSettings.labels: {cnpg.io/cluster: notes-api-db}
+    asserts:
+      - failedTemplate: {errorPattern: 'invalid propertyName ''cnpg.io/cluster'''}
+
+  - it: refuses a call that does not name team and app
+    set:
+      calls: [payments-api]
+    asserts:
+      - failedTemplate: {errorPattern: '''/calls/0'': ''payments-api'' does not match pattern'}
+
+  - it: refuses callers of a worker
+    set:
+      workloadType: Deployment
+      calledBy: [payments/payments-api]
+    asserts:
+      - failedTemplate: {errorPattern: 'calledBy: a Deployment has no port http'}
+
+  - it: refuses a URL, a wildcard, an address and a name of the cluster as internet host
+    set:
+      internet: ["https://api.github.com", "*.github.com", 1.1.1.1, openbao.openbao-system.svc]
+    asserts:
+      - failedTemplate: {errorPattern: '''/internet/0'': .* does not match pattern'}
+      - failedTemplate: {errorPattern: '''/internet/1'': .* does not match pattern'}
+      - failedTemplate: {errorPattern: '''/internet/2'': .* does not match pattern'}
+      - failedTemplate: {errorPattern: '''/internet/3'': ''not'' failed'}
