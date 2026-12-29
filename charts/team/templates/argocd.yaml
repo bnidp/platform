@@ -53,6 +53,7 @@ metadata:
   namespace: argocd-system
   annotations:
     kargo.akuity.io/authorized-stage: {{ printf "%s:%s-%s" $team $app.name $env }}
+    kustomize.toolkit.fluxcd.io/prune: disabled
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
