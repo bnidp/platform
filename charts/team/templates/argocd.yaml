@@ -47,8 +47,8 @@ spec:
 {{- range $env := list "staging" "prod" }}
 ---
 # One Application per app that has a release in this environment: Kargo writes
-# apps/<team>/<app>/release.yaml to the environment's branch of gitops, with the image and the commits of
-# the chart and of the app's values. Argo CD runs Helm on exactly those.
+# apps/<team>/<app>/<env>.yaml to main of gitops, with the image and the commits of the chart and of the
+# app's values. Argo CD runs Helm on exactly those.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -60,11 +60,11 @@ spec:
   generators:
     - git:
         repoURL: {{ $gitops }}
-        revision: {{ $env }}
+        revision: main
         requeueAfterSeconds: 30
         files:
           {{- range $.Values.apps }}
-          - path: apps/{{ $team }}/{{ .name }}/release.yaml
+          - path: apps/{{ $team }}/{{ .name }}/{{ $env }}.yaml
           {{- end }}
         values:
           app: {{ `'{{ index .path.segments 2 }}'` }}

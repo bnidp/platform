@@ -108,7 +108,7 @@ subjects:
     namespace: {{ $team }}
 ---
 {{- /*
-Write what this environment should run to its branch of gitops. Argo CD renders it (argocd.yaml).
+Write what this environment should run to its file in gitops. Argo CD renders it (argocd.yaml).
 */}}
 apiVersion: kargo.akuity.io/v1alpha1
 kind: PromotionTask
@@ -129,14 +129,12 @@ spec:
       config:
         repoURL: ${{ "{{" }} vars.gitopsRepo {{ "}}" }}
         checkout:
-          - branch: ${{ "{{" }} vars.env {{ "}}" }}
+          - branch: main
             path: ./out
-    - uses: delete
-      config:
-        path: ./out/apps/${{ "{{" }} vars.team {{ "}}" }}/${{ "{{" }} vars.app {{ "}}" }}
     - uses: file-write
       config:
-        path: ./out/apps/${{ "{{" }} vars.team {{ "}}" }}/${{ "{{" }} vars.app {{ "}}" }}/release.yaml
+        path: ./out/apps/${{ "{{" }} vars.team {{ "}}" }}/${{ "{{" }} vars.app {{ "}}" }}/${{ "{{" }} vars.env {{ "}}" }}.yaml
+        overwrite: true
         contents: |
           # Written by Kargo; Argo CD deploys exactly this.
           version: "${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }}"
@@ -208,13 +206,7 @@ spec:
       steps:
         - task: {name: write-release}
           as: write-release
-        {{- if eq $env "staging" }}
-        - uses: git-push
-          as: push
-          config:
-            path: ./out
-        {{- else }}
-        # prod is a pull request opened with the credentials of the GitHub App; Kargo waits for the merge
+        # A pull request opened with the credentials of the GitHub App, so a person can approve it.
         - uses: git-push
           as: push
           config:
@@ -225,9 +217,23 @@ spec:
           config:
             repoURL: {{ $gitops }}
             sourceBranch: ${{ "{{" }} outputs.push.branch {{ "}}" }}
-            targetBranch: prod
-            title: Deploy {{ $app }} ${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }} to prod
-        # skipped with open-pr when prod already has exactly this version
+            targetBranch: main
+            title: Deploy {{ $app }} ${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }} to {{ $env }}
+        # Both are skipped with open-pr when the environment already has exactly this version.
+        {{- if eq $env "staging" }}
+        # Merges as soon as the required check of gitops has passed.
+        - uses: git-merge-pr
+          as: merge-pr
+          if: ${{ "{{" }} success() && status('open-pr') == 'Succeeded' {{ "}}" }}
+          retry: {timeout: 15m, errorThreshold: 5}
+          config:
+            repoURL: {{ $gitops }}
+            prNumber: ${{ "{{" }} outputs['open-pr'].pr.id {{ "}}" }}
+            mergeMethod: squash
+            wait: true
+            deleteSourceBranch: true
+        {{- else }}
+        # A person of the team approves and merges it.
         - uses: git-wait-for-pr
           as: wait-for-pr
           if: ${{ "{{" }} success() && status('open-pr') == 'Succeeded' {{ "}}" }}
@@ -236,7 +242,7 @@ spec:
             prNumber: ${{ "{{" }} outputs['open-pr'].pr.id {{ "}}" }}
         {{- end }}
         # Succeeds only when Argo CD runs these two commits and is healthy. The Application follows
-        # release.yaml within a few minutes; on a first promotion it does not exist until then.
+        # the file within a few minutes; on a first promotion it does not exist until then.
         - uses: argocd-update
           retry: {timeout: 15m, errorThreshold: 30}
           config:

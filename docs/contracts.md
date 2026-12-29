@@ -13,7 +13,7 @@ disagree, fix one of them in the same change.
   configured by its declarative self-initialisation plus one policy templated by namespace. What is on
   GitHub is Crossplane objects, rendered from the same file by `charts/github`.
 - **Values and versions in git, not rendered YAML.** Per app and environment `gitops` holds one
-  `release.yaml`: version, digest, chart commit, app commit. Argo CD runs Helm on exactly those, so
+  file, `staging.yaml` or `prod.yaml`: version, digest, chart commit, app commit. Argo CD runs Helm on exactly those, so
   previews, staging and prod are rendered the same way. ~~Rendered YAML in git~~: about 250 lines per
   app and environment that nobody reviews at scale. ~~Rendered OCI artifacts~~, as in the reference:
   a chart update would need a release of every app.
@@ -23,7 +23,7 @@ disagree, fix one of them in the same change.
 | Repo | Contents |
 |---|---|
 | `bnidp/platform` | `catalog/ charts/ clusters/ components/ policies/ mise-tasks/ docs/` |
-| `bnidp/gitops` | `apps/<team>/<app>/release.yaml`, written by Kargo only; branch per environment |
+| `bnidp/gitops` | `apps/<team>/<app>/staging.yaml` and `prod.yaml` on `main`, written by Kargo only, by pull request |
 | `bnidp/.github` (local folder `dot-github`) | reusable workflows, Renovate preset, org profile |
 | `bnidp/rust-app-template` | template for `<app>` repos |
 
@@ -86,7 +86,7 @@ their own: when GitHub or Crossplane is down, the cluster side of a team is stil
 | Repository without `template` | observe | nothing in it changes, except the label `preview` when it is missing |
 | `.github/CODEOWNERS`, with `template` only | observe, create | written when it does not exist, then never again |
 | Team | observe, create, update; with `githubTeamId` observe | |
-| Rule `prod: team <team>` in `gitops` | observe, create, update | the team must approve `apps/<team>/**` on `prod`. It adds to the ruleset `prod`, without a bypass |
+| Rule `prod: team <team>` in `gitops` | observe, create, update | the team must approve `apps/<team>/*/prod.yaml`. It adds to the ruleset `main`, without a bypass |
 | Membership, access of the team to its repositories and to `gitops` | everything | goes away with the catalog entry |
 
 Nothing here has `Delete` for a repository, a team or a rule: what leaves the catalog stays on GitHub.
@@ -155,10 +155,11 @@ stays aborted until the next version, or until a platform admin retries it
 
 1. A `v*` tag makes CI build, scan, sign and push the image.
 2. The `Warehouse` makes Freight from the image (semver) and the app repository commit of that tag.
-3. `staging` promotes automatically: Kargo writes `apps/<team>/<app>/release.yaml` to branch `staging`
-   of `gitops`. Both environment branches start from `main`; Kargo only replaces that directory.
-4. `prod` takes Freight verified in staging and opens a PR to branch `prod`. The PR is opened by the
-   GitHub App, so a person can approve it. Kargo waits for the merge.
+3. `staging` promotes automatically: Kargo opens a PR to `gitops` that changes
+   `apps/<team>/<app>/staging.yaml` and merges it as soon as the check of `gitops` passes.
+4. `prod` takes Freight verified in staging and opens a PR that changes `prod.yaml`. The PR is opened by the
+   GitHub App, so a person can approve it. Kargo waits for the merge. The check demands that the release
+   is or was in staging, so prod can go back to an older one.
    An app has no Application in an environment before its first promotion there.
 5. Argo CD renders `charts/app` at those commits and syncs it as ServiceAccount `deployer` of the target namespace.
 

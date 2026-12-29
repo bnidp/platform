@@ -1,4 +1,4 @@
-# A GitHub team and the rule that makes it approve its own directory on branch prod of gitops. These two
+# A GitHub team and the rule that makes it approve what its apps run in prod (gitops). These two
 # are composed, unlike the rest of charts/github, because the rule wants the number GitHub gave the team.
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
@@ -75,7 +75,7 @@ spec:
               apiVersion: repo.github.m.upbound.io/v1alpha1
               kind: RepositoryRuleset
               spec:
-                # Never deleted: without the rule any team could approve what is left in the directory.
+                # Never deleted: without the rule nobody would have to approve the prod files that are left.
                 managementPolicies: [Observe, Create, Update, LateInitialize]
                 providerConfigRef: {kind: ProviderConfig, name: default}
                 forProvider:
@@ -83,10 +83,10 @@ spec:
                   enforcement: active
                   conditions:
                     - refName:
-                        - include: [refs/heads/prod]
+                        - include: [refs/heads/main]
                           exclude: []
                   rules:
-                    # Adds to the ruleset `prod`, which demands the approval itself, and replaces nothing.
+                    # Adds to the ruleset `main`, which demands no approval: staging merges without one.
                     - pullRequest:
                         - requiredApprovingReviewCount: 0
                           requiredReviewers:
@@ -105,7 +105,7 @@ spec:
                 fromFieldPath: metadata.name
                 toFieldPath: spec.forProvider.rules[0].pullRequest[0].requiredReviewers[0].filePatterns[0]
                 transforms:
-                  - {type: string, string: {type: Format, fmt: "apps/%s/**"}}
+                  - {type: string, string: {type: Format, fmt: "apps/%s/*/prod.yaml"}}
               # Until GitHub has given the team a number there is no rule to create.
               - type: FromCompositeFieldPath
                 fromFieldPath: status.teamId
