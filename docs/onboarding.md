@@ -21,10 +21,6 @@ Someone who is not yet in the GitHub organization gets an invitation by mail and
 | First password of a person: `mise run idm:reset-password <name>`, handed over in private | platform team | Kanidm can mail a link, but the lab has no mail server and mail addresses must not be in this public repository. It cannot take GitHub as identity provider: it demands token introspection (RFC 7662), which GitHub does not have |
 | After the first release of an app, make its package public: Package settings, Change visibility | organization owner | GitHub has no API for it. Until then the cluster cannot pull the image |
 
-Once, not per team: `CODEOWNERS` on branch `prod` of `gitops` gives every path without a line of its own to the
-platform team. So a prod pull request of a new team needs both teams, until a pull request there replaces
-the lines of the teams with `/apps/` and no owner. Then the rule that Crossplane makes for each team decides alone.
-
 ## The first change
 
 Clone the repository, push a branch, open a pull request, label it `preview`: the preview is
