@@ -198,8 +198,10 @@ spec:
         limits: {memory: 256Mi}
     redis:
       image:
-        # The chart's default, ECR Public, has refused anonymous pulls here.
-        repository: docker.io/library/redis
+        # Valkey instead of Redis: the same protocol under the BSD licence, without terms on offering it as a
+        # service.
+        repository: docker.io/valkey/valkey
+        tag: 9.2.2-alpine
       resources:
         requests: {cpu: 10m, memory: 32Mi}
         limits: {memory: 128Mi}
