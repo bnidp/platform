@@ -84,7 +84,8 @@ probes are `/healthz` and `/readyz`, metrics on port `metrics`.
 1. A `v*` tag makes CI build, scan, sign and push the image.
 2. The `Warehouse` makes Freight from the image (semver) and the app repository commit of that tag.
 3. `staging` promotes automatically: clone, render `charts/app` with that commit's values, commit
-   `apps/<team>/<app>/` to branch `staging` of `gitops`.
+   `apps/<team>/<app>/` to branch `staging` of `gitops`. Both environment branches start from
+   `main`; Kargo only replaces that directory.
 4. `prod` takes Freight verified in staging and opens a PR to branch `prod`. The PR is opened by the
    GitHub App, so a person can approve it. Kargo waits for the merge.
    Until its first promotion an Application reports a comparison error: its branch path is missing.
@@ -95,7 +96,8 @@ probes are `/healthz` and `/readyz`, metrics on port `metrics`.
 - Images by digest in staging and prod, as `<tag>@<digest>` (chartpack has no digest field).
   Kyverno (CEL policies only) verifies the signature:
   issuer `https://token.actions.githubusercontent.com`, workflow
-  `bnidp/.github/.github/workflows/app-release.yaml`.
+  `bnidp/.github/.github/workflows/app-release.yaml` at an exact, listed commit. Not "any ref": a
+  fork's commit is reachable through the parent repository, so any ref would accept a forged workflow.
 - Every chart version is pinned; Renovate moves it. Actions are pinned by SHA.
 - Every container has requests and a memory limit, no CPU limit. The Docker VM has 12 GiB.
 - Nothing secret, no personal email and no private hostname in git: the repositories are public.
