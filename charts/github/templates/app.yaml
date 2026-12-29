@@ -1,42 +1,24 @@
 {{- $team := .Values.team }}
 {{- range .Values.apps }}
 {{- $app := .name }}
+{{- /*
+A repository made from a template belongs to the GithubTeam object. If its name is taken by somebody else's
+repository its creation fails, and everything below waits for it: the team gets no access.
+*/ -}}
+{{- if not .template }}
 ---
 apiVersion: repo.github.m.upbound.io/v1alpha1
 kind: Repository
 metadata:
   name: {{ $app }}
   namespace: crossplane-system
-  {{- if not .template }}
-  # The name on GitHub: this repository exists. One made from a template has no annotation here, so a
-  # name that is taken fails the creation and the team gets no access to somebody else's repository:
-  # everything below refers to this object and waits for it.
   annotations:
     crossplane.io/external-name: {{ $app }}
-  {{- end }}
 spec:
   {{- include "github.provider" $ | nindent 2 }}
-  {{- if .template }}
-  managementPolicies: [Observe, Create, Update, LateInitialize]
-  # Only for the creation: never compared again, so never changed on an existing repository.
-  initProvider:
-    visibility: public
-    template:
-      - {owner: bnidp, repository: {{ .template }}}
-  forProvider:
-    name: {{ $app }}
-    description: {{ printf "%s, an app of team %s" $app $team | quote }}
-    hasIssues: true
-    hasProjects: false
-    hasWiki: false
-    allowSquashMerge: true
-    allowMergeCommit: false
-    allowRebaseMerge: false
-    deleteBranchOnMerge: true
-  {{- else }}
   managementPolicies: [Observe]
   forProvider: {}
-  {{- end }}
+{{- end }}
 ---
 apiVersion: team.github.m.upbound.io/v1alpha1
 kind: TeamRepository
@@ -74,6 +56,9 @@ kind: RepositoryFile
 metadata:
   name: {{ $app }}-codeowners
   namespace: crossplane-system
+  # The provider takes the file as it is when it exists, and creates it when it does not.
+  annotations:
+    crossplane.io/external-name: {{ $app }}:.github/CODEOWNERS:main
 spec:
   {{- include "github.provider" $ | nindent 2 }}
   managementPolicies: [Observe, Create, LateInitialize]

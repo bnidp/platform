@@ -91,15 +91,31 @@ their own: when GitHub or Crossplane is down, the cluster side of a team is stil
 
 Nothing here has `Delete` for a repository, a team or a rule: what leaves the catalog stays on GitHub.
 
-IDs that GitHub gives live only in the cluster. After `lab:down` and `lab:up`, repositories and teams that were
-made through the catalog exist already, so set `githubTeamId` and remove `template`. Until then
-nothing changes on GitHub; `mise run lab:status` lists them.
+The numbers GitHub gives to teams and rules live only in the cluster. After `lab:down` and `lab:up`, or when a
+number is lost, the Composition `githubteam` asks GitHub for what it does not know (step `adopt`) and takes over
+what the platform made before. Nobody has to edit the catalog. It adopts only with proof, never because of a name:
+
+| Object | Adopted when |
+|---|---|
+| Rule | `gitops` has the rule `prod: team <team>`: only administrators can make one |
+| Team | that rule names it as the reviewer |
+| Repository with `template` | that team can push to it already |
+
+Without proof the object is created, and that fails when the name is taken: a request for a name that belongs to
+somebody else gives nobody access. So does a rebuild between the creation of a team or a repository and its
+proof, a few seconds later; `mise run lab:status` shows it. When GitHub does not answer, nothing is created. A
+team that left the catalog and comes back gets its old GitHub team again, but not its repositories made from a
+template: the access, and with it the proof, went away with the entry.
+
+`githubTeamId` is not for rebuilds. It is the consent to use a team that the platform did not make, and keeps
+Crossplane from changing it.
 
 The key of the GitHub App is the Secret `github-app` in `crossplane-system`, made by `lab:up`. The provider
 reads it, and External Secrets copies it to Kargo's shared credential, whose `github-token-scopes` follow
-the catalog. No team can read either. The App administers every repository of the organization, so
-whoever holds the key, or controls the provider, controls the organization's repositories and with them
-what the cluster runs.
+the catalog. External Secrets also makes the token of the step `adopt` from it: for an hour, read only. No
+team can read any of them. The App administers every repository of the organization, so whoever
+holds the key, or controls the provider, controls the organization's repositories and with them what the
+cluster runs.
 
 ## App repository
 

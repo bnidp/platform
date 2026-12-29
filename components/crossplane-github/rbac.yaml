@@ -64,7 +64,7 @@ subjects:
     name: provider-github
     namespace: crossplane-system
 ---
-# Crossplane itself turns a GithubTeam into a Team and a RepositoryRuleset.
+# Crossplane itself turns a GithubTeam into a Team, a RepositoryRuleset and Repositories.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -74,7 +74,7 @@ rules:
     resources: [githubteams, githubteams/status, githubteams/finalizers]
     verbs: [get, list, watch, update, patch]
   - apiGroups: [repo.github.m.upbound.io]
-    resources: [repositoryrulesets]
+    resources: [repositories, repositoryrulesets]
     verbs: [get, list, watch]
   - apiGroups: [team.github.m.upbound.io]
     resources: [teams]
@@ -100,7 +100,7 @@ metadata:
   namespace: crossplane-system
 rules:
   - apiGroups: [repo.github.m.upbound.io]
-    resources: [repositoryrulesets]
+    resources: [repositories, repositoryrulesets]
     verbs: [create, update, patch, delete]
   - apiGroups: [team.github.m.upbound.io]
     resources: [teams]

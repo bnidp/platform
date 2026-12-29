@@ -242,6 +242,7 @@ spec:
   path: ./components/crossplane-github
   dependsOn:
     - name: crossplane
+    - name: external-secrets
   # Healthy means that the kinds of the provider exist, which `github` needs.
   healthCheckExprs:
     - apiVersion: pkg.crossplane.io/v1

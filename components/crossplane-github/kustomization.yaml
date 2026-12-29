@@ -4,3 +4,4 @@ resources:
   - rbac.yaml
   - packages.yaml
   - githubteam.yaml
+  - lookup-token.yaml

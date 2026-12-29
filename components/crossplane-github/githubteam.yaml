@@ -1,5 +1,7 @@
-# A GitHub team and the rule that makes it approve what its apps run in prod (gitops). These two
-# are composed, unlike the rest of charts/github, because the rule wants the number GitHub gave the team.
+# A GitHub team, the rule that makes it approve what its apps run in prod (gitops), and the repositories made
+# from a template. These are composed, unlike the rest of charts/github, because each depends on what GitHub
+# knows: the rule wants the number GitHub gave the team, and after a rebuild of the cluster all of them exist
+# on GitHub already and must be adopted instead of created (step `adopt`).
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -31,6 +33,15 @@ spec:
                   type: array
                   items: {type: string}
                   description: Of the team. [Observe] leaves an adopted one as it is
+                repositories:
+                  type: array
+                  description: Repositories of the team that are made from a template
+                  items:
+                    type: object
+                    required: [name, template]
+                    properties:
+                      name: {type: string}
+                      template: {type: string}
             status:
               type: object
               properties:
@@ -113,3 +124,151 @@ spec:
                 policy: {fromFieldPath: Required}
                 transforms:
                   - {type: convert, convert: {toType: int64}}
+    - step: adopt
+      functionRef:
+        name: python
+      credentials:
+        - name: github
+          source: Secret
+          secretRef:
+            namespace: crossplane-system
+            name: github-lookup
+      input:
+        apiVersion: python.fn.crossplane.io/v1beta1
+        kind: Script
+        script: |
+          import json
+          import urllib.error
+          import urllib.request
+
+          from crossplane.function import resource, response
+          from crossplane.function.proto.v1 import run_function_pb2 as fnv1
+
+          OWNER = "bnidp"
+          EXTERNAL_NAME = "crossplane.io/external-name"
+
+
+          class GitHubError(Exception):
+              pass
+
+
+          def get(path: str, token: str) -> list | dict | None:
+              """What GitHub answers, or None when it does not exist."""
+              request = urllib.request.Request(
+                  f"https://api.github.com/{path}",
+                  headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=5) as answer:
+                      return json.load(answer)
+              except urllib.error.HTTPError as error:
+                  if error.code == 404:
+                      return None
+                  raise GitHubError(f"GET {path}: {error.code} {error.read(200)!r}") from error
+              except OSError as error:
+                  raise GitHubError(f"GET {path}: {error}") from error
+
+
+          def get_all(path: str, token: str) -> list[dict]:
+              entries: list[dict] = []
+              page = 1
+              while found := get(f"{path}?per_page=100&page={page}", token):
+                  entries += found
+                  page += 1
+              return entries
+
+
+          def reviewer(path: str, token: str) -> str:
+              """The number of the team that a prod rule names."""
+              detail = get(path, token) or {"rules": []}
+              for rule in detail["rules"]:
+                  if rule["type"] == "pull_request":
+                      for required in rule["parameters"].get("required_reviewers", []):
+                          return str(required["reviewer"]["id"])
+              raise GitHubError(f"{path} names no team")
+
+
+          def observed_id(req: fnv1.RunFunctionRequest, name: str) -> str:
+              if name not in req.observed.resources:
+                  return ""
+              observed = resource.struct_to_dict(req.observed.resources[name].resource)
+              return observed["metadata"].get("annotations", {}).get(EXTERNAL_NAME, "")
+
+
+          def adopt(rsp: fnv1.RunFunctionResponse, name: str, github_id: str) -> None:
+              # Never an empty one: the provider would create the object again.
+              if github_id and name in rsp.desired.resources:
+                  metadata = rsp.desired.resources[name].resource.get_or_create_struct("metadata")
+                  metadata.get_or_create_struct("annotations")[EXTERNAL_NAME] = github_id
+
+
+          def repository(team: str, name: str, template: str) -> dict:
+              return {
+                  "apiVersion": "repo.github.m.upbound.io/v1alpha1",
+                  "kind": "Repository",
+                  "metadata": {"name": name},
+                  "spec": {
+                      "providerConfigRef": {"kind": "ProviderConfig", "name": "default"},
+                      "managementPolicies": ["Observe", "Create", "Update", "LateInitialize"],
+                      # Only for the creation: never compared again, so never changed on an existing repository.
+                      "initProvider": {
+                          "visibility": "public",
+                          "template": [{"owner": OWNER, "repository": template}],
+                      },
+                      "forProvider": {
+                          "name": name,
+                          "description": f"{name}, an app of team {team}",
+                          "hasIssues": True,
+                          "hasProjects": False,
+                          "hasWiki": False,
+                          "allowSquashMerge": True,
+                          "allowMergeCommit": False,
+                          "allowRebaseMerge": False,
+                          "deleteBranchOnMerge": True,
+                      },
+                  },
+              }
+
+
+          def compose_all(req: fnv1.RunFunctionRequest, rsp: fnv1.RunFunctionResponse) -> None:
+              token = req.credentials["github"].credential_data.data["token"].decode()
+              xr = resource.struct_to_dict(req.observed.composite.resource)
+              team, spec = xr["metadata"]["name"], xr["spec"]
+
+              # GitHub is asked only for what this cluster does not know. An answer other than "it does not
+              # exist" ends the step, and then Crossplane changes nothing.
+              team_id = spec.get("teamId", "") or observed_id(req, "team")
+              rule_id = observed_id(req, "prod-approval")
+              if not (team_id and rule_id):
+                  # Only administrators can make this rule, so it proves that the team it names is the one of
+                  # the catalog. A team that merely has the same name is not adopted: its creation fails.
+                  rules = f"repos/{OWNER}/{spec['gitopsRepository']}/rulesets"
+                  for rule in get_all(rules, token):
+                      if rule["name"] == f"prod: team {team}":
+                          rule_id = rule_id or str(rule["id"])
+                          team_id = team_id or reviewer(f"{rules}/{rule['id']}", token)
+              adopt(rsp, "team", team_id)
+              adopt(rsp, "prod-approval", rule_id)
+
+              for entry in spec.get("repositories", []):
+                  name = f"repository-{entry['name']}"
+                  resource.update(rsp.desired.resources[name], repository(team, entry["name"], entry["template"]))
+                  known = observed_id(req, name)
+                  # A repository is adopted only if the team can write to it already. Otherwise the name is
+                  # free, or it is somebody else's: then the creation fails and the team gets no access.
+                  if not known and team_id:
+                      for access in get_all(f"repos/{OWNER}/{entry['name']}/teams", token):
+                          if str(access["id"]) == team_id and access["permissions"]["push"]:
+                              known = entry["name"]
+                  adopt(rsp, name, known)
+                  if name in req.observed.resources:
+                      ready = resource.get_condition(req.observed.resources[name].resource, "Ready")
+                      if ready.status == "True":
+                          rsp.desired.resources[name].ready = fnv1.READY_TRUE
+
+
+          def compose(req: fnv1.RunFunctionRequest, rsp: fnv1.RunFunctionResponse) -> None:
+              try:
+                  compose_all(req, rsp)
+              except GitHubError as error:
+                  response.fatal(rsp, str(error))

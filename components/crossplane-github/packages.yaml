@@ -63,6 +63,16 @@ spec:
   runtimeConfigRef:
     name: function
 ---
+# Runs the step `adopt` of githubteam.yaml, which asks GitHub what exists.
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata:
+  name: python
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/function-python:v0.6.0@sha256:d3fb5398756a87fb29b832eae52b9ad021797b3e021298b9b42ba3d6f3550fe0
+  runtimeConfigRef:
+    name: function
+---
 apiVersion: pkg.crossplane.io/v1beta1
 kind: DeploymentRuntimeConfig
 metadata:
