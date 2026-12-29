@@ -8,9 +8,7 @@ host or platform labels.
 
 A parent chart cannot compute the values of a subchart, and chartpack does not template its image,
 labels or Rollout strategy. So the renderer passes `platform.*` and the chartpack paths derived from
-it, and `templates/guard.yaml` fails the render when the two disagree. The derived values go in a
-file that comes **before** the team files, so a team value on a platform path makes the render fail
-instead of being silently dropped. `platform.*` is set with `--set-literal` and always wins.
+it, and `templates/guard.yaml` fails the render when the two disagree.
 
 `platform.{team,env,app,version,digest,host}`: `version` is the image tag (`v1.2.3`, or
 `pr-<n>-<head sha>` for a preview), `digest` is `sha256:...` and is required outside preview.
@@ -31,20 +29,12 @@ app:
     # preview instead: {replicaCount: 1, strategy: {canary: {steps: []}}}
 ```
 
-## The command Kargo runs (PromotionTask `render` in `charts/team`)
+## Who renders it
 
-```sh
-# values-<env>.yaml is optional (Kargo: ignoreMissingValueFiles)
-helm dependency build charts/app          # uses Chart.lock
-helm template <app> charts/app --namespace <team>-<env> \
-  -f platform-values.yaml -f src/deploy/values.yaml -f src/deploy/values-<env>.yaml \
-  --set-literal platform.team=<team> --set-literal platform.env=<env> --set-literal platform.app=<app> \
-  --set-literal platform.version=<tag> --set-literal platform.digest=<digest> --set-literal platform.host=<host>
-```
-
-Kargo's `helm-template` step does the same with `valuesFiles`, `setValues` and `buildDependencies`.
-The preview ApplicationSet passes the same values as `helm.valuesObject`, which Argo CD applies
-after the team files, so there a team value on a platform path is overridden, not rejected.
+Argo CD, for every environment: the ApplicationSets in `charts/team` pass these values after the team
+files, so a team value on a platform path never takes effect. `check-values.sh` is what the app's CI
+runs; it puts the platform values first for staging and prod, so the guard rejects such a value in the
+pull request instead of letting it be dropped silently.
 
 ## What the wrapper adds
 

@@ -11,15 +11,18 @@ disagree, fix one of them in the same change.
   two charts of ours: `charts/team` and `charts/app` (a thin wrapper around chartpack).
 - **No Terraform.** Team resources are rendered from `catalog/teams/<team>.yaml`. OpenBao is
   configured by its declarative self-initialisation plus one policy templated by namespace.
-- **Rendered manifests.** Kargo renders an app's chart and commits plain YAML to `gitops`; Argo CD
-  syncs that YAML. Only previews are rendered by Argo CD.
+- **Values and versions in git, not rendered YAML.** Per app and environment `gitops` holds one
+  `release.yaml`: version, digest, chart commit, app commit. Argo CD runs Helm on exactly those, so
+  previews, staging and prod are rendered the same way. ~~Rendered YAML in git~~: about 250 lines per
+  app and environment that nobody reviews at scale. ~~Rendered OCI artifacts~~, as in the reference:
+  a chart update would need a release of every app.
 
 ## Repositories
 
 | Repo | Contents |
 |---|---|
 | `bnidp/platform` | `catalog/ charts/ clusters/ components/ policies/ mise-tasks/ docs/` |
-| `bnidp/gitops` | rendered apps, written by Kargo only; branch per environment |
+| `bnidp/gitops` | `apps/<team>/<app>/release.yaml`, written by Kargo only; branch per environment |
 | `bnidp/.github` (local folder `dot-github`) | reusable workflows, Renovate preset, org profile |
 | `bnidp/rust-app-template` | template for `<app>` repos |
 
@@ -63,7 +66,7 @@ apps:
 
 `charts/team` renders: namespaces (PSA `restricted`), ResourceQuota, LimitRange, default-deny
 CiliumNetworkPolicies, RBAC, ServiceAccount `deployer`, AppProject with
-`destinationServiceAccounts`, one Application per app and environment, the preview ApplicationSet,
+`destinationServiceAccounts`, an ApplicationSet per environment and one for previews,
 Kargo `Project`, `ProjectConfig`, `PromotionTask`, a `Warehouse` and two `Stage`s per app, Kanidm
 group and persons, and an ESO `SecretStore` per namespace.
 
@@ -83,13 +86,12 @@ probes are `/healthz` and `/readyz`, metrics on port `metrics`.
 
 1. A `v*` tag makes CI build, scan, sign and push the image.
 2. The `Warehouse` makes Freight from the image (semver) and the app repository commit of that tag.
-3. `staging` promotes automatically: clone, render `charts/app` with that commit's values, commit
-   `apps/<team>/<app>/` to branch `staging` of `gitops`. Both environment branches start from
-   `main`; Kargo only replaces that directory.
+3. `staging` promotes automatically: Kargo writes `apps/<team>/<app>/release.yaml` to branch `staging`
+   of `gitops`. Both environment branches start from `main`; Kargo only replaces that directory.
 4. `prod` takes Freight verified in staging and opens a PR to branch `prod`. The PR is opened by the
    GitHub App, so a person can approve it. Kargo waits for the merge.
-   Until its first promotion an Application reports a comparison error: its branch path is missing.
-5. Argo CD syncs the branch as ServiceAccount `deployer` of the target namespace.
+   An app has no Application in an environment before its first promotion there.
+5. Argo CD renders `charts/app` at those commits and syncs it as ServiceAccount `deployer` of the target namespace.
 
 ## Rules
 

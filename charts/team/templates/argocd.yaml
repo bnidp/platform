@@ -43,43 +43,97 @@ spec:
         - p, proj:{{ $team }}:team, applications, sync, {{ $team }}/*-preview-*, allow
         - p, proj:{{ $team }}:team, exec, create, {{ $team }}/*-staging, allow
         - p, proj:{{ $team }}:team, exec, create, {{ $team }}/*-preview-*, allow
-{{- range $app := .Values.apps }}
+{{- if .Values.apps }}
 {{- range $env := list "staging" "prod" }}
 ---
+# One Application per app that has a release in this environment: Kargo writes
+# apps/<team>/<app>/release.yaml to the environment's branch of gitops, with the image and the commits of
+# the chart and of the app's values. Argo CD runs Helm on exactly those.
 apiVersion: argoproj.io/v1alpha1
-kind: Application
+kind: ApplicationSet
 metadata:
-  name: {{ $app.name }}-{{ $env }}
+  name: {{ $team }}-{{ $env }}
   namespace: argocd-system
-  annotations:
-    kargo.akuity.io/authorized-stage: {{ printf "%s:%s-%s" $team $app.name $env }}
-    kustomize.toolkit.fluxcd.io/prune: disabled
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
 spec:
-  project: {{ $team }}
-  # The branch and the path appear with the first promotion (Kargo creates the branch). Until then
-  # the Application reports a comparison error; it recovers on the next refresh, which the
-  # argocd-update step of that promotion forces.
-  source:
-    repoURL: {{ $gitops }}
-    targetRevision: {{ $env }}
-    path: apps/{{ $team }}/{{ $app.name }}
-  destination:
-    server: {{ $server }}
-    namespace: {{ $team }}-{{ $env }}
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
-    syncOptions:
-      - RespectIgnoreDifferences=true
-  # Argo Rollouts moves the weights during a canary
-  ignoreDifferences:
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      jqPathExpressions:
-        - .spec.rules[].backendRefs[].weight
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: {{ $gitops }}
+        revision: {{ $env }}
+        requeueAfterSeconds: 30
+        files:
+          {{- range $.Values.apps }}
+          - path: apps/{{ $team }}/{{ .name }}/release.yaml
+          {{- end }}
+        values:
+          app: {{ `'{{ index .path.segments 2 }}'` }}
+  template:
+    metadata:
+      name: {{ `'{{ .values.app }}` }}-{{ $env }}'
+      annotations:
+        kargo.akuity.io/authorized-stage: {{ $team }}:{{ `{{ .values.app }}` }}-{{ $env }}
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: {{ $team }}
+      sources:
+        - repoURL: {{ $platform }}
+          targetRevision: {{ `'{{ .chartCommit }}'` }}
+          path: charts/app
+          helm:
+            releaseName: {{ `'{{ .values.app }}'` }}
+            ignoreMissingValueFiles: true
+            valueFiles:
+              - $values/deploy/values.yaml
+              - $values/deploy/values-{{ $env }}.yaml
+            # the platform paths, applied after the team files (see charts/app/README.md)
+            values: |
+              platform:
+                team: {{ $team }}
+                env: {{ $env }}
+                app: {{ `{{ .values.app }}` }}
+                version: {{ `{{ .version | toJson }}` }}
+                digest: {{ `{{ .digest | toJson }}` }}
+                host: {{ `{{ .values.app }}` }}{{ if eq $env "staging" }}-staging{{ end }}.lab.localhost
+              app:
+                fullnameOverride: {{ `{{ .values.app }}` }}
+                containers: {app: {image: {repository: ghcr.io/bnidp/{{ `{{ .values.app }}` }}, tag: {{ `{{ printf "%s@%s" .version .digest | toJson }}` }}}}}
+                global:
+                  labels:
+                    platform.bnidp.io/team: {{ $team }}
+                    platform.bnidp.io/env: {{ $env }}
+                    platform.bnidp.io/app: {{ `{{ .values.app }}` }}
+                podSettings:
+                  labels:
+                    platform.bnidp.io/team: {{ $team }}
+                    platform.bnidp.io/env: {{ $env }}
+                    platform.bnidp.io/app: {{ `{{ .values.app }}` }}
+                workloads:
+                  rollout:
+                    strategy:
+                      canary:
+                        stableService: {{ `{{ .values.app }}` }}-stable
+                        canaryService: {{ `{{ .values.app }}` }}-canary
+                        trafficRouting: {plugins: {argoproj-labs/gatewayAPI: {httpRoute: {{ `{{ .values.app }}` }}}}}
+        - repoURL: {{ `'https://github.com/bnidp/{{ .values.app }}.git'` }}
+          targetRevision: {{ `'{{ .appCommit }}'` }}
+          ref: values
+      destination:
+        server: {{ $server }}
+        namespace: {{ $team }}-{{ $env }}
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - RespectIgnoreDifferences=true
+      # Argo Rollouts moves the weights during a canary
+      ignoreDifferences:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          jqPathExpressions:
+            - .spec.rules[].backendRefs[].weight
 {{- end }}
 {{- end }}
 {{- if .Values.apps }}

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Renders an app's deploy/ values with this chart for every environment, the way Kargo and the
-# preview ApplicationSet do, so a values file the chart rejects fails the pull request and not the
-# promotion. Lives next to the chart: templates/guard.yaml and the values below change together.
+# Renders an app's deploy/ values with this chart for every environment, so a values file the chart
+# rejects fails the pull request and not the promotion. Lives next to the chart: templates/guard.yaml and the values below change together.
 #
 # Usage: check-values.sh <app> <deploy directory>
 set -euo pipefail
@@ -41,7 +40,8 @@ app:
 YAML
   files=(-f "$deploy/values.yaml")
   [[ ! -f "$deploy/values-$env.yaml" ]] || files+=(-f "$deploy/values-$env.yaml")
-  # preview: Argo CD applies the platform values last; Kargo applies them first
+  # Argo CD applies the platform values last, so a team value on a platform path is silently overridden.
+  # For staging and prod they go first here: the guard then rejects such a value in the pull request.
   if [[ $env == preview ]]; then files+=(-f "$work/platform.yaml"); else files=(-f "$work/platform.yaml" "${files[@]}"); fi
   helm template "$name" "$chart" --namespace "check-$env" "${files[@]}" "${pin[@]}" \
     --set-literal platform.team=check --set-literal "platform.env=$env" --set-literal "platform.app=$app" \

@@ -108,21 +108,18 @@ subjects:
     namespace: {{ $team }}
 ---
 {{- /*
-Clone the app at the commit of the Freight and the chart at the platform commit of the Freight,
-render, and commit to the environment branch of gitops. Inputs come from the Stage vars.
+Write what this environment should run to its branch of gitops. Argo CD renders it (argocd.yaml).
 */}}
 apiVersion: kargo.akuity.io/v1alpha1
 kind: PromotionTask
 metadata:
-  name: render
+  name: write-release
   namespace: {{ $team }}
 spec:
   vars:
     - name: team
     - name: app
     - name: env
-    - name: namespace
-    - name: host
     - name: imageRepo
     - name: appRepo
     - name: platformRepo
@@ -130,78 +127,22 @@ spec:
   steps:
     - uses: git-clone
       config:
-        repoURL: ${{ "{{" }} vars.appRepo {{ "}}" }}
-        checkout:
-          - commit: ${{ "{{" }} commitFrom(vars.appRepo).ID {{ "}}" }}
-            path: ./src
-    - uses: git-clone
-      config:
-        repoURL: ${{ "{{" }} vars.platformRepo {{ "}}" }}
-        checkout:
-          - commit: ${{ "{{" }} commitFrom(vars.platformRepo).ID {{ "}}" }}
-            path: ./platform
-    - uses: git-clone
-      config:
         repoURL: ${{ "{{" }} vars.gitopsRepo {{ "}}" }}
         checkout:
           - branch: ${{ "{{" }} vars.env {{ "}}" }}
-            create: true
             path: ./out
     - uses: delete
       config:
         path: ./out/apps/${{ "{{" }} vars.team {{ "}}" }}/${{ "{{" }} vars.app {{ "}}" }}
-    # the chartpack paths derived from platform.*, see charts/app/README.md
     - uses: file-write
       config:
-        path: ./platform-values.yaml
+        path: ./out/apps/${{ "{{" }} vars.team {{ "}}" }}/${{ "{{" }} vars.app {{ "}}" }}/release.yaml
         contents: |
-          app:
-            fullnameOverride: ${{ "{{" }} vars.app {{ "}}" }}
-            containers:
-              app:
-                image:
-                  repository: ${{ "{{" }} vars.imageRepo {{ "}}" }}
-                  tag: ${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }}@${{ "{{" }} imageFrom(vars.imageRepo).Digest {{ "}}" }}
-            global:
-              labels:
-                platform.bnidp.io/team: ${{ "{{" }} vars.team {{ "}}" }}
-                platform.bnidp.io/env: ${{ "{{" }} vars.env {{ "}}" }}
-                platform.bnidp.io/app: ${{ "{{" }} vars.app {{ "}}" }}
-            podSettings:
-              labels:
-                platform.bnidp.io/team: ${{ "{{" }} vars.team {{ "}}" }}
-                platform.bnidp.io/env: ${{ "{{" }} vars.env {{ "}}" }}
-                platform.bnidp.io/app: ${{ "{{" }} vars.app {{ "}}" }}
-            workloads:
-              rollout:
-                strategy:
-                  canary:
-                    stableService: ${{ "{{" }} vars.app {{ "}}" }}-stable
-                    canaryService: ${{ "{{" }} vars.app {{ "}}" }}-canary
-                    trafficRouting:
-                      plugins:
-                        argoproj-labs/gatewayAPI:
-                          httpRoute: ${{ "{{" }} vars.app {{ "}}" }}
-    - uses: helm-template
-      config:
-        path: ./platform/charts/app
-        buildDependencies: true
-        releaseName: ${{ "{{" }} vars.app {{ "}}" }}
-        namespace: ${{ "{{" }} vars.namespace {{ "}}" }}
-        valuesFiles:
-          - ./platform-values.yaml
-          - ./src/deploy/values.yaml
-          - ./src/deploy/values-${{ "{{" }} vars.env {{ "}}" }}.yaml
-        ignoreMissingValueFiles: true
-        outPath: ./out/apps/${{ "{{" }} vars.team {{ "}}" }}/${{ "{{" }} vars.app {{ "}}" }}
-        outLayout: flat
-        setValues:
-          - {key: platform.team, value: "${{ "{{" }} vars.team {{ "}}" }}", literal: true}
-          - {key: platform.env, value: "${{ "{{" }} vars.env {{ "}}" }}", literal: true}
-          - {key: platform.app, value: "${{ "{{" }} vars.app {{ "}}" }}", literal: true}
-          - {key: platform.version, value: "${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }}", literal: true}
-          - {key: platform.digest, value: "${{ "{{" }} imageFrom(vars.imageRepo).Digest {{ "}}" }}", literal: true}
-          - {key: platform.host, value: "${{ "{{" }} vars.host {{ "}}" }}", literal: true}
+          # Written by Kargo; Argo CD deploys exactly this.
+          version: "${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }}"
+          digest: "${{ "{{" }} imageFrom(vars.imageRepo).Digest {{ "}}" }}"
+          chartCommit: "${{ "{{" }} commitFrom(vars.platformRepo).ID {{ "}}" }}" # bnidp/platform, charts/app
+          appCommit: "${{ "{{" }} commitFrom(vars.appRepo).ID {{ "}}" }}" # the app repository, deploy/
     - uses: git-commit
       config:
         path: ./out
@@ -213,7 +154,7 @@ spec:
 ---
 # Freight is one image plus the commit of the same tag (and the platform commit of charts/app).
 # The criteria only create Freight when both subscriptions currently resolve to the same tag, so
-# an image can never be rendered with the values of another version.
+# an image can never be deployed with the values of another version.
 apiVersion: kargo.akuity.io/v1alpha1
 kind: Warehouse
 metadata:
@@ -260,15 +201,13 @@ spec:
         - {name: team, value: {{ $team }}}
         - {name: app, value: {{ $app }}}
         - {name: env, value: {{ $env }}}
-        - {name: namespace, value: {{ $team }}-{{ $env }}}
-        - {name: host, value: {{ if eq $env "staging" }}{{ $app }}-staging.lab.localhost{{ else }}{{ $app }}.lab.localhost{{ end }}}
         - {name: imageRepo, value: {{ $imageRepo }}}
         - {name: appRepo, value: {{ $appRepo }}}
         - {name: platformRepo, value: {{ $platform }}}
         - {name: gitopsRepo, value: {{ $gitops }}}
       steps:
-        - task: {name: render}
-          as: render
+        - task: {name: write-release}
+          as: write-release
         {{- if eq $env "staging" }}
         - uses: git-push
           as: push
@@ -296,13 +235,18 @@ spec:
             repoURL: {{ $gitops }}
             prNumber: ${{ "{{" }} outputs['open-pr'].pr.id {{ "}}" }}
         {{- end }}
+        # Succeeds only when Argo CD runs these two commits and is healthy. The Application follows
+        # release.yaml within a few minutes; on a first promotion it does not exist until then.
         - uses: argocd-update
+          retry: {timeout: 15m, errorThreshold: 30}
           config:
             apps:
               - name: {{ $app }}-{{ $env }}
                 namespace: argocd-system
                 sources:
-                  - repoURL: {{ $gitops }}
-                    desiredRevision: ${{ "{{" }} {{ if eq $env "prod" }}outputs['wait-for-pr']?.commit ?? {{ end }}outputs.push.commit {{ "}}" }}
+                  - repoURL: {{ $platform }}
+                    desiredRevision: ${{ "{{" }} commitFrom(vars.platformRepo).ID {{ "}}" }}
+                  - repoURL: {{ $appRepo }}
+                    desiredRevision: ${{ "{{" }} commitFrom(vars.appRepo).ID {{ "}}" }}
 {{- end }}
 {{- end }}
