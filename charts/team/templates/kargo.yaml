@@ -301,6 +301,6 @@ spec:
                 namespace: argocd-system
                 sources:
                   - repoURL: {{ $gitops }}
-                    desiredRevision: ${{ "{{" }} outputs.{{ if eq $env "staging" }}push{{ else }}['wait-for-pr']{{ end }}.commit {{ "}}" }}
+                    desiredRevision: ${{ "{{" }} outputs{{ if eq $env "staging" }}.push{{ else }}['wait-for-pr']{{ end }}.commit {{ "}}" }}
 {{- end }}
 {{- end }}
