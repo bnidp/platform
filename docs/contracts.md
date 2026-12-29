@@ -158,8 +158,8 @@ stays aborted until the next version, or until a platform admin retries it
 3. `staging` promotes automatically: Kargo opens a PR to `gitops` that changes
    `apps/<team>/<app>/staging.yaml` and merges it as soon as the check of `gitops` passes.
 4. `prod` takes Freight verified in staging and opens a PR that changes `prod.yaml`. The PR is opened by the
-   GitHub App, so a person can approve it. Kargo waits for the merge. The check demands that staging runs
-   the same release at that moment, so an older one goes to staging first.
+   GitHub App, so a person can approve it. Kargo waits for the merge. The check demands that the release
+   is or was in staging, so prod can go back to an older one.
    An app has no Application in an environment before its first promotion there.
 5. Argo CD renders `charts/app` at those commits and syncs it as ServiceAccount `deployer` of the target namespace.
 
