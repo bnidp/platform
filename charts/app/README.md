@@ -26,7 +26,7 @@ app:
     rollout:   # staging and prod
       strategy: {canary: {stableService: <name>-stable, canaryService: <name>-canary,
         trafficRouting: {plugins: {argoproj-labs/gatewayAPI: {httpRoute: <name>}}}}}
-    # preview instead: {replicaCount: 1, strategy: {canary: {steps: []}}}
+    # preview instead: {replicaCount: 1, strategy: {canary: {steps: [], analysis: null}}}
 ```
 
 ## Who renders it
@@ -39,6 +39,15 @@ pull request instead of letting it be dropped silently.
 ## What the wrapper adds
 
 `HTTPRoute <name>` (host from `platform.host`, Gateway `lab`, listener `https`), a
-`CiliumNetworkPolicy` that lets only the Gateway pods reach port `http`, and a PodDisruptionBudget
+`CiliumNetworkPolicy` that lets only the Gateway pods reach port `http`, one that lets only
+VictoriaMetrics reach port `metrics`, and a PodDisruptionBudget
 when `replicaCount` is above 1. The schema forbids the chartpack paths that would create other
 routes, RBAC, Secrets or extra resources.
+
+## Canary analysis
+
+The steps and the reference to AnalysisTemplate `canary` are defaults of this chart, and `guard.yaml`
+refuses any other: a release that names an older chart commit keeps the canary of that commit. The
+template itself comes from `charts/team`, one per namespace. This chart cannot name one after the app
+(chartpack does not template the strategy), and two apps of a team would fight over a shared name.
+What it measures and decides: `docs/contracts.md`, Canary.

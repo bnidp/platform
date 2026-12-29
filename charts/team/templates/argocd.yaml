@@ -199,7 +199,7 @@ spec:
                 workloads:
                   rollout:
                     replicaCount: 1
-                    strategy: {canary: {steps: []}}
+                    strategy: {canary: {steps: [], analysis: null}}
         - repoURL: {{ `'https://github.com/bnidp/{{ .values.app }}.git'` }}
           targetRevision: {{ `'{{ .head_sha }}'` }}
           ref: values

@@ -47,9 +47,20 @@ app:
       revisionHistoryLimit: 3
       strategy:
         canary:
+          # steps and analysis belong to the platform (guard.yaml): together they decide whether a bad
+          # version is noticed. The pauses leave time for about ten measurements.
           steps:
             - setWeight: 20
-            - pause: {duration: 10s}
+            - pause: {duration: 60s}
             - setWeight: 50
-            - pause: {duration: 10s}
+            - pause: {duration: 60s}
             - setWeight: 100
+          # AnalysisTemplate `canary` is in every staging and prod namespace (charts/team). It starts
+          # with the first pause, when the canary pods are ready.
+          analysis:
+            templates:
+              - templateName: canary
+            startingStep: 1
+            args:
+              - name: canary-hash
+                valueFrom: {podTemplateHashValue: Latest}
