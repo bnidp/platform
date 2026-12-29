@@ -36,7 +36,7 @@ app:
 ```sh
 helm dependency build charts/app          # uses Chart.lock
 helm template <app> charts/app --namespace <team>-<env> \
-  -f platform-values.yaml -f src/deploy/values.yaml -f src/deploy/values-<env>.yaml \
+  -f platform-values.yaml -f src/deploy/values.yaml -f src/deploy/values-<env>.yaml \   # the env file is optional
   --set-literal platform.team=<team> --set-literal platform.env=<env> --set-literal platform.app=<app> \
   --set-literal platform.version=<tag> --set-literal platform.digest=<digest> --set-literal platform.host=<host>
 ```

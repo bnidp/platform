@@ -1,0 +1,281 @@
+{{- $team := .Values.team }}
+{{- $gitops := include "team.repoURL" "gitops" }}
+{{- $platform := include "team.repoURL" "platform" }}
+{{- /* Namespace first, with the label Kargo looks for, so everything below can be applied in one go. */}}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $team }}
+  labels:
+    {{- include "team.labels" . | nindent 4 }}
+    kargo.akuity.io/project: "true"
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Project
+metadata:
+  name: {{ $team }}
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: ProjectConfig
+metadata:
+  name: {{ $team }}
+  namespace: {{ $team }}
+spec:
+  promotionPolicies:
+    {{- range .Values.apps }}
+    - stageSelector:
+        name: {{ .name }}-staging
+      autoPromotionEnabled: true
+    {{- end }}
+    {{- if not .Values.apps }}
+    []
+    {{- end }}
+---
+# Team access: users whose groups claim has the team group map to this ServiceAccount.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: team
+  namespace: {{ $team }}
+  annotations:
+    kargo.akuity.io/description: Members of the team group
+    rbac.kargo.akuity.io/claims: {{ dict "groups" (list (include "team.group" .)) | toJson | squote }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: team
+  namespace: {{ $team }}
+rules:
+  - apiGroups: [kargo.akuity.io]
+    resources: [promotions]
+    verbs: [create, patch, update]
+  - apiGroups: [kargo.akuity.io]
+    resources: [stages]
+    verbs: [promote]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: team
+  namespace: {{ $team }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: team
+subjects:
+  - kind: ServiceAccount
+    name: team
+    namespace: {{ $team }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: team-viewer
+  namespace: {{ $team }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kargo-viewer
+subjects:
+  - kind: ServiceAccount
+    name: team
+    namespace: {{ $team }}
+---
+{{- /*
+Clone the app at the commit of the Freight and the chart at the platform commit of the Freight,
+render, and commit to the environment branch of gitops. Inputs come from the Stage vars.
+*/}}
+apiVersion: kargo.akuity.io/v1alpha1
+kind: PromotionTask
+metadata:
+  name: render
+  namespace: {{ $team }}
+spec:
+  vars:
+    - name: team
+    - name: app
+    - name: env
+    - name: namespace
+    - name: host
+    - name: imageRepo
+    - name: appRepo
+    - name: platformRepo
+    - name: gitopsRepo
+  steps:
+    - uses: git-clone
+      config:
+        repoURL: ${{ "{{" }} vars.appRepo {{ "}}" }}
+        checkout:
+          - commit: ${{ "{{" }} commitFrom(vars.appRepo).ID {{ "}}" }}
+            path: ./src
+    - uses: git-clone
+      config:
+        repoURL: ${{ "{{" }} vars.platformRepo {{ "}}" }}
+        checkout:
+          - commit: ${{ "{{" }} commitFrom(vars.platformRepo).ID {{ "}}" }}
+            path: ./platform
+    - uses: git-clone
+      config:
+        repoURL: ${{ "{{" }} vars.gitopsRepo {{ "}}" }}
+        checkout:
+          - branch: ${{ "{{" }} vars.env {{ "}}" }}
+            create: true
+            path: ./out
+    - uses: delete
+      config:
+        path: ./out/apps/${{ "{{" }} vars.team {{ "}}" }}/${{ "{{" }} vars.app {{ "}}" }}
+    # the chartpack paths derived from platform.*, see charts/app/README.md
+    - uses: file-write
+      config:
+        path: ./platform-values.yaml
+        contents: |
+          app:
+            fullnameOverride: ${{ "{{" }} vars.app {{ "}}" }}
+            containers:
+              app:
+                image:
+                  repository: ${{ "{{" }} vars.imageRepo {{ "}}" }}
+                  tag: ${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }}@${{ "{{" }} imageFrom(vars.imageRepo).Digest {{ "}}" }}
+            global:
+              labels:
+                platform.bnidp.io/team: ${{ "{{" }} vars.team {{ "}}" }}
+                platform.bnidp.io/env: ${{ "{{" }} vars.env {{ "}}" }}
+                platform.bnidp.io/app: ${{ "{{" }} vars.app {{ "}}" }}
+            podSettings:
+              labels:
+                platform.bnidp.io/team: ${{ "{{" }} vars.team {{ "}}" }}
+                platform.bnidp.io/env: ${{ "{{" }} vars.env {{ "}}" }}
+                platform.bnidp.io/app: ${{ "{{" }} vars.app {{ "}}" }}
+            workloads:
+              rollout:
+                strategy:
+                  canary:
+                    stableService: ${{ "{{" }} vars.app {{ "}}" }}-stable
+                    canaryService: ${{ "{{" }} vars.app {{ "}}" }}-canary
+                    trafficRouting:
+                      plugins:
+                        argoproj-labs/gatewayAPI:
+                          httpRoute: ${{ "{{" }} vars.app {{ "}}" }}
+    - uses: helm-template
+      config:
+        path: ./platform/charts/app
+        buildDependencies: true
+        releaseName: ${{ "{{" }} vars.app {{ "}}" }}
+        namespace: ${{ "{{" }} vars.namespace {{ "}}" }}
+        valuesFiles:
+          - ./platform-values.yaml
+          - ./src/deploy/values.yaml
+          - ./src/deploy/values-${{ "{{" }} vars.env {{ "}}" }}.yaml
+        ignoreMissingValueFiles: true
+        outPath: ./out/apps/${{ "{{" }} vars.team {{ "}}" }}/${{ "{{" }} vars.app {{ "}}" }}
+        outLayout: flat
+        setValues:
+          - {key: platform.team, value: "${{ "{{" }} vars.team {{ "}}" }}", literal: true}
+          - {key: platform.env, value: "${{ "{{" }} vars.env {{ "}}" }}", literal: true}
+          - {key: platform.app, value: "${{ "{{" }} vars.app {{ "}}" }}", literal: true}
+          - {key: platform.version, value: "${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }}", literal: true}
+          - {key: platform.digest, value: "${{ "{{" }} imageFrom(vars.imageRepo).Digest {{ "}}" }}", literal: true}
+          - {key: platform.host, value: "${{ "{{" }} vars.host {{ "}}" }}", literal: true}
+    - uses: git-commit
+      config:
+        path: ./out
+        message: ${{ "{{" }} vars.app {{ "}}" }} ${{ "{{" }} vars.env {{ "}}" }} ${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }}
+{{- range .Values.apps }}
+{{- $app := .name }}
+{{- $imageRepo := printf "ghcr.io/bnidp/%s" $app }}
+{{- $appRepo := include "team.repoURL" $app }}
+---
+# Freight is one image plus the commit of the same tag (and the platform commit of charts/app).
+# The criteria only create Freight when both subscriptions currently resolve to the same tag, so
+# an image can never be rendered with the values of another version.
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Warehouse
+metadata:
+  name: {{ $app }}
+  namespace: {{ $team }}
+spec:
+  freightCreationPolicy: Automatic
+  freightCreationCriteria:
+    expression: imageFrom({{ $imageRepo | squote }}).Tag == commitFrom({{ $appRepo | squote }}).Tag
+  subscriptions:
+    - image:
+        repoURL: {{ $imageRepo }}
+        imageSelectionStrategy: SemVer
+        strictSemvers: true
+        allowTagsRegexes: ['^v[0-9]+\.[0-9]+\.[0-9]+$']
+    - git:
+        repoURL: {{ $appRepo }}
+        commitSelectionStrategy: SemVer
+        allowTagsRegexes: ['^v[0-9]+\.[0-9]+\.[0-9]+$']
+    - git:
+        repoURL: {{ $platform }}
+        branch: main
+        commitSelectionStrategy: NewestFromBranch
+        includePaths: [charts/app]
+{{- range $env := list "staging" "prod" }}
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: {{ $app }}-{{ $env }}
+  namespace: {{ $team }}
+spec:
+  requestedFreight:
+    - origin: {kind: Warehouse, name: {{ $app }}}
+      sources:
+        {{- if eq $env "staging" }}
+        direct: true
+        {{- else }}
+        stages: [{{ $app }}-staging]
+        {{- end }}
+  promotionTemplate:
+    spec:
+      vars:
+        - {name: team, value: {{ $team }}}
+        - {name: app, value: {{ $app }}}
+        - {name: env, value: {{ $env }}}
+        - {name: namespace, value: {{ $team }}-{{ $env }}}
+        - {name: host, value: {{ if eq $env "staging" }}{{ $app }}-staging.lab.localhost{{ else }}{{ $app }}.lab.localhost{{ end }}}
+        - {name: imageRepo, value: {{ $imageRepo }}}
+        - {name: appRepo, value: {{ $appRepo }}}
+        - {name: platformRepo, value: {{ $platform }}}
+        - {name: gitopsRepo, value: {{ $gitops }}}
+      steps:
+        - task: {name: render}
+          as: render
+        {{- if eq $env "staging" }}
+        - uses: git-push
+          as: push
+          config:
+            path: ./out
+        {{- else }}
+        # prod is a pull request opened with the credentials of the GitHub App; Kargo waits for the merge
+        - uses: git-push
+          as: push
+          config:
+            path: ./out
+            generateTargetBranch: true
+        - uses: git-open-pr
+          as: open-pr
+          config:
+            repoURL: {{ $gitops }}
+            sourceBranch: ${{ "{{" }} outputs.push.branch {{ "}}" }}
+            targetBranch: prod
+            title: Deploy {{ $app }} ${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }} to prod
+        - uses: git-wait-for-pr
+          as: wait-for-pr
+          config:
+            repoURL: {{ $gitops }}
+            prNumber: ${{ "{{" }} outputs['open-pr'].pr.id {{ "}}" }}
+        {{- end }}
+        - uses: argocd-update
+          config:
+            apps:
+              - name: {{ $app }}-{{ $env }}
+                namespace: argocd-system
+                sources:
+                  - repoURL: {{ $gitops }}
+                    desiredRevision: ${{ "{{" }} outputs.{{ if eq $env "staging" }}push{{ else }}['wait-for-pr']{{ end }}.commit {{ "}}" }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,30 @@
+{{- /*
+kaniop objects live next to the Kanidm they belong to. No mail addresses: the catalog is public.
+*/ -}}
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmGroup
+metadata:
+  name: {{ .Values.team }}
+  namespace: kanidm-system
+spec:
+  kanidmRef:
+    name: idm
+  description: {{ .Values.description }}
+  # exact list: removing a person from the catalog removes them from the group
+  members:
+    {{- range .Values.members }}
+    - {{ .name }}
+    {{- end }}
+{{- range .Values.members }}
+---
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmPersonAccount
+metadata:
+  name: {{ .name }}
+  namespace: kanidm-system
+spec:
+  kanidmRef:
+    name: idm
+  personAttributes:
+    displayname: {{ .displayName }}
+{{- end }}

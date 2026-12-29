@@ -1,0 +1,158 @@
+{{- $team := .Values.team }}
+{{- $server := "https://kubernetes.default.svc" }}
+{{- $gitops := include "team.repoURL" "gitops" }}
+{{- $platform := include "team.repoURL" "platform" }}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $team }}
+  namespace: argocd-system
+spec:
+  description: {{ .Values.description }}
+  sourceRepos:
+    - {{ $gitops }}
+    - {{ $platform }}
+    {{- range .Values.apps }}
+    - {{ include "team.repoURL" .name }}
+    {{- end }}
+  destinations:
+    {{- range $env := list "staging" "prod" "preview" }}
+    - {server: {{ $server }}, namespace: {{ $team }}-{{ $env }}}
+    {{- end }}
+  # empty: no cluster-scoped kind can be applied
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    {{- range include "team.appKinds" . | fromYamlArray }}
+    - {group: {{ .group | quote }}, kind: {{ .kind }}}
+    {{- end }}
+  destinationServiceAccounts:
+    {{- range $env := list "staging" "prod" "preview" }}
+    - {server: {{ $server }}, namespace: {{ $team }}-{{ $env }}, defaultServiceAccount: deployer}
+    {{- end }}
+  roles:
+    - name: team
+      description: Members of the team group
+      groups:
+        - {{ include "team.group" . }}
+      # Prod changes through a merged pull request, so nobody syncs it by hand. Exec is
+      # allowed outside prod only (a missing policy line is a deny).
+      policies:
+        - p, proj:{{ $team }}:team, applications, get, {{ $team }}/*, allow
+        - p, proj:{{ $team }}:team, logs, get, {{ $team }}/*, allow
+        - p, proj:{{ $team }}:team, applications, sync, {{ $team }}/*-staging, allow
+        - p, proj:{{ $team }}:team, applications, sync, {{ $team }}/*-preview-*, allow
+        - p, proj:{{ $team }}:team, exec, create, {{ $team }}/*-staging, allow
+        - p, proj:{{ $team }}:team, exec, create, {{ $team }}/*-preview-*, allow
+{{- range $app := .Values.apps }}
+{{- range $env := list "staging" "prod" }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $app.name }}-{{ $env }}
+  namespace: argocd-system
+  annotations:
+    kargo.akuity.io/authorized-stage: {{ printf "%s:%s-%s" $team $app.name $env }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ $team }}
+  # The branch and the path appear with the first promotion (Kargo creates the branch). Until then
+  # the Application reports a comparison error; it recovers on the next refresh, which the
+  # argocd-update step of that promotion forces.
+  source:
+    repoURL: {{ $gitops }}
+    targetRevision: {{ $env }}
+    path: apps/{{ $team }}/{{ $app.name }}
+  destination:
+    server: {{ $server }}
+    namespace: {{ $team }}-{{ $env }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+  # Argo Rollouts moves the weights during a canary
+  ignoreDifferences:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      jqPathExpressions:
+        - .spec.rules[].backendRefs[].weight
+{{- end }}
+{{- end }}
+{{- if .Values.apps }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: {{ $team }}-preview
+  namespace: argocd-system
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    {{- range .Values.apps }}
+    - pullRequest:
+        github:
+          owner: bnidp
+          repo: {{ .name }}
+          labels: [preview]
+        requeueAfterSeconds: 300
+        values:
+          app: {{ .name }}
+    {{- end }}
+  template:
+    metadata:
+      name: {{ `'{{ .values.app }}-preview-{{ .number }}'` }}
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: {{ $team }}
+      # chart from the platform, values from the head commit of the pull request
+      sources:
+        - repoURL: {{ $platform }}
+          targetRevision: main
+          path: charts/app
+          helm:
+            releaseName: {{ `'{{ .values.app }}-pr-{{ .number }}'` }}
+            ignoreMissingValueFiles: true
+            valueFiles:
+              - $values/deploy/values.yaml
+              - $values/deploy/values-preview.yaml
+            # the platform paths, applied after the team files (see charts/app/README.md)
+            values: |
+              platform:
+                team: {{ $team }}
+                env: preview
+                app: {{ `{{ .values.app }}` }}
+                version: pr-{{ `{{ .number }}` }}-{{ `{{ .head_sha }}` }}
+                host: {{ `{{ .values.app }}` }}-pr-{{ `{{ .number }}` }}.lab.localhost
+              app:
+                fullnameOverride: {{ `{{ .values.app }}` }}-pr-{{ `{{ .number }}` }}
+                containers: {app: {image: {repository: ghcr.io/bnidp/{{ `{{ .values.app }}` }}, tag: pr-{{ `{{ .number }}` }}-{{ `{{ .head_sha }}` }}}}}
+                global:
+                  labels:
+                    platform.bnidp.io/team: {{ $team }}
+                    platform.bnidp.io/env: preview
+                    platform.bnidp.io/app: {{ `{{ .values.app }}` }}
+                podSettings:
+                  labels:
+                    platform.bnidp.io/team: {{ $team }}
+                    platform.bnidp.io/env: preview
+                    platform.bnidp.io/app: {{ `{{ .values.app }}` }}
+                workloads:
+                  rollout:
+                    replicaCount: 1
+                    strategy: {canary: {steps: []}}
+        - repoURL: {{ `'https://github.com/bnidp/{{ .values.app }}.git'` }}
+          targetRevision: {{ `'{{ .head_sha }}'` }}
+          ref: values
+      destination:
+        server: {{ $server }}
+        namespace: {{ $team }}-preview
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+{{- end }}

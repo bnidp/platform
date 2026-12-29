@@ -1,0 +1,6 @@
+team: aurora
+description: Aurora product team, no apps yet
+members:
+  - {name: bob, displayName: Bob}
+quota: {cpu: "2", memory: 4Gi, pods: 30}
+apps: []

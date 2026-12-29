@@ -1,0 +1,140 @@
+{{- $team := .Values.team }}
+{{- range $env := list "staging" "prod" "preview" }}
+{{- $ns := printf "%s-%s" $team $env }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $ns }}
+  labels:
+    {{- include "team.labels" $ | nindent 4 }}
+    platform.bnidp.io/env: {{ $env }}
+    platform.bnidp.io/tenant: "true"
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: team
+  namespace: {{ $ns }}
+spec:
+  hard:
+    requests.cpu: {{ $.Values.quota.cpu | quote }}
+    requests.memory: {{ $.Values.quota.memory }}
+    limits.memory: {{ $.Values.quota.memory }}
+    pods: {{ $.Values.quota.pods | quote }}
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: team
+  namespace: {{ $ns }}
+spec:
+  limits:
+    - type: Container
+      # no CPU limit by contract: it only throttles
+      defaultRequest: {cpu: 50m, memory: 64Mi}
+      default: {memory: 256Mi}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+  namespace: {{ $ns }}
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: {{ $ns }}
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployer
+  namespace: {{ $ns }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer
+  namespace: {{ $ns }}
+rules:
+  {{- range include "team.appKinds" $ | fromYamlArray }}
+  - apiGroups: [{{ .group | quote }}]
+    resources: [{{ .resource }}]
+    verbs: [get, list, watch, create, update, patch, delete]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer
+  namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deployer
+subjects:
+  - kind: ServiceAccount
+    name: deployer
+    namespace: {{ $ns }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: team-view
+  namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: Group
+    name: {{ include "team.group" $ }}
+    apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso
+  namespace: {{ $ns }}
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: openbao
+  namespace: {{ $ns }}
+spec:
+  provider:
+    vault:
+      server: http://openbao.openbao-system.svc:8200
+      path: kv
+      version: v2
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          # one OpenBao role for every tenant namespace; its policy is templated on the namespace
+          role: tenant
+          serviceAccountRef:
+            name: eso
+{{- end }}

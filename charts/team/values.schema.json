@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["team", "description", "members", "quota", "apps"],
+  "properties": {
+    "team": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$",
+      "description": "team must match ^[a-z][a-z0-9-]{1,18}[a-z0-9]$ and equal the file name"
+    },
+    "description": {"type": "string", "minLength": 1},
+    "members": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Kanidm persons; a person is in one team",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "displayName"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9]{1,30}$", "description": "person name must match ^[a-z][a-z0-9]{1,30}$"},
+          "displayName": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "quota": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "memory", "pods"],
+      "description": "per environment namespace",
+      "properties": {
+        "cpu": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$|^[0-9]+m$"},
+        "memory": {"type": "string", "pattern": "^[0-9]+(Mi|Gi)$"},
+        "pods": {"type": "integer", "minimum": 1}
+      }
+    },
+    "apps": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "repository bnidp/<name>",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$", "description": "app name must match ^[a-z][a-z0-9-]{1,38}[a-z0-9]$"}
+        }
+      }
+    }
+  }
+}
