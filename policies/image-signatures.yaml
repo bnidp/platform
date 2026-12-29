@@ -1,0 +1,48 @@
+# Audit until the placeholder commit below is replaced and the first released app image verifies here
+# without a violation. Then change validationActions to [Deny] and failurePolicy to Fail (enforce).
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: tenant-image-signature
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  webhookConfiguration:
+    timeoutSeconds: 15
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform.bnidp.io/tenant: "true"
+      matchExpressions:
+        - {key: platform.bnidp.io/env, operator: In, values: [staging, prod]}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: ghcr.io/bnidp/*
+  # Kargo already writes digests; policy tenant-image-digest demands them.
+  validationConfigurations:
+    mutateDigest: false
+    verifyDigest: false
+    required: false
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          # The releases of app-release.yaml whose signatures count, by commit. Never a pattern: a fork's
+          # commit is reachable through the parent repository, so any other ref can be forged. A new
+          # release of the workflow is one more line here; drop the old one when no image needs it.
+          # The zeros stand in until bnidp/.github is published.
+          identities:
+            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@0000000000000000000000000000000000000000}
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: >-
+        images.containers.map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
+      message: The image is not signed by an accepted release of bnidp/.github app-release.yaml.

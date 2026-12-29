@@ -1,0 +1,34 @@
+# The team's apps are the comma-separated annotation platform.bnidp.io/apps on the namespace, which
+# charts/team writes from the catalog. Without it no route is admitted.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: tenant-route-hostnames
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform.bnidp.io/tenant: "true"
+    resourceRules:
+      - apiGroups: [gateway.networking.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [httproutes]
+  variables:
+    - name: apps
+      expression: >-
+        namespaceObject.metadata.?annotations[?'platform.bnidp.io/apps'].orValue('').split(',').filter(a, a != '')
+    - name: suffix
+      expression: >-
+        {'prod': '', 'staging': '-staging', 'preview': '-pr-[0-9]+'}[?namespaceObject.metadata.?labels[?'platform.bnidp.io/env'].orValue('')]
+  validations:
+    # A route without hostnames would match every host of the listener.
+    - expression: >-
+        variables.suffix.hasValue()
+        && object.spec.?hostnames.orValue([]).size() > 0
+        && object.spec.hostnames.all(h, variables.apps.exists(a,
+        h.matches('^' + a + variables.suffix.value() + '[.]lab[.]localhost$')))
+      message: >-
+        hostnames must be set and be those of the team's own apps in this environment:
+        <app>, <app>-staging or <app>-pr-<n> under lab.localhost.
