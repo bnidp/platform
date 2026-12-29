@@ -1,14 +1,16 @@
-{{- if gt (int .Values.app.workloads.rollout.replicaCount) 1 }}
+{{- include "app.legacyValues" . }}
+{{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
+{{- if ne .Values.workloadType "CronJob" }}
+{{- $workload := index .Values.workloads (lower .Values.workloadType) }}
+{{- if gt (int (include "app.minReplicas" (dict "root" . "workload" $workload))) 1 }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "app.name" . }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- toYaml .Values.app.global.labels | nindent 4 }}
+  {{- include "app.metadata" (dict "root" .) | nindent 2 }}
 spec:
-  maxUnavailable: 1
+  {{- toYaml (default (dict "maxUnavailable" 1) .Values.pdb) | nindent 2 }}
   selector:
     matchLabels:
-      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/instance: {{ include "app.name" . }}
+{{- end }}
 {{- end }}

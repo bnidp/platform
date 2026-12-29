@@ -1,0 +1,105 @@
+# Derived from the tests of chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE.
+suite: What is refused, and what the message says
+values: [values-prod.yaml]
+tests:
+  - it: refuses the image of the app
+    set:
+      containers.app.image: ghcr.io/bnidp/other:v1
+    asserts:
+      - failedTemplate: {errorPattern: '''/containers/app/image'': value must be ''set by the platform'''}
+
+  - it: refuses an image from elsewhere or without a digest
+    set:
+      containers.proxy.image: ghcr.io/bnidp/proxy:v1
+    asserts:
+      - failedTemplate: {errorPattern: '''/containers/proxy/image'': .* does not match pattern'}
+
+  - it: refuses platform labels
+    set:
+      podSettings.labels: {platform.bnidp.io/team: other}
+    asserts:
+      - failedTemplate: {errorPattern: 'invalid propertyName ''platform.bnidp.io/team'''}
+
+  - it: refuses a canary of the team's own
+    set:
+      workloads.rollout.strategy: {canary: {steps: []}}
+    asserts:
+      - failedTemplate: {errorPattern: '''/workloads/rollout'': additional properties ''strategy'' not allowed'}
+
+  - it: refuses routes, Services and policies
+    set:
+      networking: {gatewayApi: {}}
+    asserts:
+      - failedTemplate: {errorPattern: 'additional properties ''networking'' not allowed'}
+
+  - it: refuses RBAC
+    set:
+      rbac: {roles: {}}
+    asserts:
+      - failedTemplate: {errorPattern: 'additional properties ''rbac'' not allowed'}
+
+  - it: refuses plain Secrets
+    set:
+      config.secrets: {db: {}}
+    asserts:
+      - failedTemplate: {errorPattern: '''/config'': additional properties ''secrets'' not allowed'}
+
+  - it: refuses another secret store
+    set:
+      config.externalSecrets.db: {secretStoreRef: {name: other}}
+    asserts:
+      - failedTemplate: {errorPattern: 'additional properties ''secretStoreRef'' not allowed'}
+
+  - it: refuses host settings of a pod
+    set:
+      podSettings.hostNetwork: true
+    asserts:
+      - failedTemplate: {errorPattern: '''/podSettings'': additional properties ''hostNetwork'' not allowed'}
+
+  - it: refuses a workload the platform does not offer
+    set:
+      workloadType: DaemonSet
+    asserts:
+      - failedTemplate: {errorPattern: 'value must be one of ''Rollout'', ''Deployment'', ''CronJob'''}
+
+  - it: refuses a number as value of a variable
+    set:
+      containers.app.env.PORT: {value: 8080}
+    asserts:
+      - failedTemplate: {errorPattern: '''/containers/app/env/PORT/value'': got number, want string'}
+
+  - it: refuses both limits of a disruption budget
+    set:
+      pdb: {minAvailable: 1, maxUnavailable: 1}
+    asserts:
+      - failedTemplate: {errorPattern: '''/pdb'': maxProperties'}
+
+  - it: refuses a reference to an unknown secret
+    set:
+      containers.app.env.A: {valueFrom: {secretKeyRef: {name: db, key: a}}}
+    asserts:
+      - failedTemplate: {errorPattern: 'containers.app.env.A: "db" is not in config.externalSecrets'}
+
+  - it: refuses a mount of an unknown volume
+    set:
+      containers.app.mounts: [{path: /x, volume: cache}]
+    asserts:
+      - failedTemplate: {errorPattern: 'containers.app.mounts /x: volume "cache" is not in podSettings.volumes'}
+
+  - it: refuses a CronJob without a schedule
+    set:
+      workloadType: CronJob
+    asserts:
+      - failedTemplate: {errorPattern: 'workloads.cronJob.schedule is required for a CronJob'}
+
+  - it: refuses an HPA without limits
+    set:
+      autoscaling.hpa: {enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: 'autoscaling.hpa.minReplicas is required'}
+
+  - it: refuses a hook that mounts persistence
+    set:
+      hooks.migrate: {when: before, containers: {migrate: {mounts: [{path: /data, persistence: data}]}}}
+    asserts:
+      - failedTemplate: {errorPattern: 'hooks.migrate.containers.migrate.mounts /data: a hook cannot mount persistence'}

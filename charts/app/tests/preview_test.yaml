@@ -1,0 +1,24 @@
+suite: Preview
+values: [values-preview.yaml]
+tests:
+  - it: names a preview after its pull request, with one replica and no canary
+    set:
+      workloads.rollout.replicaCount: 3
+      autoscaling.hpa: {enabled: true, minReplicas: 2, maxReplicas: 4}
+    asserts:
+      - template: rollout.yaml
+        equal: {path: metadata.name, value: notes-api-pr-7}
+      - template: rollout.yaml
+        equal: {path: spec.replicas, value: 1}
+      - template: rollout.yaml
+        equal: {path: spec.strategy, value: {canary: {steps: []}}}
+      - template: rollout.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/bnidp/notes-api:pr-7-0123456789012345678901234567890123456789
+      - template: service.yaml
+        hasDocuments: {count: 1}
+      - template: hpa.yaml
+        hasDocuments: {count: 0}
+      - template: pdb.yaml
+        hasDocuments: {count: 0}

@@ -8,7 +8,7 @@ disagree, fix one of them in the same change.
 - **Flux** (Flux Operator) deploys the platform from a signed OCI artifact. **Argo CD**, with its UI,
   deploys tenant apps only. Flux installs Argo CD, so Argo CD cannot widen its own rights.
 - **Helm, not CUE.** Platform components are `HelmRelease` objects or plain YAML. Teams and apps use
-  two charts of ours: `charts/team` and `charts/app` (a thin wrapper around chartpack).
+  two charts of ours: `charts/team` and `charts/app` (derived from chartpack).
 - **No Terraform.** Team resources are rendered from `catalog/teams/<team>.yaml`. OpenBao is
   configured by its declarative self-initialisation plus one policy templated by namespace. What is on
   GitHub is Crossplane objects, rendered from the same file by `charts/github`.
@@ -103,15 +103,30 @@ what the cluster runs.
 
 ## App repository
 
-`deploy/values.yaml` plus `deploy/values-<env>.yaml` are values of `charts/app`; chartpack values
-sit under the key `app`. Teams never set the image tag, the host or platform labels: these arrive as
-`platform.{team,env,app,version,digest,host}` plus the chartpack paths derived from them
-(`charts/app/README.md`). App container is `app`, HTTP port is named `http`,
+`deploy/values.yaml` plus `deploy/values-<env>.yaml` are values of `charts/app`
+([what can be set](../charts/app/README.md)). Teams never set the image, the host or platform labels: these
+arrive as `platform.{team,env,app,version,digest,host}`. App container is `app`, HTTP port is named `http`,
 probes are `/healthz` and `/readyz`, metrics on port `metrics` (see Metrics).
 
 `charts/app` defaults to an Argo Rollout canary, traffic-weighted through the Gateway API plugin
 (`argoproj-labs/gatewayAPI`) on HTTPRoute `<app>` between Services `<app>-stable` and
-`<app>-canary`. Argo CD ignores the HTTPRoute backend weights.
+`<app>-canary`. Argo CD ignores the HTTPRoute backend weights. A worker (`Deployment`) or `CronJob` has no
+route and no canary.
+
+### Moving off `app:`
+
+Before `charts/app` 1.0.0 the values were under a top-level key `app`. A release names its chart commit and
+its app commit, and Kargo puts the newest chart on `main` together with the tagged values of an app, so for a
+time both sides accept both:
+
+| Part | Does | Can go when |
+|---|---|---|
+| `app:` in the ApplicationSets (`charts/team/templates/argocd.yaml`) | gives an older chart the paths it cannot derive; the new chart ignores them | every file in `gitops` names a chart commit with 1.0.0 or later, and nobody wants to go back to an older release |
+| `charts/app/templates/_legacy.tpl`, `app` in the schema, `tests/legacy_test.yaml`, the warning in `check-values.sh` | reads values under `app` as if they were at the top level | the first part is gone from the cluster, and the newest tag and every open preview of every app have values without `app:` |
+
+They go in this order and in two pull requests: previews take the chart from `main` at once, the
+ApplicationSets follow a few minutes later. An app must not move before the new chart is on `main`: the older
+chart ignores values at the top level without an error.
 
 ## Metrics
 
@@ -165,7 +180,7 @@ stays aborted until the next version, or until a platform admin retries it
 
 ## Rules
 
-- Images by digest in staging and prod, as `<tag>@<digest>` (chartpack has no digest field).
+- Images by digest in staging and prod, as `<tag>@<digest>`.
   Kyverno (CEL policies only) verifies the signature:
   issuer `https://token.actions.githubusercontent.com`, workflow
   `bnidp/.github/.github/workflows/app-release.yaml` at an exact, listed commit. Not "any ref": a

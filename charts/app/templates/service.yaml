@@ -1,0 +1,21 @@
+{{- include "app.legacyValues" . }}
+{{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
+{{- if eq .Values.workloadType "Rollout" }}
+{{- /* A preview has no canary. */}}
+{{- range $track := eq .Values.platform.env "preview" | ternary (list "stable") (list "stable" "canary") }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "app.metadata" (dict "root" $ "suffix" $track) | nindent 2 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "app.selectorLabels" $ | nindent 4 }}
+{{- end }}
+{{- end }}

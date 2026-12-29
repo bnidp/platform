@@ -1,0 +1,33 @@
+# Goes away with templates/_legacy.tpl.
+suite: Values under the deprecated key app
+values: [values-prod.yaml]
+templates: [rollout.yaml]
+tests:
+  - it: renders them like values at the top level, without the paths derived for the older chart
+    set:
+      app:
+        fullnameOverride: other
+        global: {labels: {platform.bnidp.io/team: other}}
+        containers:
+          app:
+            image: {repository: ghcr.io/bnidp/other, tag: v9}
+            env: {LOG_LEVEL: {value: warn}}
+        podSettings:
+          labels: {platform.bnidp.io/team: other, tier: web}
+        workloads:
+          rollout: {replicaCount: 2, strategy: {canary: {steps: []}}}
+    asserts:
+      - equal: {path: metadata.name, value: notes-api}
+      - equal: {path: spec.replicas, value: 2}
+      - lengthEqual: {path: spec.strategy.canary.steps, count: 5}
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: ^ghcr.io/bnidp/notes-api:v1.2.3@}
+      - equal: {path: "spec.template.spec.containers[0].env", value: [{name: LOG_LEVEL, value: warn}]}
+      - equal: {path: "spec.template.spec.containers[0].resources.limits", value: {memory: 256Mi}}
+      - equal: {path: spec.template.metadata.labels.tier, value: web}
+      - equal: {path: 'spec.template.metadata.labels["platform.bnidp.io/team"]', value: notes}
+
+  - it: refuses what the older layout refused
+    set:
+      app.networking: {ingresses: {}}
+    asserts:
+      - failedTemplate: {errorPattern: "'/app': additional properties 'networking' not allowed"}

@@ -1,0 +1,22 @@
+{{- include "app.legacyValues" . }}
+{{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
+{{- if eq .Values.workloadType "Deployment" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  {{- include "app.metadata" (dict "root" .) | nindent 2 }}
+spec:
+  {{- if not (include "app.hasHPA" .) }}
+  replicas: {{ include "app.minReplicas" (dict "root" . "workload" .Values.workloads.deployment) }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  {{- with .Values.workloads.deployment.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "app.selectorLabels" . | nindent 6 }}
+  template:
+    {{- include "app.podTemplate" . | nindent 4 }}
+{{- end }}

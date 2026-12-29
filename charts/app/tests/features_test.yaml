@@ -1,0 +1,220 @@
+# Derived from the tests of chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE.
+suite: What a team can use
+values: [values-prod.yaml]
+tests:
+  - it: takes name, image, labels and host from platform.*
+    asserts:
+      - template: rollout.yaml
+        equal: {path: metadata.name, value: notes-api}
+      - template: rollout.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/bnidp/notes-api:v1.2.3@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      - template: rollout.yaml
+        isSubset:
+          path: spec.template.metadata.labels
+          content: {platform.bnidp.io/team: notes, platform.bnidp.io/env: prod, platform.bnidp.io/app: notes-api}
+      - template: httproute.yaml
+        equal: {path: spec.hostnames, value: [notes-api.lab.localhost]}
+
+  # A change here restarts every app, or cannot be applied at all: selectors are immutable.
+  - it: keeps selectors and pod labels
+    template: rollout.yaml
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value: {app.kubernetes.io/name: app, app.kubernetes.io/instance: notes-api}
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app.kubernetes.io/name: app
+            app.kubernetes.io/instance: notes-api
+            platform.bnidp.io/team: notes
+            platform.bnidp.io/env: prod
+            platform.bnidp.io/app: notes-api
+
+  - it: gives a service its canary, ports, probes and a writable /tmp without any value
+    template: rollout.yaml
+    asserts:
+      - equal: {path: spec.strategy.canary.stableService, value: notes-api-stable}
+      - equal: {path: "spec.strategy.canary.analysis.templates[0].templateName", value: canary}
+      - equal: {path: "spec.template.spec.containers[0].ports[?(@.name == 'http')].containerPort", value: 8080}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet", value: {path: /readyz, port: http}}
+      - equal: {path: "spec.template.spec.containers[0].volumeMounts", value: [{name: tmp, mountPath: /tmp}]}
+      - equal: {path: spec.template.spec.volumes, value: [{name: tmp, emptyDir: {}}]}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
+
+  - it: keeps the default endpoint of a probe that only says how often
+    template: rollout.yaml
+    set:
+      containers.app.healthChecks:
+        liveness: {periodSeconds: 7}
+        readiness: {tcpSocket: {port: http}}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value: {periodSeconds: 7, httpGet: {path: /healthz, port: http}}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe", value: {tcpSocket: {port: http}}}
+
+  - it: wires env, mounts, ConfigMaps, ExternalSecrets and persistence to the objects of the app
+    set:
+      config:
+        configMaps:
+          settings: {data: {level: info}}
+        externalSecrets:
+          db:
+            data: [{secretKey: password, remoteRef: {key: db, property: password}}]
+      persistence:
+        data: {size: 1Gi}
+      containers.app:
+        env:
+          PLAIN: {value: "1"}
+          REMOVED: null
+          LEVEL: {valueFrom: {configMapKeyRef: {name: settings, key: level}}}
+          PASSWORD: {valueFrom: {secretKeyRef: {name: db, key: password}}}
+          all: {configMapRef: {name: settings}}
+        mounts:
+          - {path: /etc/settings, configMap: settings, readOnly: true}
+          - {path: /etc/db, secret: db}
+          - {path: /data, persistence: data}
+    asserts:
+      - template: rollout.yaml
+        equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - {name: LEVEL, valueFrom: {configMapKeyRef: {name: notes-api-settings, key: level}}}
+            - {name: PASSWORD, valueFrom: {secretKeyRef: {name: notes-api-db, key: password}}}
+            - {name: PLAIN, value: "1"}
+      - template: rollout.yaml
+        equal: {path: "spec.template.spec.containers[0].envFrom", value: [{configMapRef: {name: notes-api-settings}}]}
+      - template: rollout.yaml
+        equal:
+          path: spec.template.spec.volumes
+          value:
+            - {name: configmap-settings, configMap: {name: notes-api-settings}}
+            - {name: persistence-data, persistentVolumeClaim: {claimName: notes-api-data}}
+            - {name: secret-db, secret: {secretName: notes-api-db}}
+            - {name: tmp, emptyDir: {}}
+      - template: rollout.yaml
+        isNotEmpty: {path: 'spec.template.metadata.annotations["checksum/configmap-settings"]'}
+      - template: configmap.yaml
+        equal: {path: data, value: {level: info}}
+      - template: externalsecret.yaml
+        equal: {path: spec.secretStoreRef, value: {kind: SecretStore, name: openbao}}
+      - template: externalsecret.yaml
+        equal: {path: "spec.data[0].remoteRef.key", value: NAMESPACE/db}
+      - template: pvc.yaml
+        equal: {path: spec.accessModes, value: [ReadWriteOnce]}
+
+  - it: runs sidecars, init containers and hooks with the app's image or one of the organization
+    set:
+      containers.proxy:
+        image: ghcr.io/bnidp/proxy:v1@sha256:1111111111111111111111111111111111111111111111111111111111111111
+      initContainers.warmup: {command: [/service, warmup]}
+      hooks:
+        migrate: {when: before, backoffLimit: 0, containers: {migrate: {command: [/service, migrate]}}}
+        notify: {when: after, containers: {notify: {args: [done]}}}
+    asserts:
+      - template: rollout.yaml
+        equal:
+          path: "spec.template.spec.containers[?(@.name == 'proxy')].image"
+          value: ghcr.io/bnidp/proxy:v1@sha256:1111111111111111111111111111111111111111111111111111111111111111
+      - template: rollout.yaml
+        equal: {path: "spec.template.spec.initContainers[0].securityContext.capabilities", value: {drop: [ALL]}}
+      - template: hook.yaml
+        documentIndex: 0
+        isSubset:
+          path: metadata.annotations
+          content: {argocd.argoproj.io/hook: Sync, argocd.argoproj.io/sync-wave: "-1"}
+      - template: hook.yaml
+        documentIndex: 0
+        equal: {path: spec.backoffLimit, value: 0}
+      - template: hook.yaml
+        documentIndex: 0
+        matchRegex: {path: "spec.template.spec.containers[0].image", pattern: ^ghcr.io/bnidp/notes-api:v1.2.3@}
+      # No Service, disruption budget or network policy of the app may select a hook's pod.
+      - template: hook.yaml
+        documentIndex: 0
+        equal: {path: 'spec.template.metadata.labels["app.kubernetes.io/instance"]', value: notes-api-hook}
+      - template: hook.yaml
+        documentIndex: 1
+        equal: {path: 'metadata.annotations["argocd.argoproj.io/hook"]', value: PostSync}
+
+  - it: scales with an HPA, and keeps a disruption budget
+    set:
+      autoscaling.hpa: {enabled: true, minReplicas: 2, maxReplicas: 4}
+      pdb: {minAvailable: 50%}
+    asserts:
+      - template: rollout.yaml
+        notExists: {path: spec.replicas}
+      - template: hpa.yaml
+        equal: {path: spec.scaleTargetRef, value: {apiVersion: argoproj.io/v1alpha1, kind: Rollout, name: notes-api}}
+      - template: pdb.yaml
+        equal: {path: spec.minAvailable, value: 50%}
+      - template: pdb.yaml
+        notExists: {path: spec.maxUnavailable}
+
+  - it: schedules pods, and still spreads them over the nodes
+    template: rollout.yaml
+    set:
+      podSettings:
+        nodeSelector: {disk: fast}
+        affinity: {nodeAffinity: {requiredDuringSchedulingIgnoredDuringExecution: {nodeSelectorTerms: []}}}
+        topologySpreadConstraints: [{maxSkew: 1, topologyKey: zone, whenUnsatisfiable: ScheduleAnyway}]
+    asserts:
+      - equal: {path: spec.template.spec.nodeSelector, value: {disk: fast}}
+      - exists: {path: spec.template.spec.affinity.nodeAffinity}
+      - exists: {path: spec.template.spec.affinity.podAntiAffinity}
+      - equal:
+          path: 'spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels["app.kubernetes.io/instance"]'
+          value: notes-api
+
+  - it: runs a worker without route, Service, ports or probes
+    set:
+      workloadType: Deployment
+      workloads.deployment: {replicaCount: 2, strategy: {type: Recreate}}
+    asserts:
+      - template: deployment.yaml
+        equal: {path: spec.replicas, value: 2}
+      - template: deployment.yaml
+        equal: {path: spec.strategy, value: {type: Recreate}}
+      - template: deployment.yaml
+        notExists: {path: "spec.template.spec.containers[0].ports"}
+      - template: deployment.yaml
+        notExists: {path: "spec.template.spec.containers[0].livenessProbe"}
+      - template: pdb.yaml
+        hasDocuments: {count: 1}
+      - template: rollout.yaml
+        hasDocuments: {count: 0}
+      - template: service.yaml
+        hasDocuments: {count: 0}
+      - template: httproute.yaml
+        hasDocuments: {count: 0}
+      - template: networkpolicy.yaml
+        hasDocuments: {count: 0}
+
+  - it: runs a CronJob
+    set:
+      workloadType: CronJob
+      workloads:
+        cronJob: {schedule: "5 4 * * *", concurrencyPolicy: Forbid}
+        job: {backoffLimit: 0}
+    asserts:
+      - template: cronjob.yaml
+        equal: {path: spec.schedule, value: "5 4 * * *"}
+      - template: cronjob.yaml
+        equal: {path: spec.jobTemplate.spec.backoffLimit, value: 0}
+      - template: cronjob.yaml
+        equal: {path: spec.jobTemplate.spec.template.spec.restartPolicy, value: OnFailure}
+      - template: rollout.yaml
+        hasDocuments: {count: 0}
+      - template: deployment.yaml
+        hasDocuments: {count: 0}
+      - template: service.yaml
+        hasDocuments: {count: 0}
+      - template: httproute.yaml
+        hasDocuments: {count: 0}
+      - template: networkpolicy.yaml
+        hasDocuments: {count: 0}
+      - template: pdb.yaml
+        hasDocuments: {count: 0}

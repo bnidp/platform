@@ -9,7 +9,7 @@ sign-in, OpenBao for secrets, Crossplane for GitHub, VictoriaMetrics to judge ca
 | `catalog/teams/` | one file per team: members, quota, apps. The only thing onboarding changes |
 | `charts/team` | what a team gets: namespaces, quotas, network policy, Argo CD and Kargo projects, groups |
 | `charts/github` | what a team gets on GitHub: team, repositories, access. Crossplane applies it |
-| `charts/app` | the golden path for an app, a thin wrapper around [chartpack](https://github.com/cotzo/chartpack) |
+| `charts/app` | the golden path for an app, derived from [chartpack](https://github.com/cotzo/chartpack) |
 | `components/` | the platform's own parts, one directory each |
 | `policies/` | what admission refuses in team namespaces |
 | `clusters/lab/` | the cluster and the order the components are deployed in |

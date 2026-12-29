@@ -1,0 +1,39 @@
+{{- include "app.legacyValues" . }}
+{{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
+{{- /*
+Sync hooks and not PreSync: those run before the app's ConfigMaps and Secrets of this release exist.
+The pods have labels of their own, so that no Service, disruption budget or network policy selects them,
+and the namespace's default ServiceAccount, because the app's is not there on the first sync.
+*/}}
+{{- range $name, $hook := .Values.hooks }}
+{{- if $hook }}
+{{- range $container, $c := $hook.containers }}
+{{- range $c.mounts }}
+{{- if .persistence }}
+{{- fail (printf "hooks.%s.containers.%s.mounts %s: a hook cannot mount persistence, the volume may not exist yet" $name $container .path) }}
+{{- end }}
+{{- end }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  {{- $when := dict "before" (dict "argocd.argoproj.io/hook" "Sync" "argocd.argoproj.io/sync-wave" "-1") "after" (dict "argocd.argoproj.io/hook" "PostSync") }}
+  {{- $annotations := merge (dict "argocd.argoproj.io/hook-delete-policy" "BeforeHookCreation") (index $when $hook.when) }}
+  {{- include "app.metadata" (dict "root" $ "suffix" $name "annotations" $annotations) | nindent 2 }}
+spec:
+  {{- with pick $hook "backoffLimit" "activeDeadlineSeconds" }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hook
+        app.kubernetes.io/instance: {{ include "app.name" $ }}-hook
+        {{- include "app.platformLabels" $ | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      {{- include "app.podSpec" (dict "root" $ "containers" $hook.containers "initContainers" dict "where" (printf "hooks.%s." $name)) | trim | nindent 6 }}
+{{- end }}
+{{- end }}

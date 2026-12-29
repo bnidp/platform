@@ -1,0 +1,24 @@
+{{- include "app.legacyValues" . }}
+{{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
+{{- if include "app.hasHPA" . }}
+{{- $hpa := .Values.autoscaling.hpa }}
+{{- $max := required "autoscaling.hpa.maxReplicas is required when the HPA is enabled" $hpa.maxReplicas }}
+{{- $min := include "app.minReplicas" (dict "root" . "workload" dict) }}
+{{- if gt (int $min) (int $max) }}
+{{- fail (printf "autoscaling.hpa: minReplicas %v is more than maxReplicas %v" $min $max) }}
+{{- end }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  {{- include "app.metadata" (dict "root" .) | nindent 2 }}
+spec:
+  scaleTargetRef:
+    apiVersion: {{ eq .Values.workloadType "Rollout" | ternary "argoproj.io/v1alpha1" "apps/v1" }}
+    kind: {{ .Values.workloadType }}
+    name: {{ include "app.name" . }}
+  minReplicas: {{ $min }}
+  maxReplicas: {{ $max }}
+  {{- with pick $hpa "metrics" "behavior" }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+{{- end }}

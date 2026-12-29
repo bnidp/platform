@@ -1,0 +1,7 @@
+# What Argo CD passes for a preview.
+platform:
+  team: notes
+  env: preview
+  app: notes-api
+  version: pr-7-0123456789012345678901234567890123456789
+  host: notes-api-pr-7.lab.localhost

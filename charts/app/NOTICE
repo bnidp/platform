@@ -1,0 +1,19 @@
+charts/app contains work derived from chartpack
+
+  Origin:   https://github.com/cotzo/chartpack
+  Version:  2.1.0, commit c80cabe7e0db1d644e637b0f7b6f33bb78d80820
+  Licence:  Apache License, Version 2.0; the text is in LICENSE at the root of this repository
+
+chartpack names no copyright holder and has no NOTICE file of its own.
+
+Changes, December 2026:
+  - Derived from chartpack, and changed: templates/_helpers.tpl, _container.tpl, _pod.tpl, rollout.yaml,
+    deployment.yaml, cronjob.yaml, hook.yaml, service.yaml, configmap.yaml, externalsecret.yaml, pvc.yaml,
+    hpa.yaml, pdb.yaml, serviceaccount.yaml, and the cases in tests/. They were moved, shortened and renamed.
+  - Name, image, labels, host and canary come from `platform.*` and cannot be set by the user of the chart.
+  - Hooks are Argo CD sync hooks only and run after the app's configuration exists.
+  - ExternalSecrets always use the SecretStore `openbao` and the keys of their own namespace.
+  - Everything else of chartpack was left out: Istio, Ingress, OAuth2 proxy, Gateway API routes and Envoy
+    policies, RBAC, Secrets, certificates, monitors, alerts, dashboards, KEDA, VPA, StatefulSet, DaemonSet,
+    Job, extra resources and the wizard.
+  - values.yaml and values.schema.json were written anew.
