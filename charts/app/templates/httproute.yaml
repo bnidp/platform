@@ -6,8 +6,12 @@ metadata:
   labels:
     {{- toYaml .Values.app.global.labels | nindent 4 }}
 spec:
+  # group and kind are the API's defaults, written out: Argo CD would otherwise see them as drift after
+  # a canary and sync the route while Argo Rollouts is moving its weights.
   parentRefs:
-    - name: lab
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: lab
       namespace: envoy-gateway-system
       sectionName: https
   hostnames:
@@ -17,11 +21,15 @@ spec:
         - path: {type: PathPrefix, value: /}
       backendRefs:
         # weight 100/0 is only the starting point: Argo Rollouts owns the weights afterwards
-        - name: {{ include "app.name" . }}-stable
+        - group: ""
+          kind: Service
+          name: {{ include "app.name" . }}-stable
           port: 80
           weight: 100
         {{- if ne .Values.platform.env "preview" }}
-        - name: {{ include "app.name" . }}-canary
+        - group: ""
+          kind: Service
+          name: {{ include "app.name" . }}-canary
           port: 80
           weight: 0
         {{- end }}
