@@ -5,4 +5,3 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
 
 kind delete cluster --name "${CLUSTER}"
-docker rm --force "${REGISTRY}"

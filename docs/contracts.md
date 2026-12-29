@@ -101,5 +101,4 @@ probes are `/healthz` and `/readyz`, metrics on port `metrics`.
 - Every chart version is pinned; Renovate moves it. Actions are pinned by SHA.
 - Every container has requests and a memory limit, no CPU limit. The Docker VM has 12 GiB.
 - Nothing secret, no personal email and no private hostname in git: the repositories are public.
-- Until the repositories are published, the lab pulls the platform artifact from a local registry,
-  without signature verification. Publishing turns verification on.
+- The cluster runs only what `platform`'s `release.yaml` signed on `main`: a change reaches it by merge.

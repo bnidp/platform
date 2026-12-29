@@ -24,21 +24,6 @@ create_cluster() {
   fi
 }
 
-# start_registry: the container Flux pulls the platform artifact from.
-start_registry() {
-  local state
-  state="$(docker ps --all --filter "name=^${REGISTRY}$" --format '{{.State}}')"
-  case "${state}" in
-    running) ;;
-    "")
-      docker run --detach --name "${REGISTRY}" --restart unless-stopped --network kind \
-        --memory 128m --publish "127.0.0.1:${REGISTRY_PORT}:5000" \
-        docker.io/library/registry:3.1.5
-      ;;
-    *) docker start "${REGISTRY}" ;;
-  esac
-}
-
 # install_release <component>: install a chart Flux needs to exist first, with the values Flux will use.
 install_release() {
   local file="components/$1/helmrelease.yaml" name namespace url chart
@@ -85,7 +70,6 @@ clusters="$(kind get clusters)"
 if ! grep --quiet --line-regexp "${CLUSTER}" <<<"${clusters}"; then
   create_cluster
 fi
-start_registry
 
 install_release cilium
 kc wait --for=condition=Ready node --all --timeout=5m
@@ -93,7 +77,6 @@ kc wait --for=condition=Ready node --all --timeout=5m
 kc --namespace kube-system scale deployment/coredns --replicas=1
 install_release flux-operator
 apply_secret_inputs
-mise-tasks/lab/push
 
 kc apply --server-side --force-conflicts --field-manager lab-up --filename clusters/lab/flux-instance.yaml
 kc --namespace flux-system wait --for=condition=Ready fluxinstance/flux --timeout=5m

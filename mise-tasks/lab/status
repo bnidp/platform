@@ -14,4 +14,4 @@ kc get pods --all-namespaces --output json |
     | select([.status.containerStatuses[]?.ready] | length == 0 or all | not)
     | "  \(.metadata.namespace)/\(.metadata.name) \(.status.phase)"'
 echo
-docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' "${CLUSTER}-control-plane" "${REGISTRY}"
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' "${CLUSTER}-control-plane"
