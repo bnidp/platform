@@ -1,0 +1,11 @@
+apiVersion: v2
+name: app
+description: Thin wrapper around chartpack with the platform defaults for a team app
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: chartpack
+    alias: app
+    version: 2.1.0
+    repository: oci://ghcr.io/cotzo/charts

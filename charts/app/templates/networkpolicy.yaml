@@ -1,0 +1,20 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "app.name" . }}-from-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- toYaml .Values.app.global.labels | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "app.podSelector" . | nindent 6 }}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: envoy-gateway-system
+            gateway.envoyproxy.io/owning-gateway-name: lab
+      toPorts:
+        - ports:
+            - port: {{ .Values.app.containers.app.ports.http.port | quote }}
+              protocol: TCP

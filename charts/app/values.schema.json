@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": [
+    "platform",
+    "app"
+  ],
+  "properties": {
+    "platform": {
+      "type": "object",
+      "description": "Set by the platform (Kargo or the preview ApplicationSet), never by a team",
+      "required": [
+        "team",
+        "env",
+        "app",
+        "version",
+        "host"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "team": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$",
+          "description": "platform.team must match ^[a-z][a-z0-9-]{1,18}[a-z0-9]$"
+        },
+        "env": {
+          "enum": [
+            "preview",
+            "staging",
+            "prod"
+          ],
+          "description": "platform.env must be preview, staging or prod"
+        },
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
+          "description": "platform.app must match ^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?|pr-[0-9]+-[0-9a-f]{40})$",
+          "description": "platform.version is the image tag: v<semver> or pr-<n>-<full head sha>"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "platform.digest must be sha256:<64 hex>"
+        },
+        "host": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+\\.lab\\.localhost$",
+          "description": "platform.host must be <name>.lab.localhost"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "env": {
+                "const": "preview"
+              }
+            },
+            "required": [
+              "env"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "digest"
+              ]
+            },
+            "properties": {
+              "version": {
+                "pattern": "^pr-"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "digest"
+            ],
+            "properties": {
+              "version": {
+                "pattern": "^v"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "app": {
+      "type": "object",
+      "description": "chartpack values. These paths belong to the platform: platform.* derived values, services, routes, RBAC",
+      "required": [
+        "fullnameOverride"
+      ],
+      "properties": {
+        "workloadType": {
+          "const": "Rollout"
+        },
+        "nameOverride": {
+          "const": "",
+          "description": "owned by the platform"
+        },
+        "extraResources": {
+          "type": "array",
+          "maxItems": 0,
+          "description": "owned by the platform, must stay empty"
+        },
+        "hooks": {
+          "type": "object",
+          "maxProperties": 0,
+          "description": "owned by the platform, must stay empty"
+        },
+        "persistence": {
+          "type": "object",
+          "maxProperties": 0,
+          "description": "owned by the platform, must stay empty"
+        },
+        "rbac": {
+          "type": "object",
+          "properties": {
+            "roles": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            },
+            "clusterRoles": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            },
+            "roleBindings": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            },
+            "clusterRoleBindings": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            }
+          }
+        },
+        "config": {
+          "type": "object",
+          "description": "Secrets come from ExternalSecrets, never from the repository",
+          "properties": {
+            "secrets": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            }
+          }
+        },
+        "networking": {
+          "type": "object",
+          "description": "Routes and services are rendered by the platform",
+          "properties": {
+            "ingresses": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            },
+            "gatewayApi": {
+              "type": "object",
+              "properties": {
+                "routes": {
+                  "type": "object",
+                  "maxProperties": 0,
+                  "description": "owned by the platform, must stay empty"
+                }
+              }
+            },
+            "istio": {
+              "type": "object",
+              "properties": {
+                "virtualServices": {
+                  "type": "object",
+                  "maxProperties": 0,
+                  "description": "owned by the platform, must stay empty"
+                },
+                "destinationRules": {
+                  "type": "object",
+                  "maxProperties": 0,
+                  "description": "owned by the platform, must stay empty"
+                },
+                "authorizationPolicies": {
+                  "type": "object",
+                  "maxProperties": 0,
+                  "description": "owned by the platform, must stay empty"
+                },
+                "peerAuthentication": {
+                  "type": "object",
+                  "maxProperties": 0,
+                  "description": "owned by the platform, must stay empty"
+                }
+              }
+            },
+            "certificates": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            },
+            "networkPolicies": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            },
+            "oauth2Proxies": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            }
+          }
+        },
+        "containers": {
+          "type": "object",
+          "required": [
+            "app"
+          ],
+          "properties": {
+            "app": {
+              "type": "object",
+              "required": [
+                "image"
+              ],
+              "properties": {
+                "image": {
+                  "type": "object",
+                  "required": [
+                    "repository",
+                    "tag"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "repository": {
+                      "type": "string"
+                    },
+                    "tag": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "alerting": {
+          "type": "object",
+          "maxProperties": 0,
+          "description": "owned by the platform, must stay empty"
+        },
+        "dashboards": {
+          "type": "object",
+          "properties": {
+            "grafana": {
+              "type": "object",
+              "maxProperties": 0,
+              "description": "owned by the platform, must stay empty"
+            }
+          }
+        },
+        "autoscaling": {
+          "type": "object",
+          "properties": {
+            "vpa": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "const": false
+                }
+              }
+            },
+            "keda": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "const": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

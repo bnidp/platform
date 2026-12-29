@@ -1,0 +1,55 @@
+# platform.* and the chartpack paths derived from it are set by whoever renders the chart
+# (Kargo for staging and prod, the preview ApplicationSet for previews); see README.md.
+# Teams only write app.* values in deploy/values*.yaml.
+app:
+  workloadType: Rollout
+  rbac:
+    serviceAccount:
+      automountServiceAccountToken: false
+  podSettings:
+    securityContext:
+      runAsNonRoot: true
+      seccompProfile: {type: RuntimeDefault}
+    volumes:
+      - name: tmp
+        emptyDir: {}
+  containers:
+    app:
+      ports:
+        http: {port: 8080}
+        metrics: {port: 9090}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: [ALL]}
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {memory: 256Mi}
+      mounts:
+        - path: /tmp
+          volume: tmp
+      healthChecks:
+        liveness:
+          httpGet: {path: /healthz, port: http}
+        readiness:
+          httpGet: {path: /readyz, port: http}
+  networking:
+    services:
+      stable:
+        ports:
+          http: {port: 80, containerPort: http}
+      canary:
+        ports:
+          http: {port: 80, containerPort: http}
+  workloads:
+    rollout:
+      replicaCount: 1
+      revisionHistoryLimit: 3
+      strategy:
+        canary:
+          steps:
+            - setWeight: 20
+            - pause: {duration: 10s}
+            - setWeight: 50
+            - pause: {duration: 10s}
+            - setWeight: 100

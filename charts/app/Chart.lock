@@ -1,0 +1,6 @@
+dependencies:
+- name: chartpack
+  repository: oci://ghcr.io/cotzo/charts
+  version: 2.1.0
+digest: sha256:b188c3ee8ede5fdfce8db332e9359e14a6fb8de950cb8b37557d04cf9479f1c5
+generated: "2026-12-29T17:40:13.265541+04:00"
