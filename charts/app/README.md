@@ -1,53 +1,60 @@
 # charts/app
 
-Thin wrapper around chartpack 2.1.0 (alias `app`). Teams write chartpack values under `app:` in
-`deploy/values.yaml` and `deploy/values-<env>.yaml` of their repository and never set the image, the
-host or platform labels.
+What an app is on the platform. A team writes values in `deploy/values.yaml` and `deploy/values-<env>.yaml`
+of its repository; Argo CD adds `platform.{team,env,app,version,digest,host}` (ApplicationSets in
+`charts/team`) and renders this chart for every environment. Name, image, labels, host and canary come from
+`platform.*` only. The chart is derived from chartpack 2.1.0, see `NOTICE`.
 
-## Why the renderer passes derived values
+## Values
 
-A parent chart cannot compute the values of a subchart, and chartpack does not template its image,
-labels or Rollout strategy. So the renderer passes `platform.*` and the chartpack paths derived from
-it, and `templates/guard.yaml` fails the render when the two disagree.
-
-`platform.{team,env,app,version,digest,host}`: `version` is the image tag (`v1.2.3`, or
-`pr-<n>-<head sha>` for a preview), `digest` is `sha256:...` and is required outside preview.
-The release name is the resource name: `<app>`, or `<app>-pr-<n>` for a preview.
-
-Derived values (`platform-values.yaml`, `<name>` = release name):
+`values.yaml` has the defaults, `values.schema.json` every key. Unknown keys are refused.
 
 ```yaml
-app:
-  fullnameOverride: <name>
-  containers: {app: {image: {repository: ghcr.io/bnidp/<app>, tag: <version>@<digest>}}}  # preview: tag <version>
-  global: {labels: {platform.bnidp.io/team: <team>, platform.bnidp.io/env: <env>, platform.bnidp.io/app: <app>}}
-  podSettings: {labels: <same three labels>}
-  workloads:
-    rollout:   # staging and prod
-      strategy: {canary: {stableService: <name>-stable, canaryService: <name>-canary,
-        trafficRouting: {plugins: {argoproj-labs/gatewayAPI: {httpRoute: <name>}}}}}
-    # preview instead: {replicaCount: 1, strategy: {canary: {steps: [], analysis: null}}}
+containers:
+  app:                                    # the app; its image is the release's
+    env:
+      LOG_LEVEL: {value: info}
+      DB_PASSWORD: {valueFrom: {secretKeyRef: {name: db, key: password}}}
+    mounts:
+      - {path: /etc/app, configMap: settings, readOnly: true}
+config:
+  configMaps:
+    settings: {data: {greeting: hello}}
+  externalSecrets:
+    db: {data: [{secretKey: password, remoteRef: {key: db, property: password}}]}   # kv/<namespace>/db
+workloads:
+  rollout: {replicaCount: 2}
 ```
 
-## Who renders it
+| Key | What |
+|---|---|
+| `workloadType` | `Rollout` (default): HTTP service with route, canary and metrics. `Deployment`: worker without HTTP. `CronJob`: needs `workloads.cronJob.schedule` |
+| `containers.app` | `command args workingDir env ports healthChecks resources mounts lifecycle securityContext`. A Rollout has the ports `http` 8080 and `metrics` 9090 and the probes `/healthz` and `/readyz` unless they are set |
+| `containers.<name>`, `initContainers.<name>` | the same, plus `image: ghcr.io/bnidp/<name>:<tag>@sha256:...`; without it the app's image. Init containers run in alphabetical order; `restartPolicy: Always` makes one a sidecar |
+| `env.<NAME>` | `value` (a string), or `valueFrom` with `configMapKeyRef`, `secretKeyRef`, `fieldRef` or `resourceFieldRef`. `<any>: {configMapRef: {name}}` or `{secretRef: {name}}` takes all keys. `null` removes a variable |
+| `mounts[]` | `path` and one of `configMap`, `secret`, `persistence`, `volume` (of `podSettings.volumes`); `readOnly`, `subPath`. `/tmp` is always writable |
+| `config.configMaps`, `config.externalSecrets`, `persistence` | objects named `<app>-<key>`. `env` and `mounts` use the key alone. A changed ConfigMap restarts the pods, a changed secret does not. A volume is deleted with its entry or its app |
+| `podSettings` | `labels annotations securityContext volumes nodeSelector tolerations affinity topologySpreadConstraints terminationGracePeriodSeconds` |
+| `workloads` | `rollout.replicaCount`; `deployment.{replicaCount,strategy}`; `cronJob` and `job`: fields of the Kubernetes objects |
+| `autoscaling.hpa` | `enabled minReplicas maxReplicas metrics behavior`. The cluster has no metrics API yet, so an HPA only keeps `minReplicas` |
+| `pdb` | `minAvailable` or `maxUnavailable` (default 1), used with more than one replica |
+| `hooks.<name>` | a Job with `containers`, `backoffLimit` and `activeDeadlineSeconds`; `when: before` the workload is updated, or `after` it is healthy. It can run more than once per release, so it must be repeatable |
 
-Argo CD, for every environment: the ApplicationSets in `charts/team` pass these values after the team
-files, so a team value on a platform path never takes effect. `check-values.sh` is what the app's CI
-runs; it puts the platform values first for staging and prod, so the guard rejects such a value in the
-pull request instead of letting it be dropped silently.
+A preview always has one replica, no canary and no HPA.
 
-## What the wrapper adds
+## What is not here
 
-`HTTPRoute <name>` (host from `platform.host`, Gateway `lab`, listener `https`), a
-`CiliumNetworkPolicy` that lets only the Gateway pods reach port `http`, one that lets only
-VictoriaMetrics reach port `metrics`, and a PodDisruptionBudget
-when `replicaCount` is above 1. The schema forbids the chartpack paths that would create other
-routes, RBAC, Secrets or extra resources.
+Routes, Services, policies, RBAC, Secrets and monitors: the platform makes the ones an app needs. A one-off
+Job is a hook. StatefulSets are not offered.
 
-## Canary analysis
+## Changing it
 
-The steps and the reference to AnalysisTemplate `canary` are defaults of this chart, and `guard.yaml`
-refuses any other: a release that names an older chart commit keeps the canary of that commit. The
-template itself comes from `charts/team`, one per namespace. This chart cannot name one after the app
-(chartpack does not template the strategy), and two apps of a team would fight over a shared name.
-What it measures and decides: `docs/contracts.md`, Canary.
+- The selector and pod labels must stay as they are: a selector is immutable, and a changed pod template
+  restarts every app. Nothing that changes with the version of the chart may be in the pod template.
+- A new kind also goes into `team.appKinds` of `charts/team`; CI compares the two.
+- `mise x -- untt charts/app` runs the tests. `check-values.sh <app> <deploy directory>` is what the CI of an
+  app runs, with the chart on `main`.
+- A release that names an older chart commit keeps the chart, and the canary, of that commit.
+
+The AnalysisTemplate `canary` comes from `charts/team`, one per namespace. What it measures and decides:
+`docs/contracts.md`, Canary.

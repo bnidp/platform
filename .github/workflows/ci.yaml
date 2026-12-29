@@ -31,6 +31,13 @@ jobs:
           git ls-files mise-tasks '*.sh' | xargs mise x -- shellcheck -x
           mise x -- actionlint
           mise x -- zizmor --format=github .
+      - name: Test charts/app, and that a team may deploy exactly the kinds it renders
+        run: |
+          mise x -- helm lint charts/app --values charts/app/tests/values-prod.yaml
+          mise x -- untt charts/app
+          diff <(sed -n 's/^kind: //p' charts/app/templates/*.yaml | sort -u) \
+            <(mise x -- helm template notes charts/team --values catalog/teams/notes.yaml |
+              mise x -- yq 'select(.kind == "AppProject") | .spec.namespaceResourceWhitelist[].kind' | sort -u)
       - name: Assemble the platform and build every directory Flux applies
         run: |
           mkdir "$RUNNER_TEMP/stage"

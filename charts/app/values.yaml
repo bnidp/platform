@@ -1,66 +1,36 @@
-# platform.* and the chartpack paths derived from it are set by whoever renders the chart
-# (Kargo for staging and prod, the preview ApplicationSet for previews); see README.md.
-# Teams only write app.* values in deploy/values*.yaml.
-app:
-  workloadType: Rollout
-  rbac:
-    serviceAccount:
-      automountServiceAccountToken: false
-  podSettings:
-    securityContext:
-      runAsNonRoot: true
-      seccompProfile: {type: RuntimeDefault}
-    volumes:
-      - name: tmp
-        emptyDir: {}
-  containers:
-    app:
-      ports:
-        http: {port: 8080}
-        metrics: {port: 9090}
-      securityContext:
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities: {drop: [ALL]}
-      resources:
-        requests: {cpu: 50m, memory: 64Mi}
-        limits: {memory: 256Mi}
-      mounts:
-        - path: /tmp
-          volume: tmp
-      healthChecks:
-        liveness:
-          httpGet: {path: /healthz, port: http}
-        readiness:
-          httpGet: {path: /readyz, port: http}
-  networking:
-    services:
-      stable:
-        ports:
-          http: {port: 80, containerPort: http}
-      canary:
-        ports:
-          http: {port: 80, containerPort: http}
-  workloads:
-    rollout:
-      replicaCount: 1
-      revisionHistoryLimit: 3
-      strategy:
-        canary:
-          # steps and analysis belong to the platform (guard.yaml): together they decide whether a bad
-          # version is noticed. The pauses leave time for about ten measurements.
-          steps:
-            - setWeight: 20
-            - pause: {duration: 60s}
-            - setWeight: 50
-            - pause: {duration: 60s}
-            - setWeight: 100
-          # AnalysisTemplate `canary` is in every staging and prod namespace (charts/team). It starts
-          # with the first pause, when the canary pods are ready.
-          analysis:
-            templates:
-              - templateName: canary
-            startingStep: 1
-            args:
-              - name: canary-hash
-                valueFrom: {podTemplateHashValue: Latest}
+# Defaults of what a team may set; values.schema.json is the full list and README.md explains it.
+# platform.* has no default: Argo CD passes it (ApplicationSets in charts/team).
+
+# Rollout: an HTTP service with a canary. Deployment: a worker without HTTP. CronJob: a scheduled job.
+workloadType: Rollout
+
+# `app` runs the image of the release; any other container is a sidecar.
+# A Rollout has the ports http (8080) and metrics (9090) and the probes /healthz and /readyz unless set.
+containers:
+  app:
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {memory: 256Mi}
+initContainers: {}
+
+podSettings:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile: {type: RuntimeDefault}
+
+config:
+  configMaps: {}
+  externalSecrets: {}
+persistence: {}
+
+workloads:
+  rollout: {replicaCount: 1}
+  deployment: {replicaCount: 1}
+  cronJob: {}   # schedule is required
+  job: {}       # of a CronJob
+
+autoscaling:
+  hpa: {enabled: false}
+pdb: {}         # used with more than one replica; maxUnavailable: 1 unless set
+
+hooks: {}

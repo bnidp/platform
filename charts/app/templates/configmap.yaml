@@ -1,0 +1,13 @@
+{{- include "app.legacyValues" . }}
+{{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
+{{- range $name, $config := .Values.config.configMaps }}
+{{- if $config }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  {{- include "app.metadata" (dict "root" $ "suffix" $name "annotations" (include "app.configWave" $ | fromYaml)) | nindent 2 }}
+data:
+  {{- toYaml $config.data | nindent 2 }}
+{{- end }}
+{{- end }}

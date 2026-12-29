@@ -16,13 +16,16 @@ from this one list, so Argo CD cannot be made to apply anything the chart does n
 */}}
 {{- define "team.appKinds" -}}
 - {group: "", resource: configmaps, kind: ConfigMap}
+- {group: "", resource: persistentvolumeclaims, kind: PersistentVolumeClaim}
 - {group: "", resource: serviceaccounts, kind: ServiceAccount}
 - {group: "", resource: services, kind: Service}
+- {group: apps, resource: deployments, kind: Deployment}
 - {group: argoproj.io, resource: rollouts, kind: Rollout}
 - {group: autoscaling, resource: horizontalpodautoscalers, kind: HorizontalPodAutoscaler}
+- {group: batch, resource: cronjobs, kind: CronJob}
+- {group: batch, resource: jobs, kind: Job}
 - {group: cilium.io, resource: ciliumnetworkpolicies, kind: CiliumNetworkPolicy}
 - {group: external-secrets.io, resource: externalsecrets, kind: ExternalSecret}
 - {group: gateway.networking.k8s.io, resource: httproutes, kind: HTTPRoute}
-- {group: monitoring.coreos.com, resource: servicemonitors, kind: ServiceMonitor}
 - {group: policy, resource: poddisruptionbudgets, kind: PodDisruptionBudget}
 {{- end }}

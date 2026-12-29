@@ -1,14 +1,18 @@
+{{- include "app.legacyValues" . }}
+{{- $ports := include "app.ports" . | fromJson }}
+{{- if eq .Values.workloadType "Rollout" }}
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: {{ include "app.name" . }}-from-gateway
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- toYaml .Values.app.global.labels | nindent 4 }}
+    {{- include "app.platformLabels" . | nindent 4 }}
 spec:
   endpointSelector:
     matchLabels:
-      {{- include "app.podSelector" . | nindent 6 }}
+      app.kubernetes.io/instance: {{ include "app.name" . }}
+      platform.bnidp.io/app: {{ .Values.platform.app }}
   ingress:
     - fromEndpoints:
         - matchLabels:
@@ -16,8 +20,10 @@ spec:
             gateway.envoyproxy.io/owning-gateway-name: lab
       toPorts:
         - ports:
-            - port: {{ .Values.app.containers.app.ports.http.port | quote }}
+            - port: {{ $ports.http.port | quote }}
               protocol: TCP
+{{- end }}
+{{- if $ports.metrics }}
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -25,11 +31,12 @@ metadata:
   name: {{ include "app.name" . }}-metrics
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- toYaml .Values.app.global.labels | nindent 4 }}
+    {{- include "app.platformLabels" . | nindent 4 }}
 spec:
   endpointSelector:
     matchLabels:
-      {{- include "app.podSelector" . | nindent 6 }}
+      app.kubernetes.io/instance: {{ include "app.name" . }}
+      platform.bnidp.io/app: {{ .Values.platform.app }}
   ingress:
     - fromEndpoints:
         - matchLabels:
@@ -37,5 +44,6 @@ spec:
             app.kubernetes.io/name: victoria-metrics
       toPorts:
         - ports:
-            - port: {{ .Values.app.containers.app.ports.metrics.port | quote }}
+            - port: {{ $ports.metrics.port | quote }}
               protocol: TCP
+{{- end }}

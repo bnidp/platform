@@ -1,0 +1,16 @@
+{{- include "app.legacyValues" . }}
+{{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
+{{- range $name, $config := .Values.persistence }}
+{{- if $config }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  {{- include "app.metadata" (dict "root" $ "suffix" $name) | nindent 2 }}
+spec:
+  accessModes: [{{ default "ReadWriteOnce" $config.accessMode }}]
+  resources:
+    requests:
+      storage: {{ $config.size }}
+{{- end }}
+{{- end }}

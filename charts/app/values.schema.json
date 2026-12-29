@@ -1,21 +1,13 @@
 {
-  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": [
-    "platform",
-    "app"
-  ],
+  "required": ["platform"],
+  "additionalProperties": false,
   "properties": {
     "platform": {
       "type": "object",
-      "description": "Set by the platform (Kargo or the preview ApplicationSet), never by a team",
-      "required": [
-        "team",
-        "env",
-        "app",
-        "version",
-        "host"
-      ],
+      "description": "Passed by Argo CD (charts/team), never set by a team",
+      "required": ["team", "env", "app", "version", "host"],
       "additionalProperties": false,
       "properties": {
         "team": {
@@ -23,14 +15,7 @@
           "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$",
           "description": "platform.team must match ^[a-z][a-z0-9-]{1,18}[a-z0-9]$"
         },
-        "env": {
-          "enum": [
-            "preview",
-            "staging",
-            "prod"
-          ],
-          "description": "platform.env must be preview, staging or prod"
-        },
+        "env": {"enum": ["preview", "staging", "prod"], "description": "platform.env must be preview, staging or prod"},
         "app": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
@@ -41,11 +26,7 @@
           "pattern": "^(v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?|pr-[0-9]+-[0-9a-f]{40})$",
           "description": "platform.version is the image tag: v<semver> or pr-<n>-<full head sha>"
         },
-        "digest": {
-          "type": "string",
-          "pattern": "^sha256:[0-9a-f]{64}$",
-          "description": "platform.digest must be sha256:<64 hex>"
-        },
+        "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "platform.digest must be sha256:<64 hex>"},
         "host": {
           "type": "string",
           "pattern": "^[a-z0-9-]+\\.lab\\.localhost$",
@@ -54,234 +35,343 @@
       },
       "allOf": [
         {
-          "if": {
-            "properties": {
-              "env": {
-                "const": "preview"
-              }
-            },
-            "required": [
-              "env"
-            ]
-          },
-          "then": {
-            "not": {
-              "required": [
-                "digest"
-              ]
-            },
-            "properties": {
-              "version": {
-                "pattern": "^pr-"
-              }
-            }
-          },
-          "else": {
-            "required": [
-              "digest"
-            ],
-            "properties": {
-              "version": {
-                "pattern": "^v"
-              }
-            }
-          }
+          "if": {"properties": {"env": {"const": "preview"}}, "required": ["env"]},
+          "then": {"not": {"required": ["digest"]}, "properties": {"version": {"pattern": "^pr-"}}},
+          "else": {"required": ["digest"], "properties": {"version": {"pattern": "^v"}}}
         }
       ]
     },
+    "workloadType": {"$ref": "#/$defs/workloadType"},
+    "containers": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+      "required": ["app"],
+      "properties": {"app": {"$ref": "#/$defs/container", "properties": {"image": {"const": "set by the platform"}}}},
+      "additionalProperties": {"$ref": "#/$defs/extraContainer"}
+    },
+    "initContainers": {"$ref": "#/$defs/initContainers"},
+    "podSettings": {
+      "$ref": "#/$defs/podSettings",
+      "properties": {
+        "labels": {
+          "type": "object",
+          "additionalProperties": {"type": "string"},
+          "propertyNames": {"not": {"pattern": "^(platform\\.bnidp\\.io|app\\.kubernetes\\.io)/"}}
+        }
+      }
+    },
+    "config": {"$ref": "#/$defs/config"},
+    "persistence": {"$ref": "#/$defs/persistence"},
+    "workloads": {"$ref": "#/$defs/workloads"},
+    "autoscaling": {"$ref": "#/$defs/autoscaling"},
+    "pdb": {"$ref": "#/$defs/pdb"},
+    "hooks": {"$ref": "#/$defs/hooks"},
     "app": {
       "type": "object",
-      "description": "chartpack values. These paths belong to the platform: platform.* derived values, services, routes, RBAC",
-      "required": [
-        "fullnameOverride"
-      ],
+      "description": "Deprecated layout, see templates/_legacy.tpl: the same values, plus the paths charts/team passes for the older chart",
+      "additionalProperties": false,
       "properties": {
-        "workloadType": {
-          "const": "Rollout"
-        },
-        "nameOverride": {
-          "const": "",
-          "description": "owned by the platform"
-        },
-        "extraResources": {
-          "type": "array",
-          "maxItems": 0,
-          "description": "owned by the platform, must stay empty"
-        },
-        "hooks": {
+        "fullnameOverride": {"type": "string", "minLength": 1},
+        "global": {
           "type": "object",
-          "maxProperties": 0,
-          "description": "owned by the platform, must stay empty"
+          "additionalProperties": false,
+          "properties": {"labels": {"type": "object", "additionalProperties": {"type": "string"}}}
         },
-        "persistence": {
-          "type": "object",
-          "maxProperties": 0,
-          "description": "owned by the platform, must stay empty"
-        },
-        "rbac": {
-          "type": "object",
-          "properties": {
-            "roles": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            },
-            "clusterRoles": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            },
-            "roleBindings": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            },
-            "clusterRoleBindings": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            }
-          }
-        },
-        "config": {
-          "type": "object",
-          "description": "Secrets come from ExternalSecrets, never from the repository",
-          "properties": {
-            "secrets": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            }
-          }
-        },
-        "networking": {
-          "type": "object",
-          "description": "Routes and services are rendered by the platform",
-          "properties": {
-            "ingresses": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            },
-            "gatewayApi": {
-              "type": "object",
-              "properties": {
-                "routes": {
-                  "type": "object",
-                  "maxProperties": 0,
-                  "description": "owned by the platform, must stay empty"
-                }
-              }
-            },
-            "istio": {
-              "type": "object",
-              "properties": {
-                "virtualServices": {
-                  "type": "object",
-                  "maxProperties": 0,
-                  "description": "owned by the platform, must stay empty"
-                },
-                "destinationRules": {
-                  "type": "object",
-                  "maxProperties": 0,
-                  "description": "owned by the platform, must stay empty"
-                },
-                "authorizationPolicies": {
-                  "type": "object",
-                  "maxProperties": 0,
-                  "description": "owned by the platform, must stay empty"
-                },
-                "peerAuthentication": {
-                  "type": "object",
-                  "maxProperties": 0,
-                  "description": "owned by the platform, must stay empty"
-                }
-              }
-            },
-            "certificates": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            },
-            "networkPolicies": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            },
-            "oauth2Proxies": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            }
-          }
-        },
+        "workloadType": {"const": "Rollout"},
         "containers": {
           "type": "object",
-          "required": [
-            "app"
-          ],
+          "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+          "required": ["app"],
+          "properties": {"app": {"$ref": "#/$defs/container"}},
+          "additionalProperties": {"$ref": "#/$defs/extraContainer"}
+        },
+        "initContainers": {"$ref": "#/$defs/initContainers"},
+        "podSettings": {"$ref": "#/$defs/podSettings"},
+        "config": {"$ref": "#/$defs/config"},
+        "workloads": {
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "app": {
+            "rollout": {
               "type": "object",
-              "required": [
-                "image"
-              ],
-              "properties": {
-                "image": {
+              "additionalProperties": false,
+              "properties": {"replicaCount": {"type": "integer", "minimum": 1}, "strategy": {"type": "object"}}
+            }
+          }
+        },
+        "autoscaling": {"$ref": "#/$defs/autoscaling"},
+        "pdb": {"$ref": "#/$defs/pdb"}
+      }
+    }
+  },
+  "$defs": {
+    "workloadType": {"enum": ["Rollout", "Deployment", "CronJob"]},
+    "container": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": true,
+        "restartPolicy": {"const": "Always", "description": "of an init container: makes it a sidecar that starts before the others"},
+        "command": {"type": "array", "items": {"type": "string"}},
+        "args": {"type": "array", "items": {"type": "string"}},
+        "workingDir": {"type": "string", "minLength": 1},
+        "env": {"type": "object", "additionalProperties": {"$ref": "#/$defs/env"}},
+        "ports": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+          "additionalProperties": {
+            "type": "object",
+            "required": ["port"],
+            "additionalProperties": false,
+            "properties": {"port": {"type": "integer", "minimum": 1, "maximum": 65535}, "protocol": {"enum": ["TCP", "UDP"]}}
+          }
+        },
+        "healthChecks": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"liveness": {"type": "object"}, "readiness": {"type": "object"}, "startup": {"type": "object"}}
+        },
+        "mounts": {"type": "array", "items": {"$ref": "#/$defs/mount"}},
+        "resources": {"type": "object"},
+        "securityContext": {"type": "object"},
+        "lifecycle": {"type": "object"}
+      }
+    },
+    "extraContainer": {"$ref": "#/$defs/container", "properties": {"image": {"$ref": "#/$defs/image"}}},
+    "initContainers": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+      "additionalProperties": {"$ref": "#/$defs/extraContainer"}
+    },
+    "image": {
+      "type": "string",
+      "pattern": "^ghcr\\.io/bnidp/[a-z0-9._/-]+(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$",
+      "description": "ghcr.io/bnidp/<name>[:<tag>]@sha256:<digest>; without it the container runs the app's image"
+    },
+    "env": {
+      "type": ["object", "null"],
+      "minProperties": 1,
+      "maxProperties": 1,
+      "description": "configMap names are entries of config.configMaps, secret names of config.externalSecrets; null removes a variable",
+      "additionalProperties": false,
+      "properties": {
+        "value": {"type": "string", "description": "quote numbers and booleans"},
+        "valueFrom": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "configMapKeyRef": {
+              "type": "object",
+              "required": ["name", "key"],
+              "additionalProperties": false,
+              "properties": {"name": {"type": "string", "minLength": 1}, "key": {"type": "string", "minLength": 1}}
+            },
+            "secretKeyRef": {
+              "type": "object",
+              "required": ["name", "key"],
+              "additionalProperties": false,
+              "properties": {"name": {"type": "string", "minLength": 1}, "key": {"type": "string", "minLength": 1}}
+            },
+            "fieldRef": {"type": "object"},
+            "resourceFieldRef": {"type": "object"}
+          }
+        },
+        "configMapRef": {
+          "type": "object",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {"name": {"type": "string", "minLength": 1}}
+        },
+        "secretRef": {
+          "type": "object",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {"name": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
+    "mount": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string", "pattern": "^/"},
+        "readOnly": {"type": "boolean"},
+        "subPath": {"type": "string", "minLength": 1},
+        "configMap": {"type": "string", "minLength": 1},
+        "secret": {"type": "string", "minLength": 1},
+        "persistence": {"type": "string", "minLength": 1},
+        "volume": {"type": "string", "minLength": 1}
+      },
+      "oneOf": [{"required": ["configMap"]}, {"required": ["secret"]}, {"required": ["persistence"]}, {"required": ["volume"]}]
+    },
+    "podSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+        "annotations": {"type": "object", "additionalProperties": {"type": "string"}},
+        "securityContext": {"type": "object"},
+        "volumes": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+        "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+        "tolerations": {"type": "array", "items": {"type": "object"}},
+        "affinity": {"type": "object"},
+        "topologySpreadConstraints": {"type": "array", "items": {"type": "object"}},
+        "terminationGracePeriodSeconds": {"type": "integer", "minimum": 0}
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMaps": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+          "additionalProperties": {
+            "type": ["object", "null"],
+            "required": ["data"],
+            "additionalProperties": false,
+            "properties": {"data": {"type": "object", "additionalProperties": {"type": "string"}}}
+          }
+        },
+        "externalSecrets": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+          "additionalProperties": {
+            "type": ["object", "null"],
+            "minProperties": 1,
+            "description": "remoteRef.key is a path below kv/<namespace>/ of OpenBao",
+            "additionalProperties": false,
+            "properties": {
+              "refreshInterval": {"type": "string", "minLength": 1},
+              "data": {
+                "type": "array",
+                "items": {
                   "type": "object",
-                  "required": [
-                    "repository",
-                    "tag"
-                  ],
+                  "required": ["secretKey", "remoteRef"],
                   "additionalProperties": false,
                   "properties": {
-                    "repository": {
-                      "type": "string"
-                    },
-                    "tag": {
-                      "type": "string"
+                    "secretKey": {"type": "string", "minLength": 1},
+                    "remoteRef": {
+                      "type": "object",
+                      "required": ["key", "property"],
+                      "additionalProperties": false,
+                      "properties": {"key": {"type": "string", "pattern": "^[^/].*$"}, "property": {"type": "string", "minLength": 1}}
+                    }
+                  }
+                }
+              },
+              "dataFrom": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["extract"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "extract": {
+                      "type": "object",
+                      "required": ["key"],
+                      "additionalProperties": false,
+                      "properties": {"key": {"type": "string", "pattern": "^[^/].*$"}}
                     }
                   }
                 }
               }
             }
           }
-        },
-        "alerting": {
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "required": ["size"],
+        "additionalProperties": false,
+        "properties": {
+          "size": {"type": "string", "pattern": "^[0-9]+(Mi|Gi)$"},
+          "accessMode": {"enum": ["ReadWriteOnce", "ReadWriteOncePod", "ReadWriteMany", "ReadOnlyMany"]}
+        }
+      }
+    },
+    "workloads": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rollout": {"type": "object", "additionalProperties": false, "properties": {"replicaCount": {"type": "integer", "minimum": 1}}},
+        "deployment": {
           "type": "object",
-          "maxProperties": 0,
-          "description": "owned by the platform, must stay empty"
+          "additionalProperties": false,
+          "properties": {"replicaCount": {"type": "integer", "minimum": 0}, "strategy": {"type": "object"}}
         },
-        "dashboards": {
+        "cronJob": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "grafana": {
-              "type": "object",
-              "maxProperties": 0,
-              "description": "owned by the platform, must stay empty"
-            }
+            "schedule": {"type": "string", "minLength": 1},
+            "timeZone": {"type": "string", "minLength": 1},
+            "concurrencyPolicy": {"enum": ["Allow", "Forbid", "Replace"]},
+            "suspend": {"type": "boolean"},
+            "startingDeadlineSeconds": {"type": "integer", "minimum": 0},
+            "successfulJobsHistoryLimit": {"type": "integer", "minimum": 0},
+            "failedJobsHistoryLimit": {"type": "integer", "minimum": 0}
           }
         },
-        "autoscaling": {
+        "job": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "vpa": {
-              "type": "object",
-              "properties": {
-                "enabled": {
-                  "const": false
-                }
-              }
-            },
-            "keda": {
-              "type": "object",
-              "properties": {
-                "enabled": {
-                  "const": false
-                }
-              }
-            }
+            "backoffLimit": {"type": "integer", "minimum": 0},
+            "activeDeadlineSeconds": {"type": "integer", "minimum": 1},
+            "completions": {"type": "integer", "minimum": 1},
+            "parallelism": {"type": "integer", "minimum": 1}
           }
+        }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hpa": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "minReplicas": {"type": "integer", "minimum": 1},
+            "maxReplicas": {"type": "integer", "minimum": 1},
+            "metrics": {"type": "array", "items": {"type": "object"}},
+            "behavior": {"type": "object"}
+          }
+        }
+      }
+    },
+    "pdb": {
+      "type": "object",
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {"minAvailable": {"type": ["integer", "string"]}, "maxUnavailable": {"type": ["integer", "string"]}}
+    },
+    "hooks": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "required": ["when", "containers"],
+        "additionalProperties": false,
+        "properties": {
+          "when": {"enum": ["before", "after"], "description": "before or after the workload is updated"},
+          "containers": {
+            "type": "object",
+            "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
+            "minProperties": 1,
+            "additionalProperties": {"$ref": "#/$defs/extraContainer"}
+          },
+          "backoffLimit": {"type": "integer", "minimum": 0},
+          "activeDeadlineSeconds": {"type": "integer", "minimum": 1}
         }
       }
     }

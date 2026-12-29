@@ -87,7 +87,8 @@ spec:
             valueFiles:
               - $values/deploy/values.yaml
               - $values/deploy/values-{{ $env }}.yaml
-            # the platform paths, applied after the team files (see charts/app/README.md)
+            # Applied after the team files. Only `platform` counts; `app` repeats it for releases that name a
+            # chart commit before charts/app 1.0.0 (docs/contracts.md, "Moving off `app:`").
             values: |
               platform:
                 team: {{ $team }}
@@ -175,7 +176,8 @@ spec:
             valueFiles:
               - $values/deploy/values.yaml
               - $values/deploy/values-preview.yaml
-            # the platform paths, applied after the team files (see charts/app/README.md)
+            # Applied after the team files. Only `platform` counts; `app` repeats it for releases that name a
+            # chart commit before charts/app 1.0.0 (docs/contracts.md, "Moving off `app:`").
             values: |
               platform:
                 team: {{ $team }}

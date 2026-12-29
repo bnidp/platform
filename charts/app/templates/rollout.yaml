@@ -1,0 +1,46 @@
+{{- include "app.legacyValues" . }}
+{{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
+{{- if eq .Values.workloadType "Rollout" }}
+{{- $name := include "app.name" . }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  {{- include "app.metadata" (dict "root" .) | nindent 2 }}
+spec:
+  {{- if not (include "app.hasHPA" .) }}
+  replicas: {{ include "app.minReplicas" (dict "root" . "workload" .Values.workloads.rollout) }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "app.selectorLabels" . | nindent 6 }}
+  strategy:
+    {{- if eq .Values.platform.env "preview" }}
+    canary: {steps: []}
+    {{- else }}
+    canary:
+      stableService: {{ $name }}-stable
+      canaryService: {{ $name }}-canary
+      trafficRouting:
+        plugins:
+          argoproj-labs/gatewayAPI: {httpRoute: {{ $name }}}
+      # The pauses leave time for about ten measurements.
+      steps:
+        - setWeight: 20
+        - pause: {duration: 60s}
+        - setWeight: 50
+        - pause: {duration: 60s}
+        - setWeight: 100
+      # AnalysisTemplate `canary` is in every staging and prod namespace (charts/team). It starts with the
+      # first pause, when the canary pods are ready.
+      analysis:
+        templates:
+          - templateName: canary
+        startingStep: 1
+        args:
+          - name: canary-hash
+            valueFrom: {podTemplateHashValue: Latest}
+    {{- end }}
+  template:
+    {{- include "app.podTemplate" . | nindent 4 }}
+{{- end }}

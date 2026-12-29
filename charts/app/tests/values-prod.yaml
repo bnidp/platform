@@ -1,0 +1,8 @@
+# What Argo CD passes for prod.
+platform:
+  team: notes
+  env: prod
+  app: notes-api
+  version: v1.2.3
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  host: notes-api.lab.localhost

@@ -38,7 +38,8 @@ organization, and its name is the name of the app. Before the request, it needs
   root filesystem,
 - the endpoints and ports of [contracts.md](contracts.md#app-repository): `/healthz`, `/readyz`, and
   `http_requests_total` on port `metrics`. Without that metric every canary is aborted,
-- `deploy/values.yaml` and `values-{preview,staging,prod}.yaml`; `charts/app/check-values.sh <app> deploy` checks them,
+- `deploy/values.yaml` and `values-{preview,staging,prod}.yaml`; [charts/app](../charts/app/README.md)
+  lists what they can set and `charts/app/check-values.sh <app> deploy` checks them,
 - the workflows `preview`, `release` and `release-please` of
   [rust-app-template](https://github.com/bnidp/rust-app-template), pinned as they are there: images that another
   workflow signed are refused in staging and prod,
