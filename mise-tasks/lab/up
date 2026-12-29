@@ -103,3 +103,4 @@ echo "waiting for Flux to deploy the platform (follow it with: mise run lab:stat
 # `platform` creates the others.
 kc --namespace flux-system wait --for=condition=Ready kustomization/platform --timeout=5m
 kc --namespace flux-system wait --for=condition=Ready kustomization --all --timeout=25m
+mise-tasks/kargo/credentials
