@@ -18,10 +18,9 @@ concurrency:
 
 jobs:
   request:
-    # MEMBER and OWNER are people of the organization; an outsider's issue is only an issue.
-    if: >-
-      startsWith(github.event.issue.title, '[onboarding]') &&
-      contains(fromJSON('["MEMBER", "OWNER"]'), github.event.issue.author_association)
+    # Open to anyone: GitHub hides private memberships from this event, so it cannot tell a member from a
+    # stranger. Nothing happens before the platform team merges the pull request.
+    if: startsWith(github.event.issue.title, '[onboarding]')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
