@@ -1,0 +1,121 @@
+# The provider reads its kinds in every namespace, because its caches do, and writes in this one only.
+# Nobody but platform admins and Flux may create these kinds, so a team cannot ask the App for anything.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: provider-github
+rules:
+  - apiGroups: [github.m.upbound.io, repo.github.m.upbound.io, team.github.m.upbound.io]
+    resources: ["*"]
+    verbs: [get, list, watch]
+  # Its cluster-scoped configuration of old, unused here; it exits when it cannot watch these.
+  - apiGroups: [github.upbound.io]
+    resources: [providerconfigs, providerconfigusages]
+    verbs: [get, list, watch]
+  # It starts a controller when the CRD of its kind exists.
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: provider-github
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: provider-github
+subjects:
+  - kind: ServiceAccount
+    name: provider-github
+    namespace: crossplane-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: provider-github
+  namespace: crossplane-system
+rules:
+  - apiGroups: [github.m.upbound.io, repo.github.m.upbound.io, team.github.m.upbound.io]
+    resources: ["*"]
+    verbs: [create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [github-app]
+    verbs: [get]
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [create, update, patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: provider-github
+  namespace: crossplane-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: provider-github
+subjects:
+  - kind: ServiceAccount
+    name: provider-github
+    namespace: crossplane-system
+---
+# Crossplane itself turns a GithubTeam into a Team and a RepositoryRuleset.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crossplane-githubteams
+rules:
+  - apiGroups: [platform.bnidp.io]
+    resources: [githubteams, githubteams/status, githubteams/finalizers]
+    verbs: [get, list, watch, update, patch]
+  - apiGroups: [repo.github.m.upbound.io]
+    resources: [repositoryrulesets]
+    verbs: [get, list, watch]
+  - apiGroups: [team.github.m.upbound.io]
+    resources: [teams]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: crossplane-githubteams
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: crossplane-githubteams
+subjects:
+  - kind: ServiceAccount
+    name: crossplane
+    namespace: crossplane-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: crossplane-githubteams
+  namespace: crossplane-system
+rules:
+  - apiGroups: [repo.github.m.upbound.io]
+    resources: [repositoryrulesets]
+    verbs: [create, update, patch, delete]
+  - apiGroups: [team.github.m.upbound.io]
+    resources: [teams]
+    verbs: [create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: crossplane-githubteams
+  namespace: crossplane-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: crossplane-githubteams
+subjects:
+  - kind: ServiceAccount
+    name: crossplane
+    namespace: crossplane-system
