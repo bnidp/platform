@@ -43,6 +43,7 @@ spec:
       params:
         # The Gateway terminates TLS.
         server.insecure: true
+        server.enable.proxy.extension: true
       cm:
         admin.enabled: false
         application.sync.impersonation.enabled: true
@@ -52,6 +53,15 @@ spec:
           clientID: argocd
           enablePKCEAuthentication: true
           requestedScopes: [openid, profile, email, groups_spn]
+        # The backend of the pipelines in the UI (extensions/kargo).
+        extension.config: |
+          extensions:
+            - name: kargo
+              backend:
+                services:
+                  - url: http://kargo-bridge.argocd-system.svc:8080
+                    headers:
+                      - {name: Kargo-Bridge-Token, value: "$kargo-bridge:token"}
         # Only the kinds tenants use. The controller caches nothing else and has no right to read it.
         resource.inclusions: |
           - apiGroups: [""]
@@ -85,9 +95,12 @@ spec:
             kinds: [ExternalSecret]
             clusters: ["*"]
       rbac:
-        policy.default: ""
+        # Only lets a request through to kargo-bridge. Argo CD also demands that the user may see the
+        # Application, and the bridge decides who may promote.
+        policy.default: role:pipelines
         policy.csv: |
           g, platform@idm.lab.localhost, role:admin
+          p, role:pipelines, extensions, invoke, kargo, allow
     # Read the tenant kinds, and act only as a team's ServiceAccount `deployer`, whose own Role says
     # what a sync may write. No platform namespace has a `deployer`.
     controller:
@@ -153,12 +166,21 @@ spec:
       # Trust the lab CA, in addition to the system roots, to reach Kanidm.
       env:
         - {name: SSL_CERT_DIR, value: /etc/lab-ca}
+        # Not read. Argo CD resolves the token of extension.config only when it starts, so it must not
+        # start before the Secret exists.
+        - name: KARGO_BRIDGE_TOKEN
+          valueFrom: {secretKeyRef: {name: kargo-bridge, key: token}}
       volumes:
         - name: lab-ca
           configMap:
             name: lab-root-ca
+        - name: kargo-ui
+          image:
+            # release.yaml replaces the tag with the released one and its digest.
+            reference: ghcr.io/bnidp/platform:kargo-bridge-unreleased
       volumeMounts:
         - {name: lab-ca, mountPath: /etc/lab-ca, readOnly: true}
+        - {name: kargo-ui, mountPath: /tmp/extensions/kargo, subPath: ui, readOnly: true}
       resources:
         requests: {cpu: 20m, memory: 96Mi}
         limits: {memory: 256Mi}

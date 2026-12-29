@@ -1,0 +1,62 @@
+# The backend of the pipelines in Argo CD's UI (extensions/kargo). It runs next to Argo CD because they share
+# the token of components/argocd/kargo-bridge-token.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kargo-bridge
+  namespace: argocd-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kargo-bridge
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kargo-bridge
+    spec:
+      serviceAccountName: kargo-bridge
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kargo-bridge
+          # release.yaml replaces the tag with the released one and its digest.
+          image: ghcr.io/bnidp/platform:kargo-bridge-unreleased
+          env:
+            - {name: LISTEN_ADDRESS, value: ":8080"}
+            - {name: ARGOCD_TOKEN_FILE, value: /etc/kargo-bridge/token}
+            - {name: KARGO_API_URL, value: http://kargo-api.kargo-system.svc}
+            - {name: ADMIN_GROUPS, value: platform@idm.lab.localhost}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: token, mountPath: /etc/kargo-bridge, readOnly: true}
+      volumes:
+        - name: token
+          secret:
+            secretName: kargo-bridge
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kargo-bridge
+  namespace: argocd-system
+spec:
+  selector:
+    app.kubernetes.io/name: kargo-bridge
+  ports:
+    - {name: http, port: 8080, targetPort: http}

@@ -1,0 +1,8 @@
+# On top of the repository's own tools, for work on the extension only.
+[settings]
+lockfile = true
+
+[tools]
+"aqua:dominikh/go-tools/staticcheck" = "2026.2.2"
+go = "1.27.5"
+node = "26.13.1"

@@ -1,0 +1,34 @@
+# What the bridge may do: be ServiceAccount `team` of a Kargo project (charts/team), and nothing as itself but
+# read Warehouses. No platform namespace has a `team`.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kargo-bridge
+  namespace: argocd-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kargo-bridge
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [team]
+    verbs: [impersonate]
+  # Kargo's API refreshes a Warehouse for everyone who may read it.
+  - apiGroups: [kargo.akuity.io]
+    resources: [warehouses]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kargo-bridge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kargo-bridge
+subjects:
+  - kind: ServiceAccount
+    name: kargo-bridge
+    namespace: argocd-system

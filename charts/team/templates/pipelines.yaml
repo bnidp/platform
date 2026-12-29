@@ -1,0 +1,18 @@
+{{- /*
+Argo CD lets a user through to Kargo only by an Application of the project. This one deploys nothing. It exists
+from the first day, so the team also sees an app whose first promotion failed or never happened.
+*/}}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .Values.team }}-pipelines
+  namespace: argocd-system
+spec:
+  project: {{ .Values.team }}
+  source:
+    repoURL: {{ include "team.repoURL" "platform" }}
+    targetRevision: main
+    path: extensions/kargo/team-application
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .Values.team }}-staging

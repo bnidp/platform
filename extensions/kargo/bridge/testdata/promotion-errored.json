@@ -1,0 +1,395 @@
+{
+  "apiVersion": "kargo.akuity.io/v1alpha1",
+  "kind": "Promotion",
+  "metadata": {
+    "annotations": {
+      "kargo.akuity.io/create-actor": "kubernetes:kubernetes-admin",
+      "kargo.akuity.io/stage": "notes-api-prod"
+    },
+    "creationTimestamp": "2026-12-29T15:37:54Z",
+    "generateName": "notes-api-prod-",
+    "generation": 1,
+    "labels": {
+      "kargo.akuity.io/stage": "notes-api-prod"
+    },
+    "name": "notes-api-prod.01mb176v7n3mrn8s5vd0e4y296.cb46bdb",
+    "namespace": "notes"
+  },
+  "spec": {
+    "freight": "cb46bdbdcd8a2b30b9c71025e05feba87c1769c3",
+    "stage": "notes-api-prod",
+    "steps": [
+      {
+        "as": "render::step-1",
+        "config": {
+          "checkout": [
+            {
+              "commit": "${{ commitFrom(vars.appRepo).ID }}",
+              "path": "./src"
+            }
+          ],
+          "repoURL": "${{ vars.appRepo }}"
+        },
+        "uses": "git-clone"
+      },
+      {
+        "as": "render::step-2",
+        "config": {
+          "checkout": [
+            {
+              "commit": "${{ commitFrom(vars.platformRepo).ID }}",
+              "path": "./platform"
+            }
+          ],
+          "repoURL": "${{ vars.platformRepo }}"
+        },
+        "uses": "git-clone"
+      },
+      {
+        "as": "render::step-3",
+        "config": {
+          "checkout": [
+            {
+              "branch": "${{ vars.env }}",
+              "create": true,
+              "path": "./out"
+            }
+          ],
+          "repoURL": "${{ vars.gitopsRepo }}"
+        },
+        "uses": "git-clone"
+      },
+      {
+        "as": "render::step-4",
+        "config": {
+          "path": "./out/apps/${{ vars.team }}/${{ vars.app }}"
+        },
+        "uses": "delete"
+      },
+      {
+        "as": "render::step-5",
+        "config": {
+          "contents": "app:\n  fullnameOverride: ${{ vars.app }}\n  containers:\n    app:\n      image:\n        repository: ${{ vars.imageRepo }}\n        tag: ${{ imageFrom(vars.imageRepo).Tag }}@${{ imageFrom(vars.imageRepo).Digest }}\n  global:\n    labels:\n      platform.bnidp.io/team: ${{ vars.team }}\n      platform.bnidp.io/env: ${{ vars.env }}\n      platform.bnidp.io/app: ${{ vars.app }}\n  podSettings:\n    labels:\n      platform.bnidp.io/team: ${{ vars.team }}\n      platform.bnidp.io/env: ${{ vars.env }}\n      platform.bnidp.io/app: ${{ vars.app }}\n  workloads:\n    rollout:\n      strategy:\n        canary:\n          stableService: ${{ vars.app }}-stable\n          canaryService: ${{ vars.app }}-canary\n          trafficRouting:\n            plugins:\n              argoproj-labs/gatewayAPI:\n                httpRoute: ${{ vars.app }}\n",
+          "path": "./platform-values.yaml"
+        },
+        "uses": "file-write"
+      },
+      {
+        "as": "render::step-6",
+        "config": {
+          "buildDependencies": true,
+          "ignoreMissingValueFiles": true,
+          "namespace": "${{ vars.namespace }}",
+          "outLayout": "flat",
+          "outPath": "./out/apps/${{ vars.team }}/${{ vars.app }}",
+          "path": "./platform/charts/app",
+          "releaseName": "${{ vars.app }}",
+          "setValues": [
+            {
+              "key": "platform.team",
+              "literal": true,
+              "value": "${{ vars.team }}"
+            },
+            {
+              "key": "platform.env",
+              "literal": true,
+              "value": "${{ vars.env }}"
+            },
+            {
+              "key": "platform.app",
+              "literal": true,
+              "value": "${{ vars.app }}"
+            },
+            {
+              "key": "platform.version",
+              "literal": true,
+              "value": "${{ imageFrom(vars.imageRepo).Tag }}"
+            },
+            {
+              "key": "platform.digest",
+              "literal": true,
+              "value": "${{ imageFrom(vars.imageRepo).Digest }}"
+            },
+            {
+              "key": "platform.host",
+              "literal": true,
+              "value": "${{ vars.host }}"
+            }
+          ],
+          "valuesFiles": [
+            "./platform-values.yaml",
+            "./src/deploy/values.yaml",
+            "./src/deploy/values-${{ vars.env }}.yaml"
+          ]
+        },
+        "uses": "helm-template"
+      },
+      {
+        "as": "render::step-7",
+        "config": {
+          "message": "${{ vars.app }} ${{ vars.env }} ${{ imageFrom(vars.imageRepo).Tag }}",
+          "path": "./out"
+        },
+        "uses": "git-commit"
+      },
+      {
+        "as": "push",
+        "config": {
+          "generateTargetBranch": true,
+          "path": "./out"
+        },
+        "uses": "git-push"
+      },
+      {
+        "as": "open-pr",
+        "config": {
+          "repoURL": "https://github.com/bnidp/gitops.git",
+          "sourceBranch": "${{ outputs.push.branch }}",
+          "targetBranch": "prod",
+          "title": "Deploy notes-api ${{ imageFrom(vars.imageRepo).Tag }} to prod"
+        },
+        "uses": "git-open-pr"
+      },
+      {
+        "as": "wait-for-pr",
+        "config": {
+          "prNumber": "${{ outputs['open-pr'].pr.id }}",
+          "repoURL": "https://github.com/bnidp/gitops.git"
+        },
+        "uses": "git-wait-for-pr"
+      },
+      {
+        "as": "step-5",
+        "config": {
+          "apps": [
+            {
+              "name": "notes-api-prod",
+              "namespace": "argocd-system",
+              "sources": [
+                {
+                  "desiredRevision": "${{ outputs.['wait-for-pr'].commit }}",
+                  "repoURL": "https://github.com/bnidp/gitops.git"
+                }
+              ]
+            }
+          ]
+        },
+        "uses": "argocd-update"
+      }
+    ],
+    "vars": [
+      {
+        "name": "team",
+        "value": "notes"
+      },
+      {
+        "name": "app",
+        "value": "notes-api"
+      },
+      {
+        "name": "env",
+        "value": "prod"
+      },
+      {
+        "name": "namespace",
+        "value": "notes-prod"
+      },
+      {
+        "name": "host",
+        "value": "notes-api.lab.localhost"
+      },
+      {
+        "name": "imageRepo",
+        "value": "ghcr.io/bnidp/notes-api"
+      },
+      {
+        "name": "appRepo",
+        "value": "https://github.com/bnidp/notes-api.git"
+      },
+      {
+        "name": "platformRepo",
+        "value": "https://github.com/bnidp/platform.git"
+      },
+      {
+        "name": "gitopsRepo",
+        "value": "https://github.com/bnidp/gitops.git"
+      }
+    ]
+  },
+  "status": {
+    "currentStep": 10,
+    "finishedAt": "2026-12-29T15:49:54Z",
+    "freight": {
+      "commits": [
+        {
+          "id": "3880bebd9b14b12864cbaec1296af866444ddc67",
+          "message": "chore(main): release 0.3.0 (#4)",
+          "repoURL": "https://github.com/bnidp/notes-api.git",
+          "tag": "v0.3.0"
+        },
+        {
+          "branch": "main",
+          "id": "f095a83c6f6e1c6ee7fd5b45e3dbbb0582e003e0",
+          "message": "Keep routes in sync after a canary",
+          "repoURL": "https://github.com/bnidp/platform.git"
+        }
+      ],
+      "images": [
+        {
+          "digest": "sha256:c4c5e882438a97b3b6223ebaac2c7427426e5e0ce2e31e7a396956d375811cb5",
+          "repoURL": "ghcr.io/bnidp/notes-api",
+          "tag": "v0.3.0"
+        }
+      ],
+      "name": "cb46bdbdcd8a2b30b9c71025e05feba87c1769c3",
+      "origin": {
+        "kind": "Warehouse",
+        "name": "notes-api"
+      }
+    },
+    "freightCollection": {
+      "id": "375a06060bd5be34a137c4783be997f837bf82bf",
+      "items": {
+        "Warehouse/notes-api": {
+          "commits": [
+            {
+              "id": "3880bebd9b14b12864cbaec1296af866444ddc67",
+              "message": "chore(main): release 0.3.0 (#4)",
+              "repoURL": "https://github.com/bnidp/notes-api.git",
+              "tag": "v0.3.0"
+            },
+            {
+              "branch": "main",
+              "id": "f095a83c6f6e1c6ee7fd5b45e3dbbb0582e003e0",
+              "message": "Keep routes in sync after a canary",
+              "repoURL": "https://github.com/bnidp/platform.git"
+            }
+          ],
+          "images": [
+            {
+              "digest": "sha256:c4c5e882438a97b3b6223ebaac2c7427426e5e0ce2e31e7a396956d375811cb5",
+              "repoURL": "ghcr.io/bnidp/notes-api",
+              "tag": "v0.3.0"
+            }
+          ],
+          "name": "cb46bdbdcd8a2b30b9c71025e05feba87c1769c3",
+          "origin": {
+            "kind": "Warehouse",
+            "name": "notes-api"
+          }
+        }
+      }
+    },
+    "message": "failed to build step context: failed to get step config: expected name (1:11)\n |  outputs.['wait-for-pr'].commit \n | ..........^",
+    "phase": "Errored",
+    "startedAt": "2026-12-29T15:37:54Z",
+    "state": {
+      "open-pr": {
+        "pr": {
+          "id": 1,
+          "url": "https://github.com/bnidp/gitops/pull/1"
+        }
+      },
+      "push": {
+        "branch": "kargo/promotion/notes-api-prod.01mb176v7n3mrn8s5vd0e4y296.cb46bdb",
+        "commit": "5ca14db45342e321f2a2ffbff18f4772a46ac20b",
+        "commitURL": "https://github.com/bnidp/gitops/commit/5ca14db45342e321f2a2ffbff18f4772a46ac20b"
+      },
+      "render::step-1": {
+        "commits": {
+          "./src": "3880bebd9b14b12864cbaec1296af866444ddc67"
+        }
+      },
+      "render::step-2": {
+        "commits": {
+          "./platform": "f095a83c6f6e1c6ee7fd5b45e3dbbb0582e003e0"
+        }
+      },
+      "render::step-3": {
+        "commits": {
+          "./out": "24d58ca92e4df76efa2b943ed3cce1ffab7c3a41"
+        }
+      },
+      "render::step-7": {
+        "commit": "5ca14db45342e321f2a2ffbff18f4772a46ac20b"
+      },
+      "wait-for-pr": {
+        "commit": "dc7956500c1616f082da063ce042f93c305a396c",
+        "pr": {
+          "id": 1,
+          "merged": true,
+          "open": false,
+          "url": "https://github.com/bnidp/gitops/pull/1"
+        }
+      }
+    },
+    "stepExecutionMetadata": [
+      {
+        "alias": "render::step-1",
+        "finishedAt": "2026-12-29T15:37:55Z",
+        "startedAt": "2026-12-29T15:37:54Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "render::step-2",
+        "finishedAt": "2026-12-29T15:37:56Z",
+        "startedAt": "2026-12-29T15:37:55Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "render::step-3",
+        "finishedAt": "2026-12-29T15:37:58Z",
+        "startedAt": "2026-12-29T15:37:56Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "render::step-4",
+        "finishedAt": "2026-12-29T15:37:58Z",
+        "startedAt": "2026-12-29T15:37:58Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "render::step-5",
+        "finishedAt": "2026-12-29T15:37:58Z",
+        "startedAt": "2026-12-29T15:37:58Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "render::step-6",
+        "finishedAt": "2026-12-29T15:37:59Z",
+        "startedAt": "2026-12-29T15:37:58Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "render::step-7",
+        "finishedAt": "2026-12-29T15:37:59Z",
+        "startedAt": "2026-12-29T15:37:59Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "push",
+        "finishedAt": "2026-12-29T15:38:01Z",
+        "startedAt": "2026-12-29T15:37:59Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "open-pr",
+        "finishedAt": "2026-12-29T15:38:05Z",
+        "startedAt": "2026-12-29T15:38:01Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "wait-for-pr",
+        "finishedAt": "2026-12-29T15:49:54Z",
+        "startedAt": "2026-12-29T15:38:05Z",
+        "status": "Succeeded"
+      },
+      {
+        "alias": "step-5",
+        "message": "failed to build step context: failed to get step config: expected name (1:11)\n |  outputs.['wait-for-pr'].commit \n | ..........^",
+        "startedAt": "2026-12-29T15:49:54Z",
+        "status": "Errored"
+      }
+    ]
+  }
+}

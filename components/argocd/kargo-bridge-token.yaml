@@ -1,0 +1,36 @@
+# The token by which kargo-bridge knows that a request comes from Argo CD. Made once, in the cluster. To
+# change it, delete the Secret and restart argocd-server and kargo-bridge: both read it at their start.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: kargo-bridge
+  namespace: argocd-system
+spec:
+  length: 48
+  digits: 10
+  symbols: 0
+  noUpper: false
+  allowRepeat: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: kargo-bridge
+  namespace: argocd-system
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: kargo-bridge
+    template:
+      metadata:
+        labels:
+          # Argo CD resolves $<secret>:<key> only in Secrets with this label.
+          app.kubernetes.io/part-of: argocd
+      data:
+        token: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: kargo-bridge

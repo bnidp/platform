@@ -38,10 +38,28 @@ jobs:
           diff <(sed -n 's/^kind: //p' charts/app/templates/*.yaml | sort -u) \
             <(mise x -- helm template notes charts/team --values catalog/teams/notes.yaml |
               mise x -- yq 'select(.kind == "AppProject") | .spec.namespaceResourceWhitelist[].kind' | sort -u)
+      - name: Check the Kargo extension
+        working-directory: extensions/kargo
+        run: |
+          set -euo pipefail
+          mise install --locked
+          cd bridge
+          test -z "$(mise x -- gofmt -l .)" || { echo "::error::run gofmt"; exit 1; }
+          mise x -- go vet ./...
+          mise x -- staticcheck ./...
+          mise x -- go test ./...
+          cd ../ui
+          mise x -- npm ci --ignore-scripts --no-audit --no-fund
+          mise x -- npm run check
+          mise x -- npm run build
+          mise x -- npm test
+      - name: Build the image of the Kargo extension
+        run: docker build --file extensions/kargo/Containerfile extensions/kargo
       - name: Assemble the platform and build every directory Flux applies
         run: |
           mkdir "$RUNNER_TEMP/stage"
           mise run platform:pack "$RUNNER_TEMP/stage"
+          mise run platform:pin-bridge "$RUNNER_TEMP/stage" "kargo-bridge-ci@sha256:$(printf '0%.0s' {1..64})"
           find "$RUNNER_TEMP/stage" -name kustomization.yaml -printf '%h\n' | while read -r dir; do
             mise x -- kubectl kustomize "$dir" > /dev/null || { echo "::error::$dir does not build"; exit 1; }
           done

@@ -4,5 +4,6 @@ resources:
   - namespace.yaml
   - lab-root-ca.yaml
   - oauth2-client.yaml
+  - kargo-bridge-token.yaml
   - helmrelease.yaml
   - httproute.yaml
