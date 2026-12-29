@@ -19,6 +19,13 @@ spec:
   {{- else }}
   managementPolicies: [Observe, Create, Update, LateInitialize]
   {{- end }}
+  {{- $repositories := list }}
+  {{- range .Values.apps }}
+  {{- if .template }}
+  {{- $repositories = append $repositories (dict "name" .name "template" .template) }}
+  {{- end }}
+  {{- end }}
+  repositories: {{ toJson $repositories }}
 ---
 # To approve pull requests to prod, a team needs write access; the rulesets of gitops keep it from pushing.
 apiVersion: team.github.m.upbound.io/v1alpha1
