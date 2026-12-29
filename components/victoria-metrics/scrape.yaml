@@ -1,0 +1,36 @@
+scrape_configs:
+  - job_name: tenants
+    # Short, because a canary step lasts one minute (charts/app).
+    scrape_interval: 5s
+    scrape_timeout: 4s
+    # A label the app exposes itself never replaces one set below; it becomes exported_<name>.
+    honor_labels: false
+    honor_timestamps: false
+    # The targets are tenant code: it must not send the scraper elsewhere or fill the storage.
+    follow_redirects: false
+    sample_limit: 5000
+    kubernetes_sd_configs:
+      - role: pod
+        attach_metadata: {namespace: true}
+    relabel_configs:
+      # Only charts/team puts this label on a namespace.
+      - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
+        regex: .+
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: metrics
+        action: keep
+      # team and env come from the namespace, which a team cannot label.
+      - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_team]
+        target_label: team
+      - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
+        target_label: env
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_label_platform_bnidp_io_app]
+        target_label: app
+      # Tells the pods of a canary from the stable ones.
+      - source_labels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
+        target_label: pod_template_hash

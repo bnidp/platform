@@ -1,0 +1,18 @@
+# The port also accepts writes and deletes, without a login: only the canary analysis reaches it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: victoria-metrics
+  namespace: victoria-metrics-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: victoria-metrics
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: argo-rollouts-system
+            app.kubernetes.io/name: argo-rollouts
+      toPorts:
+        - ports:
+            - {port: "8428", protocol: TCP}
