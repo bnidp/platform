@@ -1,0 +1,46 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: lab
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 1
+        container:
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+        # The API has no fields for the shutdown manager sidecar.
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              template:
+                spec:
+                  containers:
+                    - name: shutdown-manager
+                      resources:
+                        requests: {cpu: 10m, memory: 32Mi}
+                        limits: {memory: 128Mi}
+                      securityContext: *restricted
+      envoyService:
+        type: NodePort
+        # kind maps 127.0.0.1:80 and :443 to these node ports (clusters/lab/kind.yaml).
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              ports:
+                - {port: 80, nodePort: 30080}
+                - {port: 443, nodePort: 30443}

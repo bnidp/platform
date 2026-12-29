@@ -1,0 +1,80 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: lab
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: lab
+    namespace: envoy-gateway-system
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: lab
+  namespace: envoy-gateway-system
+spec:
+  gatewayClassName: lab
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    # Tenant apps.
+    - name: https
+      port: 443
+      protocol: HTTPS
+      hostname: "*.lab.localhost"
+      tls: &tls
+        mode: Terminate
+        certificateRefs:
+          - name: lab-wildcard-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              platform.bnidp.io/tenant: "true"
+    # Each platform UI has its own listener that only its namespace can attach to: the more specific
+    # hostname wins, so no tenant route can take these names over.
+    - name: argocd
+      port: 443
+      protocol: HTTPS
+      hostname: argocd.lab.localhost
+      tls: *tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: argocd-system
+    - name: kargo
+      port: 443
+      protocol: HTTPS
+      hostname: kargo.lab.localhost
+      tls: *tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: kargo-system
+    # Kanidm terminates TLS itself, so Envoy never sees a login.
+    - name: idm
+      port: 443
+      protocol: TLS
+      hostname: idm.lab.localhost
+      tls:
+        mode: Passthrough
+      allowedRoutes:
+        kinds:
+          - kind: TLSRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: kanidm-system

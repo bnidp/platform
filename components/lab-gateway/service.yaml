@@ -1,0 +1,15 @@
+# A stable in-cluster name for the proxies: the Service Envoy Gateway creates has a hashed name.
+# CoreDNS answers *.localhost with it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: lab
+  namespace: envoy-gateway-system
+spec:
+  selector:
+    app.kubernetes.io/component: proxy
+    gateway.envoyproxy.io/owning-gateway-name: lab
+    gateway.envoyproxy.io/owning-gateway-namespace: envoy-gateway-system
+  ports:
+    - {name: http, port: 80, targetPort: 10080}
+    - {name: https, port: 443, targetPort: 10443}

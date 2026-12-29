@@ -1,0 +1,60 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: cilium
+  namespace: kube-system
+spec:
+  interval: 1h
+  url: https://helm.cilium.io
+---
+# lab:up installs this release with the same values before Flux exists; Flux then takes it over.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cilium
+  namespace: kube-system
+spec:
+  interval: 1h
+  timeout: 10m
+  chart:
+    spec:
+      chart: cilium
+      version: 1.20.6
+      sourceRef:
+        kind: HelmRepository
+        name: cilium
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+  values:
+    ipam:
+      mode: kubernetes
+    kubeProxyReplacement: true
+    # Without kube-proxy the agent cannot reach the API server through its Service.
+    k8sServiceHost: bnidp-control-plane
+    k8sServicePort: 6443
+    # Off for memory: nothing uses Hubble or L7 policies.
+    hubble:
+      enabled: false
+    envoy:
+      enabled: false
+    tls:
+      secretsNamespace:
+        create: false
+        name: kube-system
+    operator:
+      replicas: 1
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 192Mi}
+    resources: &agent
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 768Mi}
+    initResources: *agent
+    cni:
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: null, memory: 128Mi}
