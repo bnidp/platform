@@ -1,0 +1,178 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: openbao
+  namespace: openbao-system
+spec:
+  interval: 1h
+  url: oci://ghcr.io/openbao/charts/openbao
+  ref:
+    tag: 0.30.9
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: openbao
+  namespace: openbao-system
+spec:
+  interval: 1h
+  timeout: 10m
+  chartRef:
+    kind: OCIRepository
+    name: openbao
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    strategy:
+      name: RetryOnFailure
+  values:
+    injector:
+      enabled: false
+    server:
+      # The chart's OnDelete would leave an upgraded StatefulSet running the old pod.
+      updateStrategyType: RollingUpdate
+      affinity: ""
+      dataStorage:
+        size: 1Gi
+      resources:
+        requests: {cpu: 25m, memory: 128Mi}
+        limits: {memory: 256Mi}
+      statefulSet:
+        securityContext:
+          pod:
+            runAsNonRoot: true
+            runAsUser: 100
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          container:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      volumes:
+        # Created by lab:up from ~/.config/bnidp/openbao-unseal.key.
+        - name: unseal
+          secret:
+            secretName: openbao-unseal
+        - name: tmp
+          emptyDir: {}
+      volumeMounts:
+        - {name: unseal, mountPath: /openbao/unseal, readOnly: true}
+        - {name: tmp, mountPath: /tmp}
+      standalone:
+        enabled: true
+        # `initialize` runs once, on empty storage, and then revokes the root token: a change to it
+        # needs a new cluster (lab:down, lab:up).
+        config: |
+          ui = false
+
+          # Plain HTTP inside the one-node lab: charts/team points the SecretStores here.
+          listener "tcp" {
+            address     = "[::]:8200"
+            tls_disable = true
+          }
+
+          storage "pebbledb" {
+            path = "/openbao/data/pebbledb"
+          }
+
+          seal "static" {
+            current_key_id = "lab-1"
+            current_key    = "file:///openbao/unseal/key"
+          }
+
+          audit "file" "stdout" {
+            options {
+              file_path = "stdout"
+            }
+          }
+
+          initialize "platform" {
+            request "kv" {
+              operation = "update"
+              path      = "sys/mounts/kv"
+              data      = { type = "kv", options = { version = "2" } }
+            }
+
+            request "kubernetes-auth" {
+              operation = "update"
+              path      = "sys/auth/kubernetes"
+              data      = { type = "kubernetes" }
+            }
+
+            request "kubernetes-config" {
+              operation = "update"
+              path      = "auth/kubernetes/config"
+              data      = { kubernetes_host = "https://kubernetes.default.svc" }
+            }
+
+            # The policy names the mount by its accessor, which is random.
+            request "kubernetes-accessor" {
+              operation = "read"
+              path      = "sys/auth/kubernetes"
+            }
+
+            # The one policy for tenants: a namespace reads kv/<its own name>/ and nothing else. OpenBao
+            # replaces the double braces at request time; they are split because the chart runs this
+            # text through Helm.
+            request "tenant-policy" {
+              operation = "update"
+              path      = "sys/policies/acl/tenant"
+              data = {
+                policy = {
+                  eval_type   = "string"
+                  eval_source = "cel"
+                  variables = [{
+                    name       = "ns"
+                    expression = <<-EOT
+                      "{" + "{identity.entity.aliases." + responses.platform["kubernetes-accessor"].data.accessor
+                      + ".metadata.service_account_namespace}" + "}"
+                    EOT
+                  }]
+                  expression = <<-EOT
+                    'path "kv/data/' + ns + '/*" { capabilities = ["read"] }\n'
+                    + 'path "kv/metadata/' + ns + '/*" { capabilities = ["read", "list"] }'
+                  EOT
+                }
+              }
+            }
+
+            # Only the ServiceAccount External Secrets uses, only in tenant namespaces.
+            request "tenant-role" {
+              operation = "update"
+              path      = "auth/kubernetes/role/tenant"
+              data = {
+                bound_service_account_names              = ["eso"]
+                bound_service_account_namespace_selector = "{\"matchLabels\": {\"platform.bnidp.io/tenant\": \"true\"}}"
+                token_policies                           = ["tenant"]
+                token_ttl                                = "10m"
+              }
+            }
+
+            # The root token is gone after this, so someone must be able to write: whoever may create a
+            # token for ServiceAccount openbao-system/kv-admin.
+            request "kv-admin-policy" {
+              operation = "update"
+              path      = "sys/policies/acl/kv-admin"
+              data = {
+                policy = "path \"kv/*\" { capabilities = [\"create\", \"read\", \"update\", \"patch\", \"delete\", \"list\"] }"
+              }
+            }
+
+            request "kv-admin-role" {
+              operation = "update"
+              path      = "auth/kubernetes/role/kv-admin"
+              data = {
+                bound_service_account_names      = ["kv-admin"]
+                bound_service_account_namespaces = ["openbao-system"]
+                token_policies                   = ["kv-admin"]
+                token_ttl                        = "10m"
+              }
+            }
+          }
