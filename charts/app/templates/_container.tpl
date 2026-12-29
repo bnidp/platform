@@ -41,14 +41,39 @@ The object name of an entry of config.configMaps, config.externalSecrets or pers
 {{- end }}
 
 {{/*
-One container: (dict "root" $ "name" <name> "config" <values> "where" <for messages>)
+Variables the platform sets, as a JSON list: the database for the app and its hooks, and with "calls" the
+URLs of the apps it calls: (dict "root" $ "calls" <bool>)
+*/}}
+{{- define "app.platformEnv" -}}
+{{- $root := .root -}}
+{{- $env := list -}}
+{{- if include "app.hasDatabase" $root -}}
+{{- $env = append $env (dict "name" "DATABASE_URL" "valueFrom" (dict "secretKeyRef" (dict "name" (printf "%s-db-app" (include "app.name" $root)) "key" "uri"))) -}}
+{{- end -}}
+{{- if .calls -}}
+{{- range $root.Values.calls -}}
+{{- /* The stable Service: during a canary other apps keep calling the version that is proven. */ -}}
+{{- $url := printf "http://%s-stable.%s-%s.svc" (base .) (dir .) (include "app.callEnv" $root) -}}
+{{- $env = append $env (dict "name" (printf "%s_URL" (base . | upper | replace "-" "_")) "value" $url) -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $env -}}
+{{- end }}
+
+{{/*
+One container: (dict "root" $ "name" <name> "config" <values> "where" <for messages> "platformEnv" <list>)
 */}}
 {{- define "app.container" -}}
 {{- $root := .root -}}
 {{- $c := .config -}}
 {{- $where := .where -}}
-{{- $env := list -}}
+{{- $env := .platformEnv -}}
 {{- $envFrom := list -}}
+{{- range .platformEnv -}}
+{{- if index (default dict $c.env) .name -}}
+{{- fail (printf "%s.env.%s: the platform sets this variable, because of `database` or `calls`; remove it" $where .name) -}}
+{{- end -}}
+{{- end -}}
 {{- range $key, $e := $c.env -}}
 {{- $where := printf "%s.env.%s" $where $key -}}
 {{- if not $e -}}

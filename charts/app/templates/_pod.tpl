@@ -34,11 +34,12 @@ Volumes of podSettings and those the mounts name: (dict "root" $ "where" <map: c
 {{- end }}
 
 {{/*
-The parts every pod has: (dict "root" $ "containers" <map> "initContainers" <map> "where" <path prefix for messages>)
+The parts every pod has: (dict "root" $ "containers" <map> "initContainers" <map> "where" <path prefix for messages> "platformEnv" <map: container name -> list>)
 */}}
 {{- define "app.podSpec" -}}
 {{- $root := .root -}}
 {{- $where := .where -}}
+{{- $platformEnv := .platformEnv -}}
 {{- $byPath := dict -}}
 {{- range $name, $c := .containers }}{{ $_ := set $byPath (printf "%scontainers.%s" $where $name) $c }}{{ end -}}
 {{- range $name, $c := .initContainers }}{{ $_ := set $byPath (printf "%sinitContainers.%s" $where $name) $c }}{{ end -}}
@@ -48,12 +49,12 @@ The parts every pod has: (dict "root" $ "containers" <map> "initContainers" <map
 {{- with .initContainers }}
 initContainers:
   {{- range $name, $c := . }}
-  - {{ include "app.container" (dict "root" $root "name" $name "config" $c "where" (printf "%sinitContainers.%s" $where $name)) | nindent 4 | trim }}
+  - {{ include "app.container" (dict "root" $root "name" $name "config" $c "where" (printf "%sinitContainers.%s" $where $name) "platformEnv" list) | nindent 4 | trim }}
   {{- end }}
 {{- end }}
 containers:
   {{- range $name, $c := .containers }}
-  - {{ include "app.container" (dict "root" $root "name" $name "config" $c "where" (printf "%scontainers.%s" $where $name)) | nindent 4 | trim }}
+  - {{ include "app.container" (dict "root" $root "name" $name "config" $c "where" (printf "%scontainers.%s" $where $name) "platformEnv" (index $platformEnv $name | default list)) | nindent 4 | trim }}
   {{- end }}
 volumes:
   {{- include "app.volumes" (dict "root" $root "containers" $byPath) | trim | nindent 2 }}
@@ -100,5 +101,5 @@ spec:
   {{- if eq .Values.workloadType "CronJob" }}
   restartPolicy: OnFailure
   {{- end }}
-  {{- include "app.podSpec" (dict "root" . "containers" $containers "initContainers" .Values.initContainers "where" "") | trim | nindent 2 }}
+  {{- include "app.podSpec" (dict "root" . "containers" $containers "initContainers" .Values.initContainers "where" "" "platformEnv" (dict "app" (include "app.platformEnv" (dict "root" . "calls" true) | fromJsonArray))) | trim | nindent 2 }}
 {{- end }}

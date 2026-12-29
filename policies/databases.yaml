@@ -1,0 +1,34 @@
+# Databases of the teams, as charts/app declares them. The operator makes whatever a Cluster says, so this
+# decides what its pods are.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: tenant-databases
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform.bnidp.io/tenant: "true"
+    resourceRules:
+      - apiGroups: [postgresql.cnpg.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [clusters]
+  validations:
+    # Also in images.yaml. A new image is one more entry, before charts/app names it.
+    - expression: >-
+        object.spec.?imageName.orValue('') in
+        ['ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d']
+        && !has(object.spec.imageCatalogRef)
+      message: spec.imageName must be the PostgreSQL image of the platform.
+    - expression: >-
+        !object.spec.?enableSuperuserAccess.orValue(false)
+        && !object.spec.exists(k, k in ['superuserSecret', 'managed', 'env', 'envFrom', 'projectedVolumeTemplate',
+        'inheritedMetadata', 'serviceAccountTemplate', 'podSecurityContext', 'securityContext', 'plugins', 'externalClusters'])
+        && !object.spec.?bootstrap.?initdb.orValue({}).exists(k, k.startsWith('postInit'))
+        && !object.metadata.?annotations.orValue({}).exists(k, k in ['cnpg.io/podPatch', 'cnpg.io/validation'])
+      message: >-
+        No superuser access, SQL as superuser (postInit*) or change to the pods of a database: superuserSecret,
+        managed, env, envFrom, projectedVolumeTemplate, inheritedMetadata, serviceAccountTemplate, security
+        contexts, plugins, externalClusters and the annotations cnpg.io/podPatch and cnpg.io/validation are refused.

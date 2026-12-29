@@ -7,7 +7,9 @@ and the namespace's default ServiceAccount, because the app's is not there on th
 */}}
 {{- range $name, $hook := .Values.hooks }}
 {{- if $hook }}
+{{- $platformEnv := dict }}
 {{- range $container, $c := $hook.containers }}
+{{- $_ := set $platformEnv $container (include "app.platformEnv" (dict "root" $ "calls" false) | fromJsonArray) }}
 {{- range $c.mounts }}
 {{- if .persistence }}
 {{- fail (printf "hooks.%s.containers.%s.mounts %s: a hook cannot mount persistence, the volume may not exist yet" $name $container .path) }}
@@ -34,6 +36,6 @@ spec:
     spec:
       automountServiceAccountToken: false
       restartPolicy: Never
-      {{- include "app.podSpec" (dict "root" $ "containers" $hook.containers "initContainers" dict "where" (printf "hooks.%s." $name)) | trim | nindent 6 }}
+      {{- include "app.podSpec" (dict "root" $ "containers" $hook.containers "initContainers" dict "where" (printf "hooks.%s." $name) "platformEnv" $platformEnv) | trim | nindent 6 }}
 {{- end }}
 {{- end }}

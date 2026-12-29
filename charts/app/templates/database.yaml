@@ -1,0 +1,105 @@
+{{- include "app.legacyValues" . }}
+{{- if include "app.hasDatabase" . }}
+{{- $name := include "app.name" . }}
+{{- $db := .Values.database.postgres }}
+{{- if gt (len (printf "%s-db" $name)) 50 }}
+{{- fail (printf "database.postgres: the name %s-db is longer than the 50 characters CloudNativePG allows" $name) }}
+{{- end }}
+{{- range $kind := list "externalSecrets" "persistence" }}
+{{- $entries := eq $kind "persistence" | ternary $.Values.persistence $.Values.config.externalSecrets }}
+{{- range $entry := keys $entries }}
+{{- if hasPrefix "db-" $entry }}
+{{- fail (printf "%s: rename %q, the objects of database.postgres have names like it" $kind $entry) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $kept := dict }}
+{{- if eq .Values.platform.env "prod" }}
+{{- /* There is no backup. Without the setting or the app, the database stays, and still answers its operator. */}}
+{{- $kept = dict "argocd.argoproj.io/sync-options" "Prune=false,Delete=false" "argocd.argoproj.io/compare-options" "IgnoreExtraneous" }}
+{{- end }}
+{{- /* Before the database is made, and until it is deleted: Argo CD deletes in the reverse order. */}}
+{{- $policyWave := dict "argocd.argoproj.io/sync-wave" "-3" }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  {{- include "app.metadata" (dict "root" . "suffix" "db" "annotations" (merge (include "app.configWave" . | fromYaml) $kept)) | nindent 2 }}
+spec:
+  instances: {{ eq .Values.platform.env "preview" | ternary 1 (default 1 $db.instances) }}
+  # Policies tenant-images and tenant-databases accept exactly this one.
+  imageName: {{ include "app.postgresImage" . }}
+  enableSuperuserAccess: false
+  storage:
+    size: {{ default "1Gi" $db.storage }}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  postgresql:
+    parameters:
+      # a quarter of the memory limit
+      shared_buffers: 64MB
+  monitoring:
+    # nothing scrapes them
+    disableDefaultQueries: true
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  {{- include "app.metadata" (dict "root" . "suffix" "db" "annotations" (merge (deepCopy $policyWave) $kept)) | nindent 2 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ $name }}-db
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/instance: {{ $name }}
+            platform.bnidp.io/app: {{ .Values.platform.app }}
+        # hooks: migrations run before the release
+        - matchLabels:
+            app.kubernetes.io/instance: {{ $name }}-hook
+            platform.bnidp.io/app: {{ .Values.platform.app }}
+      toPorts:
+        - ports:
+            - {port: "5432", protocol: TCP}
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cloudnative-pg-system
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports:
+            - {port: "8000", protocol: TCP}
+    - fromEndpoints: &instances
+        - matchLabels:
+            cnpg.io/cluster: {{ $name }}-db
+      toPorts: &replication
+        - ports:
+            - {port: "5432", protocol: TCP}
+            - {port: "8000", protocol: TCP}
+  egress:
+    - toEndpoints: *instances
+      toPorts: *replication
+    # Every instance reads its Cluster and reports its status.
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - {port: "6443", protocol: TCP}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  {{- include "app.metadata" (dict "root" . "suffix" "to-db" "annotations" $policyWave) | nindent 2 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      platform.bnidp.io/app: {{ .Values.platform.app }}
+    matchExpressions:
+      - {key: app.kubernetes.io/instance, operator: In, values: [{{ $name }}, {{ $name }}-hook]}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: {{ $name }}-db
+      toPorts:
+        - ports:
+            - {port: "5432", protocol: TCP}
+{{- end }}

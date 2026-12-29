@@ -28,4 +28,5 @@ from this one list, so Argo CD cannot be made to apply anything the chart does n
 - {group: external-secrets.io, resource: externalsecrets, kind: ExternalSecret}
 - {group: gateway.networking.k8s.io, resource: httproutes, kind: HTTPRoute}
 - {group: policy, resource: poddisruptionbudgets, kind: PodDisruptionBudget}
+- {group: postgresql.cnpg.io, resource: clusters, kind: Cluster}
 {{- end }}

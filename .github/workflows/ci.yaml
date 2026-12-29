@@ -38,6 +38,18 @@ jobs:
           diff <(sed -n 's/^kind: //p' charts/app/templates/*.yaml | sort -u) \
             <(mise x -- helm template notes charts/team --values catalog/teams/notes.yaml |
               mise x -- yq 'select(.kind == "AppProject") | .spec.namespaceResourceWhitelist[].kind' | sort -u)
+          # and Argo CD reads all of them
+          diff /dev/null <(comm -23 <(sed -n 's/^kind: //p' charts/app/templates/*.yaml | sort -u) \
+            <(mise x -- yq 'select(.kind == "HelmRelease") | .spec.values.configs.cm."resource.inclusions"' \
+              components/argocd/helmrelease.yaml | mise x -- yq '.[].kinds[]' | sort -u))
+      - name: Admission accepts exactly the images that databases run
+        run: |
+          postgres=$(sed -n '/define "app.postgresImage"/{n;p;}' charts/app/templates/_helpers.tpl)
+          operator=ghcr.io/cloudnative-pg/cloudnative-pg:$(mise x -- yq 'select(.kind == "HelmRelease") | .spec.values.image.tag' \
+            components/cloudnative-pg/helmrelease.yaml)
+          grep --fixed-strings "'$operator'" policies/images.yaml
+          grep --fixed-strings "'$postgres'" policies/images.yaml
+          grep --fixed-strings "'$postgres'" policies/databases.yaml
       - name: Check the Kargo extension
         working-directory: extensions/kargo
         run: |
