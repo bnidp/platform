@@ -2,10 +2,10 @@
 
 ## A new team, or a new app
 
-1. A member of the organization opens an issue in this repository with the form
+1. Anyone opens an issue in this repository with the form
    [New team](https://github.com/bnidp/platform/issues/new?template=new-team.yaml) or
    [New app](https://github.com/bnidp/platform/issues/new?template=new-app.yaml). Issues are public: no
-   e-mail addresses, nothing secret. If the form does nothing, your membership of the organization is private.
+   e-mail addresses, nothing secret.
 2. A workflow checks every field and opens a pull request that changes one file in `catalog/teams/`. A
    mistake is answered on the issue; open a new one, editing starts nothing.
 3. The platform team reviews and merges it. That is the only approval.
