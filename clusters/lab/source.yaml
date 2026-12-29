@@ -1,0 +1,35 @@
+# Where Flux gets the platform from, and what it demands of it. This is the only place that knows.
+# Once bnidp/platform is published, replace the spec below with:
+#   url: oci://ghcr.io/bnidp/platform
+#   ref: {tag: latest}
+#   verify:
+#     provider: cosign
+#     matchOIDCIdentity:
+#       - issuer: ^https://token\.actions\.githubusercontent\.com$
+#         subject: ^https://github\.com/bnidp/platform/\.github/workflows/<release workflow>@refs/heads/main$
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: platform
+  namespace: flux-system
+spec:
+  interval: 1m
+  # The registry container that lab:up starts on the kind network: plain HTTP, no signature.
+  url: oci://bnidp-registry:5000/bnidp/platform
+  insecure: true
+  ref:
+    tag: lab
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 30s
+  sourceRef:
+    kind: OCIRepository
+    name: platform
+  path: ./clusters/lab
+  prune: true

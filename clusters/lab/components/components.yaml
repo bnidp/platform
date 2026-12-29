@@ -1,0 +1,232 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cilium
+  namespace: flux-system
+spec:
+  path: ./components/cilium
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-operator
+  namespace: flux-system
+spec:
+  path: ./components/flux-operator
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gateway-api
+  namespace: flux-system
+spec:
+  path: ./components/gateway-api
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cert-manager
+  namespace: flux-system
+spec:
+  path: ./components/cert-manager
+  dependsOn:
+    - name: cilium
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lab-ca
+  namespace: flux-system
+spec:
+  path: ./components/lab-ca
+  dependsOn:
+    - name: cert-manager
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: envoy-gateway
+  namespace: flux-system
+spec:
+  path: ./components/envoy-gateway
+  dependsOn:
+    - name: cilium
+    - name: gateway-api
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lab-gateway
+  namespace: flux-system
+spec:
+  path: ./components/lab-gateway
+  dependsOn:
+    - name: envoy-gateway
+    - name: lab-ca
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: coredns
+  namespace: flux-system
+spec:
+  path: ./components/coredns
+  dependsOn:
+    - name: lab-gateway
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kyverno
+  namespace: flux-system
+spec:
+  path: ./components/kyverno
+  dependsOn:
+    - name: cilium
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: policies
+  namespace: flux-system
+spec:
+  path: ./policies
+  dependsOn:
+    - name: kyverno
+    - name: gateway-api
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kaniop
+  namespace: flux-system
+spec:
+  path: ./components/kaniop
+  dependsOn:
+    - name: cilium
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kanidm
+  namespace: flux-system
+spec:
+  path: ./components/kanidm
+  dependsOn:
+    - name: kaniop
+    - name: lab-gateway
+    - name: coredns
+  healthCheckExprs:
+    - apiVersion: kaniop.rs/v1beta1
+      kind: Kanidm
+      current: status.conditions.exists(c, c.type == 'Initialized' && c.status == 'True')
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: argo-rollouts
+  namespace: flux-system
+spec:
+  path: ./components/argo-rollouts
+  dependsOn:
+    - name: gateway-api
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: argocd
+  namespace: flux-system
+spec:
+  path: ./components/argocd
+  dependsOn:
+    - name: kanidm
+  # The lab root certificate, base64: public, but particular to this machine (lab:up creates it).
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: lab-root-ca
+  healthCheckExprs:
+    - apiVersion: kaniop.rs/v1beta1
+      kind: KanidmOAuth2Client
+      current: has(status.ready) && status.ready
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: argocd-default-project
+  namespace: flux-system
+spec:
+  path: ./components/argocd-default-project
+  dependsOn:
+    - name: argocd
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kargo
+  namespace: flux-system
+spec:
+  path: ./components/kargo
+  dependsOn:
+    - name: argocd
+    - name: argo-rollouts
+    - name: cert-manager
+  # The lab root certificate, base64: public, but particular to this machine (lab:up creates it).
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: lab-root-ca
+  healthCheckExprs:
+    - apiVersion: kaniop.rs/v1beta1
+      kind: KanidmOAuth2Client
+      current: has(status.ready) && status.ready
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: openbao
+  namespace: flux-system
+spec:
+  path: ./components/openbao
+  dependsOn:
+    - name: cilium
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: external-secrets
+  namespace: flux-system
+spec:
+  path: ./components/external-secrets
+  dependsOn:
+    - name: cilium
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: tenants
+  namespace: flux-system
+spec:
+  path: ./tenants
+  dependsOn:
+    - name: policies
+    - name: kanidm
+    - name: argocd
+    - name: argo-rollouts
+    - name: kargo
+    - name: external-secrets
+    - name: openbao
+  # Whether a team's app has a release, or its repository exists, is the team's state, not the platform's.
+  healthCheckExprs:
+    - apiVersion: kargo.akuity.io/v1alpha1
+      kind: Stage
+      current: "true"
+    - apiVersion: kargo.akuity.io/v1alpha1
+      kind: Warehouse
+      current: "true"
+    - apiVersion: argoproj.io/v1alpha1
+      kind: Application
+      current: "true"
+    - apiVersion: argoproj.io/v1alpha1
+      kind: ApplicationSet
+      current: "true"
