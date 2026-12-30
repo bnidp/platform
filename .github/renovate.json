@@ -46,6 +46,12 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": "Pinned to a commit, which has no publishing date to wait for.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/akuity/kargo/**"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "The operator carries the manifests of Flux, and the command line should match.",
       "matchPackageNames": ["fluxcd/flux2", "ghcr.io/controlplaneio-fluxcd/charts/flux-operator"],
       "groupName": "flux"
