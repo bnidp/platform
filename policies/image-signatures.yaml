@@ -7,7 +7,7 @@ spec:
   validationActions: [Deny]
   failurePolicy: Fail
   webhookConfiguration:
-    timeoutSeconds: 15
+    timeoutSeconds: 30
   autogen:
     podControllers:
       controllers: []
@@ -29,19 +29,26 @@ spec:
     mutateDigest: false
     verifyDigest: false
     required: false
+  # The releases of app-release.yaml whose signatures count, by commit. Never a pattern: a fork's commit is
+  # reachable through the parent repository, so any other ref can be forged. A new release of the workflow is
+  # one more attestor and its name in the validation; drop the old one when no image needs it. One identity
+  # per attestor: Kyverno refuses every image when it finds two.
   attestors:
-    - name: release
+    - name: releaseV020
       cosign:
         keyless:
-          # The releases of app-release.yaml whose signatures count, by commit. Never a pattern: a fork's
-          # commit is reachable through the parent repository, so any other ref can be forged. A new
-          # release of the workflow is one more line here; drop the old one when no image needs it.
           identities:
             - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@2b8223a6d6dfe3ba9426637be5a44d44641a13c2}
+        ctlog:
+          url: https://rekor.sigstore.dev
+    - name: releaseV030
+      cosign:
+        keyless:
+          identities:
             - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@7f794cf5a56936dcc185f4f607ea346b0b09e38c}
         ctlog:
           url: https://rekor.sigstore.dev
   validations:
     - expression: >-
-        (images.containers + images.initContainers).map(i, verifyImageSignatures(i, [attestors.release])).all(n, n > 0)
+        (images.containers + images.initContainers).map(i, verifyImageSignatures(i, [attestors.releaseV020, attestors.releaseV030])).all(n, n > 0)
       message: The image is not signed by an accepted release of bnidp/.github app-release.yaml.
