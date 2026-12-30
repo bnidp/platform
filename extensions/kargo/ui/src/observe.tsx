@@ -2,7 +2,7 @@ import * as React from 'react';
 import {BridgeError, RANGES, Range, getAnswer} from './api';
 import {ChartCard} from './chart';
 import {asBridgeError} from './overview';
-import {ErrorNotice, Loading, Time} from './parts';
+import {ErrorNotice, Loading} from './parts';
 import {Application, Line, Lines, Metrics} from './types';
 
 const GRAFANA = 'https://grafana.lab.localhost/d/team';
@@ -50,6 +50,7 @@ function matches(line: Line, words: string): boolean {
     return [line.source, line.level, line.message, ...fields].join(' ').toLowerCase().includes(words.toLowerCase());
 }
 
+const CLOCK: Intl.DateTimeFormatOptions = {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'};
 const LOUD = ['warning', 'warn', 'error', 'fatal', 'critical'];
 
 function LineRow(props: {line: Line}) {
@@ -58,7 +59,7 @@ function LineRow(props: {line: Line}) {
     return (
         <tr>
             <td>
-                <Time time={line.time} />
+                <time dateTime={line.time}>{new Date(line.time).toLocaleString(undefined, CLOCK)}</time>
             </td>
             <td>
                 {loud && <i aria-hidden='true' className='fa fa-exclamation-triangle kargo-ui__tone--bad' />} {line.level}
