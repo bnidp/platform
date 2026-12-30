@@ -44,6 +44,16 @@ spec:
             - -retention.maxDiskSpaceUsageBytes=800MiB
             # A new cluster sends all logs of its first minutes at once. With one insert per CPU it was killed at 384Mi.
             - -maxConcurrentInserts=2
+            # Anybody who may read logs may ask a query that reads all of them, and one was enough to end this at 384Mi.
+            # A query that needs more than half of this share of the limit is refused. What it reads is not counted, so
+            # there are few at a time; the others wait for up to 10 s.
+            - -memory.allowedPercent=15
+            - -search.maxConcurrentRequests=2
+          env:
+            # Go collects its garbage before it reaches the limit, not after twice what is in use.
+            - {name: GOMEMLIMIT, value: 400MiB}
+            # Every query reads with as many workers, and each has blocks of its own in memory.
+            - {name: GOMAXPROCS, value: "2"}
           ports:
             # Everything is on this port; it is scraped by this name.
             - {name: metrics, containerPort: 9428}
@@ -54,7 +64,7 @@ spec:
             initialDelaySeconds: 30
           resources:
             requests: {cpu: 20m, memory: 96Mi}
-            limits: {memory: 384Mi}
+            limits: {memory: 640Mi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
