@@ -29,6 +29,7 @@ SCAN_TIMEOUT = 15 * 60
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM")
 # Every one is a time series, and an image can bring as many as it likes. The counts are always complete.
 MAX_LISTED = 50
+MAX_TITLE = 120
 CACHE = Path("/cache")
 TEMPORARY = Path(os.environ["TMPDIR"])
 RESULTS = CACHE / "results"
@@ -108,8 +109,20 @@ def is_due(result: Object | None, now: float) -> bool:
     return result is None or now - result["tried"] > (RETRY if result["failed"] else MAX_AGE)
 
 
+def urgency(listed: list[str]) -> tuple[int, bool, list[str]]:
+    """Critical first, then what somebody can act on."""
+    severity, _, _, _, fix, _ = listed
+    return SEVERITIES.index(severity), fix == "", listed
+
+
+def title_of(vulnerability: Object) -> str:
+    # Not every one has a title.
+    title = " ".join(vulnerability.get("Title", "").split())
+    return title if len(title) <= MAX_TITLE else title[:MAX_TITLE] + "…"
+
+
 def summary(report: Object) -> Object:
-    """How many of each severity, with and without a fix, and which ones have a fix: those somebody can act on."""
+    """How many of each severity, with and without a fix, and which ones: the first with a fix and the first without."""
     vulnerabilities = {
         (v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"]): v
         for part in report.get("Results", [])
@@ -117,21 +130,21 @@ def summary(report: Object) -> Object:
         if v["Severity"] in SEVERITIES
     }
     counts = Counter((v["Severity"], "FixedVersion" in v) for v in vulnerabilities.values())
-    fixable = sorted(
-        ([v["Severity"], v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v["FixedVersion"]]
-         for v in vulnerabilities.values() if "FixedVersion" in v and v["Severity"] != "MEDIUM"),
-        key=lambda v: (SEVERITIES.index(v[0]), v[1:]),
+    listed = sorted(
+        ([v["Severity"], v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), title_of(v)]
+         for v in vulnerabilities.values() if v["Severity"] != "MEDIUM"),
+        key=urgency,
     )
     return {
         "counts": [[s, fixed, counts[(s, fixed)]] for s in SEVERITIES for fixed in (True, False)],
-        "fixable": fixable[:MAX_LISTED],
+        "listed": [v for v in listed if v[4]][:MAX_LISTED] + [v for v in listed if not v[4]][:MAX_LISTED],
     }
 
 
 def scan(reference: str) -> None:
     before = read_result(reference)
     # As failed first: a scan that takes the container down with it is not started again at once, and for ever.
-    known = {key: before[key] for key in ("scanned", "counts", "fixable")} if before else {"scanned": 0, "counts": [], "fixable": []}
+    known = {key: before[key] for key in ("scanned", "counts", "listed")} if before else {"scanned": 0, "counts": [], "listed": []}
     write_result(reference, {**known, "tried": time.time(), "failed": True})
     # What a scan that was killed has left.
     shutil.rmtree(TEMPORARY, ignore_errors=True)
@@ -156,19 +169,24 @@ def metrics_of(images: set[Running]) -> str:
     lines = []
     for running in sorted(images):
         result = read_result(running.reference)
-        if result is None:
-            continue
         labels = {"namespace": running.namespace, "app": running.app, "image": running.image}
+        if result is None:
+            # So that it is known to wait for its first scan.
+            lines.append(line("trivy_scan_failed", labels, 0))
+            continue
         lines.append(line("trivy_scan_failed", labels, int(result["failed"])))
         if result["scanned"] == 0:
             continue
         lines.append(line("trivy_scan_timestamp_seconds", labels, int(result["scanned"])))
         for severity, fixed, count in result["counts"]:
             lines.append(line("trivy_image_vulnerabilities", {**labels, "severity": severity, "fixable": str(fixed).lower()}, count))
-        for severity, vulnerability, package, installed, fix in result["fixable"]:
+        # What has no fix is listed for the images of the teams' apps only: of the others nobody here can change it, and
+        # each one is a time series.
+        listed = sorted((v for v in result["listed"] if v[4] or running.app), key=urgency)
+        for severity, vulnerability, package, installed, fix, title in listed[:MAX_LISTED]:
             lines.append(line("trivy_vulnerability_info", {
                 **labels, "severity": severity, "vulnerability": vulnerability, "package": package,
-                "installed": installed, "fixed": fix}, 1))
+                "installed": installed, "fixed": fix, "title": title}, 1))
     return "\n".join(lines) + "\n"
 
 

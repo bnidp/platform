@@ -146,11 +146,12 @@ export interface Vulnerability {
     package: string;
     installed: string;
     fixed: string;
+    title: string;
 }
 
 export interface Vulnerabilities {
     images: ScannedImage[];
-    fixable: Vulnerability[];
+    listed: Vulnerability[];
 }
 
 export interface Lines {

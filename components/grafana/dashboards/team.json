@@ -1598,8 +1598,8 @@
   },
   {
    "type": "table",
-   "title": "Critical and high with a fix, in the team's own images",
-   "description": "The first 50 of an image. A release with the fixed version removes them",
+   "title": "Critical and high, in the team's own images",
+   "description": "The 50 most urgent of an image. A release with the fixed version removes them",
    "datasource": {
     "type": "prometheus",
     "uid": "metrics"
@@ -1611,7 +1611,7 @@
       "type": "prometheus",
       "uid": "metrics"
      },
-     "expr": "max by (app,image,severity,vulnerability,package,installed,fixed) (trivy_vulnerability_info{namespace=\"$team-$env\",app!=\"\"})",
+     "expr": "sort_by_label(max by (app,image,severity,vulnerability,package,installed,fixed,title) (trivy_vulnerability_info{namespace=\"$team-$env\",app!=\"\"}), \"severity\", \"app\", \"vulnerability\")",
      "legendFormat": "__auto",
      "range": false,
      "instant": true,
@@ -1630,7 +1630,8 @@
         "vulnerability",
         "package",
         "installed",
-        "fixed"
+        "fixed",
+        "title"
        ]
       }
      }
@@ -1645,7 +1646,8 @@
        "vulnerability": "Vulnerability",
        "package": "Package",
        "installed": "Installed",
-       "fixed": "Fixed in"
+       "fixed": "Fixed in",
+       "title": "What it is"
       },
       "indexByName": {
        "app": 0,
@@ -1654,7 +1656,8 @@
        "vulnerability": 3,
        "package": 4,
        "installed": 5,
-       "fixed": 6
+       "fixed": 6,
+       "title": 7
       }
      }
     }
@@ -1676,6 +1679,28 @@
        {
         "id": "custom.width",
         "value": 420
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Fixed in"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "special",
+          "options": {
+           "match": "empty",
+           "result": {
+            "text": "no fix yet"
+           }
+          }
+         }
+        ]
        }
       ]
      }
