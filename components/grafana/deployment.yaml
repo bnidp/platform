@@ -85,7 +85,11 @@ spec:
         - name: dashboard-provider
           configMap: {name: grafana-dashboard-provider}
         - name: dashboards
-          configMap: {name: grafana-dashboards}
+          configMap:
+            name: grafana-dashboards
+            items:
+              - {key: team.json, path: team/team.json}
+              - {key: platform.json, path: platform/platform.json}
         - name: secret
           secret: {secretName: grafana, defaultMode: 0440}
         - name: lab-ca

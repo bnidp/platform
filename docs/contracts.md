@@ -425,7 +425,7 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 | Paths | only those that read, by name. Nobody writes, deletes or exports from there |
 | How much | 4 queries of a team at a time; more wait, so that no team takes the stores from the others |
 | Who leaves a team | has access for an hour at most: Kanidm fixes the scopes at the sign-in, so Grafana asks for a new one every hour |
-| Dashboards | files in `components/grafana/dashboards`. What somebody makes in the UI is not kept |
+| Dashboards | files in `components/grafana/dashboards`. What somebody makes in the UI is not kept. Everybody opens `Team`; only platform admins find and open `Platform`, because its numbers mean nothing for one team |
 
 In Argo CD the tab `Metrics & Logs` shows the same for one app. It does not go through vmauth: its backend knows the
 person from Argo CD, and [adds the filters itself](kargo-ui.md#security).
