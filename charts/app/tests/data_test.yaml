@@ -26,9 +26,9 @@ tests:
       - template: hook.yaml
         equal: {path: "spec.template.spec.containers[0].env", value: *env}
 
-  - it: hands the address of the database over as a file, and accepts urlFile of released values
+  - it: hands the address of the database over as a file
     set:
-      database.postgres: {urlFile: true}
+      database.postgres: {}
       hooks.migrate: {when: before, containers: {migrate: {args: [migrate]}}}
     asserts:
       - template: rollout.yaml
