@@ -54,7 +54,7 @@ A component with a Helm chart has its settings in `components/<name>/values.yaml
 | Platform UIs | `argocd.lab.localhost`, `kargo.lab.localhost`, `grafana.lab.localhost`, `idm.lab.localhost` |
 | Gateway | `lab` in `envoy-gateway-system`, listener `https`, wildcard `*.lab.localhost` certificate; `idm.lab.localhost` is TLS passthrough |
 | Issuer | ClusterIssuer `lab-ca` (existing name-constrained intermediate) |
-| Groups | Kanidm group `<team>`, OIDC group claim `<team>@idm.lab.localhost`; admins `platform@idm.lab.localhost` |
+| Groups | Kanidm group `<team>` for the admins of a team, `<team>-viewers` for its viewers; OIDC group claim `<team>@idm.lab.localhost`; platform admins `platform@idm.lab.localhost` |
 | Platform namespaces | `<component>-system`; Cilium in `kube-system`; Kargo in `kargo-system` |
 
 ## Catalog: `catalog/teams/<team>.yaml`
@@ -69,7 +69,7 @@ description: Notes product team
 members:                    # Kanidm persons; a person is in one team
   - {name: alice, displayName: Alice, github: alice-gh}   # github: login, optional; without it the
                             # person signs in to the platform but is in no GitHub team. One login may be in several teams
-  - {name: bob, displayName: Bob, jira: "712020:4f1c…"}   # jira: Atlassian account ID, optional: who asks in Jira
+  - {name: bob, displayName: Bob, role: viewer, jira: "712020:4f1c…"}   # role: admin or viewer, see Roles. jira: Atlassian account ID, optional: who asks in Jira
                             # as this person. One account is one person. It is public like the rest of this file: the
                             # ID is opaque, and tells a name only to who can sign in to the same Jira site
 githubTeamId: 1234          # only for a GitHub team that is older than its entry: it is used as it is
@@ -82,11 +82,38 @@ apps:
 
 One line per member and per app: `platform:pack` refuses another style, and so does CI.
 
+### Roles
+
+`role` says what a person may do with what the team has. An entry without it is an admin: that is what everybody was before
+there were roles. Jira always writes it. A team has at least one admin.
+
+| | `admin` | `viewer` |
+|---|---|---|
+| Kanidm group | `<team>` | `<team>-viewers` |
+| Argo CD | sees the apps and their logs, syncs previews and staging | sees the apps and their logs |
+| Kargo, and the tab Pipeline | sees everything of the team, promotes, retries, aborts, asks for new versions | sees everything of the team |
+| Tab Metrics & Logs, metrics and logs in Grafana | those of the team | the same |
+| GitHub | with a login: pushes to the team's repositories, approves prod | nothing beyond what everybody has. The repositories are public. A login stays in the catalog, for the day the person becomes an admin |
+| Jira | adds apps from templates and removes apps without anybody | nothing without the approval of the platform team, except a new link for the own sign-in |
+
+The names are those of Argo CD, Kargo and Grafana, and say what they do in one word. "Member" is anybody in the team; who runs
+the platform is always called a platform admin.
+
+**One place decides:** `charts/team/templates/kanidm.yaml` puts the person in one of the two groups. Everything else only knows the
+groups, and a program that does not know the second one gives a viewer nothing. The GitHub team and Jira read `role` itself: they do
+not ask Kanidm. A person in both groups for a moment, while a role changes, counts as an admin.
+
+A new role counts at the next sign-in. Without one it takes a quarter of an hour at most in Argo CD and Kargo, whose tokens live that long
+and are made with the groups of the moment, and an hour in Grafana.
+
+Two things a viewer can do that are no change: ask Argo CD to compare an app with git again, and ask Kargo, in its own UI, to look
+for new versions now. Both do that by themselves all the time, and neither has a right of its own to take away.
+
 `charts/team` renders: namespaces (PSA `restricted`), ResourceQuota, LimitRange, default-deny
 CiliumNetworkPolicies, RBAC, ServiceAccount `deployer`, the canary's AnalysisTemplate, AppProject with
 `destinationServiceAccounts`, an ApplicationSet per environment and one for previews,
 Kargo `Project`, `ProjectConfig`, `PromotionTask`, a `Warehouse` and two `Stage`s per app, Kanidm
-group and persons, and an ESO `SecretStore` per namespace.
+groups and persons, and an ESO `SecretStore` per namespace.
 
 ## Shared repositories
 
@@ -428,7 +455,7 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 
 | | |
 |---|---|
-| Which team | a scope in the token, `team_<team>`, that Kanidm gives to the members of the group. `platform:pack` writes scope and filter for every team of the catalog |
+| Which team | a scope in the token, `team_<team>`, that Kanidm gives to admins and viewers of the team. `platform:pack` writes scope and filter for every team of the catalog |
 | Metrics | `extra_label=team=<team>` |
 | Logs and events | `extra_stream_filters={kubernetes.pod_namespace=~"<team>(-(staging\|prod\|preview))?"}` |
 | Paths | only those that read, by name. Nobody writes, deletes or exports from there |

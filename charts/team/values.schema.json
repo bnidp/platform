@@ -7,7 +7,7 @@
     "team": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$",
-      "not": {"pattern": "^(default|platform)$|^kube-|-(system|staging|prod|preview)$"},
+      "not": {"pattern": "^(default|platform)$|^kube-|-(system|staging|prod|preview|viewers)$"},
       "description": "team must match ^[a-z][a-z0-9-]{1,18}[a-z0-9]$ and equal the file name"
     },
     "description": {"type": "string", "minLength": 1},
@@ -16,7 +16,8 @@
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "description": "Kanidm persons; a person is in one team",
+      "contains": {"not": {"required": ["role"], "properties": {"role": {"const": "viewer"}}}},
+      "description": "Kanidm persons; a person is in one team, and at least one of the team is an admin",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -24,7 +25,8 @@
         "properties": {
           "name": {"type": "string", "pattern": "^[a-z][a-z0-9]{1,30}$", "description": "person name must match ^[a-z][a-z0-9]{1,30}$"},
           "displayName": {"type": "string", "minLength": 1},
-          "github": {"type": "string", "pattern": "^[a-zA-Z0-9](-?[a-zA-Z0-9]){0,38}$", "description": "GitHub login; without it the person is in no GitHub team"},
+          "role": {"enum": ["admin", "viewer"], "description": "admin may change what the team has, viewer only sees it; without it the person is an admin"},
+          "github": {"type": "string", "pattern": "^[a-zA-Z0-9](-?[a-zA-Z0-9]){0,38}$", "description": "GitHub login; without it, and as a viewer, the person is in no GitHub team"},
           "jira": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9:_-]{9,127}$", "description": "Atlassian account ID; without it the person can ask for nothing in Jira as a member"}
         }
       }

@@ -74,8 +74,10 @@ admit_readers() {
   local team scope vmauth="${stage}/components/vmauth"
   for team in "$@"; do
     scope="team_${team//-/_}"
+    # Admins and viewers read the same.
     team="${team}" scope="${scope}" yq --inplace \
-      '.spec.supScopeMap += [{"group": strenv(team), "scopes": [strenv(scope)]}]' "${stage}/components/grafana/oauth2-client.yaml"
+      '.spec.supScopeMap += [{"group": strenv(team), "scopes": [strenv(scope)]}, {"group": strenv(team) + "-viewers", "scopes": [strenv(scope)]}]' \
+      "${stage}/components/grafana/oauth2-client.yaml"
     entry="$(sed "s/TEAM/${team}/g; s/SCOPE/${scope}/g" "${vmauth}/team.yaml")" \
       yq --inplace '.users += (strenv(entry) | from_yaml)' "${vmauth}/auth.yaml"
   done

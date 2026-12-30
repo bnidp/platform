@@ -7,8 +7,16 @@ https://github.com/bnidp/{{ . }}.git
 {{ .repository | default .name }}
 {{- end }}
 
+{{/*
+Who may do what follows from the group a person is in, and `role` in the catalog decides the group (kanidm.yaml).
+Everything else only names the groups: Argo CD, Kargo with its bridge, Grafana and vmauth.
+*/}}
 {{- define "team.group" -}}
 {{ .Values.team }}@idm.lab.localhost
+{{- end }}
+
+{{- define "team.viewerGroup" -}}
+{{ .Values.team }}-viewers@idm.lab.localhost
 {{- end }}
 
 {{- define "team.labels" -}}

@@ -42,7 +42,7 @@ spec:
     {{- end }}
   roles:
     - name: team
-      description: Members of the team group
+      description: Admins of the team
       groups:
         - {{ include "team.group" . }}
       # Prod changes through a merged pull request, so nobody syncs it by hand (a missing
@@ -52,6 +52,13 @@ spec:
         - p, proj:{{ $team }}:team, logs, get, {{ $team }}/*, allow
         - p, proj:{{ $team }}:team, applications, sync, {{ $team }}/*-staging, allow
         - p, proj:{{ $team }}:team, applications, sync, {{ $team }}/*-preview-*, allow
+    - name: viewer
+      description: Viewers of the team
+      groups:
+        - {{ include "team.viewerGroup" . }}
+      policies:
+        - p, proj:{{ $team }}:viewer, applications, get, {{ $team }}/*, allow
+        - p, proj:{{ $team }}:viewer, logs, get, {{ $team }}/*, allow
 {{- if .Values.apps }}
 {{- range $env := list "staging" "prod" }}
 ---

@@ -265,6 +265,7 @@ through() {
     --header "Argocd-Application-Name: argocd-system:${application}" --header "Argocd-User-Groups: ${groups}" "$@"
 }
 mine="${team}@idm.lab.localhost"
+viewers="${team}-viewers@idm.lab.localhost"
 admins=platform@idm.lab.localhost
 for path in '/app/metrics?range=1h' '/app/logs?range=1h' '/app/events?range=1h' /app/overview /app/vulnerabilities; do
   sign="${MARK}"
@@ -276,8 +277,14 @@ for path in '/app/metrics?range=1h' '/app/logs?range=1h' '/app/events?range=1h' 
   [[ "${STATUS}" == 200 && "${ANSWER}" != *"zzzzz\",\"points"* ]] || fail "${path} of the own team: status ${STATUS}, ${ANSWER:0:300}"
   hides "${path} of the own team"
 
+  through "${team}" orders-prod "${viewers}" "${path}"
+  [[ "${STATUS}" == 200 ]] || fail "${path} of the own team, as a viewer: status ${STATUS}, ${ANSWER:0:300}"
+  hides "${path} of the own team, as a viewer"
+
   through "${other}" orders-prod "${mine}" "${path}"
   refused "${path} in the project of the other team"
+  through "${other}" orders-prod "${viewers}" "${path}"
+  refused "${path} in the project of the other team, as a viewer"
   through "${team}" orders-prod "${mine}" "${path}" --header "Argocd-Project-Name: ${other}"
   refused "${path} with a second project"
   through "${other}" orders-prod "${mine}" "${path}" --header "Argocd-User-Groups: ${other}@idm.lab.localhost"

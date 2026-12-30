@@ -32,7 +32,8 @@ everything else: queries of one's own, canary against stable.
 
 | | Sees | Promotes, retries, aborts, checks for new versions |
 |---|---|---|
-| Member of the team | every pipeline of the team | yes |
+| Admin of the team | every pipeline of the team | yes |
+| Viewer of the team | every pipeline of the team | no |
 | Platform admin | every pipeline | yes |
 | Someone else who may see an Application | the pipeline of that app, not its metrics and logs | no |
 
@@ -65,7 +66,8 @@ pages that are not its own, and break with them.
    `components/argocd/kargo-bridge-token.yaml`) and only from the pods of `argocd-server` (network policy).
    The project is the one Argo CD verified. No path, query or body can name another.
 3. **Membership** is what Kargo itself uses: the groups in the annotation `rbac.kargo.akuity.io/claims` of
-   ServiceAccount `team`. Without one of them, or the admin group, every change is refused.
+   ServiceAccounts `team`, for admins, and `viewer`. Without a group of the first, or that of platform admins, every change is
+   refused; without one of the second either, metrics and logs too. [Roles](contracts.md#roles).
 4. **Kubernetes** sees the ServiceAccount `team` of that project, by impersonation. It cannot read Secrets, change
    Stages, Warehouses or policies, or reach another project. Kargo's webhook checks the promotion again.
    As itself the bridge can only read Warehouses. It needs that for `Check now`, a call to Kargo's API, which

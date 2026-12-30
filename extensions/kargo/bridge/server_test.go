@@ -48,6 +48,8 @@ func newFakeCluster(t *testing.T) *fakeCluster {
 
 		f.objects[core+"/serviceaccounts/team"] = map[string]any{"metadata": map[string]any{
 			"name": "team", "annotations": map[string]string{annotationClaims: `{"groups":["` + team + `@idm"]}`}}}
+		f.objects[core+"/serviceaccounts/viewer"] = map[string]any{"metadata": map[string]any{
+			"name": "viewer", "annotations": map[string]string{annotationClaims: `{"groups":["` + team + `-viewers@idm"]}`}}}
 		f.objects[apis+"/warehouses"] = kargo.WarehouseList{Items: []kargo.Warehouse{warehouse}}
 		f.objects[apis+"/warehouses/"+app] = warehouse
 		f.objects[apis+"/stages"] = kargo.StageList{Items: []kargo.Stage{staging, prod}}
@@ -160,17 +162,19 @@ func TestChanges(t *testing.T) {
 		status  int
 		change  string // empty: nothing may change
 	}{
-		"a member promotes": {testRequest{"POST", "/promotions", promote, as(member)}, 200,
+		"an admin promotes": {testRequest{"POST", "/promotions", promote, as(member)}, 200,
 			`POST ` + promotions + ` {"kind":"Promotion","apiVersion":"kargo.akuity.io/v1alpha1","metadata":{"generateName":"promo-","namespace":"team-a","annotations":{"platform.bnidp.io/requested-by":"alice"}},"spec":{"stage":"shop-team-a-prod","freight":"verified","steps":null}`},
 		"a platform admin promotes": {testRequest{"POST", "/promotions", promote, as("platform@idm")}, 200, "POST " + promotions},
-		"a member aborts": {testRequest{"POST", "/promotions/abort", `{"promotion":"running"}`, as(member)}, 200,
+		"an admin aborts": {testRequest{"POST", "/promotions/abort", `{"promotion":"running"}`, as(member)}, 200,
 			`PATCH ` + promotions + `/running {"metadata":{"annotations":{"kargo.akuity.io/abort":"{\"action\":\"terminate\"}","platform.bnidp.io/aborted-by":"alice"}}}`},
-		"a member refreshes": {testRequest{"POST", "/warehouses/refresh", `{"warehouse":"shop-team-a"}`, as(member)}, 200,
+		"an admin refreshes": {testRequest{"POST", "/warehouses/refresh", `{"warehouse":"shop-team-a"}`, as(member)}, 200,
 			"POST /v1beta1/projects/team-a/warehouses/shop-team-a/refresh"},
 
-		"a viewer promotes":              {testRequest{"POST", "/promotions", promote, as("everyone@idm")}, 403, ""},
-		"a viewer aborts":                {testRequest{"POST", "/promotions/abort", `{"promotion":"running"}`, as("everyone@idm")}, 403, ""},
-		"a viewer refreshes":             {testRequest{"POST", "/warehouses/refresh", `{"warehouse":"shop-team-a"}`, as("everyone@idm")}, 403, ""},
+		"a viewer promotes":              {testRequest{"POST", "/promotions", promote, as("team-a-viewers@idm")}, 403, ""},
+		"a viewer aborts":                {testRequest{"POST", "/promotions/abort", `{"promotion":"running"}`, as("team-a-viewers@idm")}, 403, ""},
+		"a viewer refreshes":             {testRequest{"POST", "/warehouses/refresh", `{"warehouse":"shop-team-a"}`, as("team-a-viewers@idm")}, 403, ""},
+		"a viewer reads metrics":         {testRequest{"GET", "/app/metrics?range=1h", "", as("team-a-viewers@idm")}, 200, ""},
+		"somebody else promotes":         {testRequest{"POST", "/promotions", promote, as("everyone@idm")}, 403, ""},
 		"the other team promotes":        {testRequest{"POST", "/promotions", promote, as("team-b@idm")}, 403, ""},
 		"no groups at all":               {testRequest{"POST", "/promotions", promote, without(as(member), headerGroups)}, 403, ""},
 		"a stage of the other team":      {testRequest{"POST", "/promotions", `{"stage":"shop-team-b-prod","freight":"verified"}`, as(member)}, 404, ""},
@@ -220,9 +224,11 @@ func TestOverview(t *testing.T) {
 		apps   int
 		mayAct bool
 	}{
-		"a member": {as("team-a@idm"), 200, 1, true},
-		"a viewer sees the app of the Application": {as("everyone@idm"), 200, 1, false},
-		"a viewer sees no neighbour":               {with(as("everyone@idm"), headerApplication, "argocd-system:other-staging"), 200, 0, false},
+		"an admin": {as("team-a@idm"), 200, 1, true},
+		"a viewer sees the app of the Application": {as("team-a-viewers@idm"), 200, 1, false},
+		"a viewer sees all of the team":            {with(as("team-a-viewers@idm"), headerApplication, "argocd-system:team-a-pipelines"), 200, 1, false},
+		"somebody else sees the one app":           {as("everyone@idm"), 200, 1, false},
+		"somebody else sees no neighbour":          {with(as("everyone@idm"), headerApplication, "argocd-system:other-staging"), 200, 0, false},
 		"the project's own team, not the caller's": {with(as("team-a@idm"), headerProject, "team-b"), 200, 0, false},
 		"a project without Kargo":                  {with(as("team-a@idm"), headerProject, "default"), 404, 0, false},
 		"a project that is no team":                {with(as("team-a@idm"), headerProject, "team-a/../team-b"), 400, 0, false},
