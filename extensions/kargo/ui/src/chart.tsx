@@ -10,7 +10,9 @@ const decimal = new Intl.NumberFormat('en', {maximumSignificantDigits: 3});
 export function valueText(unit: string, value: number): string {
     switch (unit) {
         case 'bytes':
-            return `${decimal.format(value / 2 ** 20)} MiB`;
+            return value < 2 ** 30 ? `${decimal.format(value / 2 ** 20)} MiB` : `${decimal.format(value / 2 ** 30)} GiB`;
+        case 'bytes per second':
+            return value < 1000 ? `${decimal.format(value)} B/s` : value < 1e6 ? `${decimal.format(value / 1000)} kB/s` : `${decimal.format(value / 1e6)} MB/s`;
         case 'percent':
             return `${decimal.format(value)} %`;
         case 'seconds':
@@ -24,9 +26,9 @@ export function valueText(unit: string, value: number): string {
     }
 }
 
-// The next of 1, 2, 5, 10, 20 … that every value fits under, in MiB for bytes.
+// The next of 1, 2, 5, 10, 20 … that every value fits under, in MiB or GiB for bytes.
 function ceiling(unit: string, highest: number): number {
-    const scale = unit === 'bytes' ? 2 ** 20 : 1;
+    const scale = unit !== 'bytes' ? 1 : highest < 2 ** 30 ? 2 ** 20 : 2 ** 30;
     if (highest <= 0) {
         return scale;
     }
@@ -36,10 +38,12 @@ function ceiling(unit: string, highest: number): number {
 }
 
 // A status keeps its colour, whichever others there are. What a pod asked for is a line to compare with, not data.
-const TONES: Partial<Record<string, string>> = {'2xx': '1', '3xx': '3', '4xx': '4', '5xx': 'bad', used: '1', requested: 'limit', limit: 'limit', '50 %': '1', '95 %': '2', '99 %': '3', cpu: '1', memory: '2', storage: '3'};
+const TONES: Partial<Record<string, string>> = {'2xx': '1', '3xx': '3', '4xx': '4', '5xx': 'bad', requested: 'limit', limit: 'limit', '50 %': '1', '95 %': '2', '99 %': '3', cpu: '1', memory: '2', storage: '3'};
 
-function toneOf(series: Series): string {
-    return `kargo-ui__series--${TONES[series.name] ?? '1'}`;
+// A pod has one colour in all charts: that of its place in the list.
+function toneOf(chart: Chart, pods: string[], series: Series): string {
+    const place = chart.perPod ? pods.indexOf(series.name) : -1;
+    return `kargo-ui__series--${place >= 0 ? place + 1 : (TONES[series.name] ?? '1')}`;
 }
 
 // A time without a value is a gap in the line. A point between two gaps is a dot.
@@ -64,7 +68,7 @@ function timeText(time: number, range: number): string {
 
 export function ChartCard(props: {chart: Chart; metrics: Metrics}) {
     const {chart} = props;
-    const {start, end, step} = props.metrics;
+    const {start, end, step, pods} = props.metrics;
     const [shown, setShown] = React.useState<number | null>(null);
     const top = ceiling(chart.unit, Math.max(0, ...chart.series.map(series => highestOf(series.points))));
     const x = (time: number) => ((time - start) / (end - start)) * WIDTH;
@@ -118,7 +122,7 @@ export function ChartCard(props: {chart: Chart; metrics: Metrics}) {
                                 ))}
                                 {shown !== null && <line className='kargo-ui__crosshair' x1={x(shown)} x2={x(shown)} y1={0} y2={HEIGHT} />}
                                 {chart.series.map(series => (
-                                    <path key={series.name} className={`kargo-ui__line ${toneOf(series)}`} d={pathOf(series.points, step, x, y)} />
+                                    <path key={series.name} className={`kargo-ui__line ${toneOf(chart, pods, series)}`} d={pathOf(series.points, step, x, y)} />
                                 ))}
                             </svg>
                             {shown !== null && (
@@ -126,7 +130,7 @@ export function ChartCard(props: {chart: Chart; metrics: Metrics}) {
                                     <div className='kargo-ui__muted'>{timeText(shown, end - start)}</div>
                                     {chart.series.map(series => (
                                         <div key={series.name}>
-                                            <i aria-hidden='true' className={`kargo-ui__key ${toneOf(series)}`} />
+                                            <i aria-hidden='true' className={`kargo-ui__key ${toneOf(chart, pods, series)}`} />
                                             <strong>{text(at(series, shown))}</strong> {series.name}
                                         </div>
                                     ))}
@@ -150,7 +154,7 @@ export function ChartCard(props: {chart: Chart; metrics: Metrics}) {
                             {chart.series.map(series => (
                                 <tr key={series.name}>
                                     <th scope='row'>
-                                        <i aria-hidden='true' className={`kargo-ui__key ${toneOf(series)}`} />
+                                        <i aria-hidden='true' className={`kargo-ui__key ${toneOf(chart, pods, series)}`} />
                                         {series.name}
                                     </th>
                                     <td>{text(at(series, end))}</td>

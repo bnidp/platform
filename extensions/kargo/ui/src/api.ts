@@ -64,7 +64,7 @@ export async function getOverview(app: Application): Promise<Overview> {
 export const RANGES = ['1h', '6h', '24h', '7d'] as const;
 export type Range = (typeof RANGES)[number];
 
-// What to show of the app is decided by the bridge, from the Application. The page chooses the range, nothing else.
+// What to show of the app is decided by the bridge, from the Application. The page only narrows it.
 export async function getAnswer<T>(app: Application, path: string): Promise<T> {
     return read<T>(await send(`extensions/kargo/app/${path}`, {headers: headersFor(app)}));
 }

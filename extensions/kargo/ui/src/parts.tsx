@@ -20,7 +20,7 @@ export function Status(props: {tone: Tone; text: string}) {
     );
 }
 
-function NewTabLink(props: {url: string | undefined; site: string; children: React.ReactNode}) {
+export function NewTabLink(props: {url: string | undefined; site: string; children: React.ReactNode}) {
     return props.url === undefined ? (
         <span>{props.children}</span>
     ) : (

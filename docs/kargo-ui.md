@@ -7,13 +7,26 @@ retries and aborts. The sources are in `extensions/kargo`: `ui/` is an Argo CD U
 | Where | What |
 |---|---|
 | Application, tab `Pipeline` | versions, stages, the running promotion with its steps, errors, differences, history |
-| Application, tab `Metrics & Logs` | requests, errors, duration, CPU, memory, restarts, [cost](contracts.md#cost), logs and events of this app in this environment, for 1 hour to 7 days, and the [vulnerabilities](contracts.md#vulnerabilities) of the image that runs |
+| Application, tab `Metrics & Logs` | [five views](#metrics-and-logs) of this app in this environment |
+| Pod, ReplicaSet, Rollout, Deployment, StatefulSet, Job, CronJob and database, tab `Metrics & Logs` | metrics, logs and events of the pods of this resource |
 | Application, header | one line about the promotion state; a click opens the pipeline |
 | Sidebar, `Pipelines` | every app of the team, also one that was never promoted |
 | Application `<team>-pipelines` | deploys nothing. Argo CD admits a request to a backend only for an Application the user may see, and this one exists from the first day (`charts/team/templates/pipelines.yaml`) |
 
 Approval of prod stays on GitHub. Creating projects, stages or credentials, approving Freight by hand, verification
 runs and logs stay in Kargo's own UI.
+
+## Metrics and logs
+
+| View | What |
+|---|---|
+| Overview | alerts of the team that fire or are pending, in all environments, each with its section of the [runbook](runbook.md), and the quota of the team in this environment |
+| Metrics | requests, errors, duration and [cost](contracts.md#cost), and a line per pod for CPU, memory, restarts and network. A pod has the same colour in every chart. Of more than 10 pods those with the most CPU are drawn, and the page says how many are not |
+| Logs, Events | the newest 200 lines. The search looks through the whole time range, in the text and in all fields, and does not tell capitals from small letters |
+| Vulnerabilities | what is found in the images that run, by severity, and files in them that [look like a secret](contracts.md#vulnerabilities) |
+
+Metrics, logs and events are for 1 hour to 7 days. A view asks when it is opened and on `Reload`, and polls nothing. Grafana has
+everything else: queries of one's own, canary against stable.
 
 ## Who may do what
 
@@ -45,17 +58,20 @@ users, so what the bridge asks decides what is seen:
 
 - Team, environment and app come from the name of the Application, which Argo CD has checked and no team can choose
   (`charts/team` makes them). The caller must be in the team, or be a platform admin.
-- The queries are fixed, in `bridge/observe.go`. The browser sends one of four time ranges, or for vulnerabilities nothing. A request with anything
-  else in it is refused, not cleaned.
+- The queries are fixed, in `bridge/observe.go`. The browser sends one of four time ranges, and can narrow the answer: to a
+  resource, a level, a text. A request with anything else in it is refused, not cleaned.
+- A resource (`bridge/resource.go`) is one of eight kinds, with a name that this app can have: `orders`, `orders-<hash>`, `orders-db`.
+  The names of its pods come from that name, not from the browser. Then the store is asked for the label `platform.bnidp.io/app` of these pods,
+  which `charts/app` sets: with a pod of another app among them the request is refused, for example for `shop-api-migrate` in `shop`.
+- A text has one line of at most 200 characters. It becomes a quoted pattern of LogsQL in which every character stands for itself, so quotes, `|`,
+  `or` and `field:` in it are only text.
 - The filter of the namespace is in every selector, and a second time as `extra_label` and `extra_stream_filters`,
   which the stores put on every part of a query.
 - A team has 4 queries at a time, the number of `components/vmauth`; more wait for 10 seconds.
 - The answer has at most 200 lines, each cut at 2000 characters, and the page shows them as text.
-- Every look is logged with the person. An event has no label of the app, so the events of an app whose name
+- The alerts are those of the team in all its environments, by `extra_label=team=<team>`.
+- Every look is logged with the person, and the kind and name of the resource, but not the text that was searched for. An event has no label of the app, so the events of an app whose name
   continues that of another one (`shop`, `shop-api`) show in both; they are of the same team.
-
-The tab loads when it is opened and on `Reload`, and polls nothing. Grafana has everything else: queries of one's own,
-canary against stable, single pods.
 
 **Changes from another site.** Argo CD's cookie is `SameSite=Lax`. That does not protect against the teams' apps:
 they are on the same site, `lab.localhost`. Argo CD's check of the content type covers `/api/` only, not extensions.
@@ -87,7 +103,7 @@ stays with the artifact. Argo CD's server mounts the UI from the image (an image
 
 | Change | Breaks | Shows as |
 |---|---|---|
-| Argo CD changes `extensionsAPI`, its CSS classes or React | the tab, the header item or the page. Argo CD itself keeps working: errors stay in the extension | nothing, or "This view failed" |
+| Argo CD changes `extensionsAPI`, its CSS classes or React | the tabs, the header item or the page. Argo CD itself keeps working: errors stay in the extension | nothing, or "This view failed" |
 | Argo CD changes the proxy extension, which is alpha | every request | "Argo CD did not allow this" or "does not know the Kargo extension" |
 | Kargo changes the CRDs `v1alpha1`, the names of its steps or `/v1beta1/.../refresh` | data, pull requests or `Check now` | missing parts, or "Kargo did not answer as expected" |
 

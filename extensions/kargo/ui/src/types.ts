@@ -98,6 +98,34 @@ export interface Application {
     spec: {project: string};
 }
 
+// The manifest of a resource, of which the extension needs only the name.
+export interface Resource {
+    kind: string;
+    metadata: {name: string};
+}
+
+export interface Quota {
+    resource: string;
+    used: number;
+    hard: number;
+}
+
+export interface Alert {
+    name: string;
+    state: string;
+    severity: string;
+    env: string;
+    object: string;
+}
+
+export interface TeamOverview {
+    team: string;
+    env: string;
+    quotas: Quota[];
+    alerts: Alert[];
+    alertCount: number;
+}
+
 export interface Point {
     time: number;
     value: number;
@@ -112,6 +140,7 @@ export interface Chart {
     id: string;
     title: string;
     unit: string;
+    perPod: boolean; // a series is named after its pod, but for the one to compare with
     series: Series[];
 }
 
@@ -122,6 +151,8 @@ export interface Metrics {
     start: number;
     end: number;
     step: number;
+    pods: string[]; // those with a line
+    podCount: number;
     charts: Chart[];
 }
 
@@ -137,6 +168,7 @@ export interface ScannedImage {
     image: string;
     scanned: number;
     found: Partial<Record<string, number>>;
+    secrets: number;
 }
 
 export interface Vulnerability {
@@ -149,9 +181,18 @@ export interface Vulnerability {
     title: string;
 }
 
+// Where something looks like a secret. What it is, nobody tells the bridge.
+export interface Secret {
+    image: string;
+    rule: string;
+    severity: string;
+    file: string;
+}
+
 export interface Vulnerabilities {
     images: ScannedImage[];
     listed: Vulnerability[];
+    secrets: Secret[];
 }
 
 export interface Lines {

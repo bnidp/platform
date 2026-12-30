@@ -77,7 +77,7 @@ func (f *fakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.changes = append(f.changes, r.Method+" "+r.URL.Path)
 		return
 	}
-	if answer, found := storeAnswers[r.URL.Path]; found {
+	if answer, found := answerOf(r); found {
 		f.queries = append(f.queries, r.URL.Query())
 		if _, err := io.WriteString(w, answer); err != nil {
 			f.t.Error(err)

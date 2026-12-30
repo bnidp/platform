@@ -436,7 +436,7 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 | Who leaves a team | has access for an hour at most: Kanidm fixes the scopes at the sign-in, so Grafana asks for a new one every hour |
 | Dashboards | files in `components/grafana/dashboards`. What somebody makes in the UI is not kept. Everybody opens `Team`; only platform admins find and open `Platform`, because its numbers mean nothing for one team |
 
-In Argo CD the tab `Metrics & Logs` shows the same for one app. It does not go through vmauth: its backend knows the
+In Argo CD the tab `Metrics & Logs` shows the same for one app, or for one of its resources. It does not go through vmauth: its backend knows the
 person from Argo CD, and [adds the filters itself](kargo-ui.md#security).
 
 The stores have no login of their own. Whoever reaches their port reads everything and can delete it, so their
@@ -477,13 +477,18 @@ that the API server holds now, which costs it some 400 MiB: more than everything
 | Then | a critical one with a fix stops the release | the alert `FixableVulnerability`, for a team's own image in prod |
 
 Nothing is stopped or restarted because of it. A team sees the images in its namespaces in Argo CD (tab `Metrics & Logs`) and
-in Grafana, by the same label `team` as all metrics. Platform admins see all. Medium ones are counted, low ones are left out.
+in Grafana, by the same label `team` as all metrics. Platform admins see all. Low ones are left out.
 
 Critical and high ones are listed by name, with the package, both versions and a title: of an app's image all of them, also
 without a fix, of other images those that have one. Each is a time series, so an image has at most 50 in the list, critical
-ones first, then those with a fix. The counts are always complete.
+ones first, then those with a fix. Medium ones are listed for the teams' own images only, 40 of an image, in a metric of their own
+(`trivy_medium_vulnerability_info`), and shown in Argo CD on demand. The counts are always complete.
 
-It is one pod of 60 MiB, up to 768 MiB while it scans, which is also the limit for all scans together. It may list pods
+**Secrets in images.** The teams' own images are also searched for what looks like a password, a token or a key: files, the environment and the
+history. The metric `trivy_image_secret_info` has the rule that matched, the severity and the file, 20 of an image. **The text itself leaves the scanner in no form**:
+not in a metric, a log or its cache. Whoever finds one here makes a new secret first: the image is public, and stays in the registry.
+
+It is one pod of 60 MiB, up to 768 MiB while it scans (the search for secrets needs up to 150 MiB more for an image than without), which is also the limit for all scans together. It may list pods
 and nothing else, no Secret in particular, so an image that needs a login cannot be scanned: here none does. The results
 are metrics. ~~The operator of Trivy~~: 11 more kinds, a report per workload in etcd, a Job per scan.
 
