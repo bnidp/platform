@@ -4,15 +4,21 @@ metadata:
   name: victoria-metrics
   namespace: victoria-metrics-system
 ---
-# What kubernetes_sd reads: the pods, and the labels of their namespaces.
+# What kubernetes_sd reads: the pods, the labels of their namespaces, and the nodes. And the metrics of the kubelet
+# and of the API server.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: victoria-metrics-discovery
 rules:
   - apiGroups: [""]
-    resources: [namespaces, pods]
+    resources: [namespaces, nodes, pods]
     verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes/metrics]
+    verbs: [get]
+  - nonResourceURLs: [/metrics]
+    verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

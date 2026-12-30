@@ -1,0 +1,9 @@
+# What has to read the node itself. Pod Security has no level between "no files of the node" and "privileged", so
+# these agents have a namespace of their own and everything else stays restricted. Whoever may create pods here
+# owns the node: nobody but Flux has that right.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: node-agents-system
+  labels:
+    pod-security.kubernetes.io/enforce: privileged

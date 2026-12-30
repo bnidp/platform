@@ -78,6 +78,10 @@
       "allowedVersions": "/^v/"
     },
     {
+      "matchPackageNames": ["docker.io/victoriametrics/victoria-metrics", "docker.io/victoriametrics/vmalert", "docker.io/victoriametrics/vmauth"],
+      "groupName": "victoria-metrics"
+    },
+    {
       "description": "Kaniop refuses a Kanidm that is newer than itself.",
       "matchPackageNames": ["ghcr.io/pando85/helm-charts/kaniop", "docker.io/kanidm/server"],
       "groupName": "kanidm"

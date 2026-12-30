@@ -1,4 +1,4 @@
-# The port also accepts writes and deletes, without a login: only the canary analysis reaches it.
+# The port also accepts writes and deletes, without a login: only what is named here reaches it.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -16,3 +16,7 @@ spec:
       toPorts:
         - ports:
             - {port: "8428", protocol: TCP}
+  # It scrapes in every namespace, on ports that the teams choose, and the kubelet and the API server. Nothing
+  # outside the cluster.
+  egress:
+    - toEntities: [cluster]
