@@ -423,7 +423,7 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 | Metrics | `extra_label=team=<team>` |
 | Logs and events | `extra_stream_filters={kubernetes.pod_namespace=~"<team>(-(staging\|prod\|preview))?"}` |
 | Paths | only those that read, by name. Nobody writes, deletes or exports from there |
-| How much | 4 queries of a team at a time; more wait, so that no team takes the stores from the others |
+| How much | 4 queries of a team at a time; more wait, so that no team takes the stores from the others. VictoriaLogs runs two at a time for all, and refuses one that needs more than 48 MB: ask for less time or fewer groups |
 | Who leaves a team | has access for an hour at most: Kanidm fixes the scopes at the sign-in, so Grafana asks for a new one every hour |
 | Dashboards | files in `components/grafana/dashboards`. What somebody makes in the UI is not kept. Everybody opens `Team`; only platform admins find and open `Platform`, because its numbers mean nothing for one team |
 
