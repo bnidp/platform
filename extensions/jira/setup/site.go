@@ -41,14 +41,40 @@ var fields = []field{
 	{jira.FieldFolder, "Only for a repository that several apps share: demo-apps/apps/payments-api", "textfield", "textsearcher"},
 }
 
+// input is a field as one issue type shows it. Jira's small dialog for a new ticket leaves out what is not required,
+// so what a request cannot do without is. With more than three of them it opens the whole form.
+type input struct {
+	field    string
+	required bool
+	help     string
+}
+
+const (
+	helpTeam   = "The name of your team, for example: payments"
+	helpFolder = "Only for the answer 'Folder of an existing repository': the repository and the folder, for example: demo-apps/apps/invoices"
+	helpPerson = "Name for sign-in, Display Name, GitHub login or -, @mention in Jira. For example: carol, Carol Example, carol-gh, @Carol. "
+)
+
 // forms are the fields each issue type shows, below its summary.
-var forms = map[string][]string{
-	"Platform: new team":      {jira.FieldTeam, jira.FieldDescription, jira.FieldMembers, jira.FieldApp, jira.FieldRepository, jira.FieldFolder},
-	"Platform: remove team":   {jira.FieldTeam},
-	"Platform: add app":       {jira.FieldTeam, jira.FieldApp, jira.FieldRepository, jira.FieldFolder},
-	"Platform: remove app":    {jira.FieldTeam, jira.FieldApp},
-	"Platform: add person":    {jira.FieldTeam, jira.FieldMembers},
-	"Platform: remove person": {jira.FieldTeam, jira.FieldMembers},
+var forms = map[string][]input{
+	"Platform: new team": {
+		{jira.FieldTeam, true, "A new name: lower case letters, digits and dashes, 3 to 20 characters. For example: payments. It cannot be changed later."},
+		{jira.FieldDescription, true, "What the team does, in a few words. For example: Payments and invoices"},
+		{jira.FieldMembers, true, helpPerson + "One person per line. Whoever is mentioned gets the link for the first sign-in."},
+		{jira.FieldApp, false, "Only if you want a first app now: its name, for example: invoices. You can add apps later."},
+		{jira.FieldRepository, false, "Only with an app: choose the template of the language you know."},
+		{jira.FieldFolder, false, helpFolder},
+	},
+	"Platform: remove team": {{jira.FieldTeam, true, "The name of the team. Remove its apps first. Its databases are deleted with it."}},
+	"Platform: add app": {
+		{jira.FieldTeam, true, helpTeam},
+		{jira.FieldApp, true, "The name of the new app: lower case letters, digits and dashes, 3 to 40 characters. For example: invoices"},
+		{jira.FieldRepository, true, "For a new app choose the template of the language you know."},
+		{jira.FieldFolder, false, helpFolder},
+	},
+	"Platform: remove app":    {{jira.FieldTeam, true, helpTeam}, {jira.FieldApp, true, "The name of the app, for example: invoices. The repository on GitHub stays."}},
+	"Platform: add person":    {{jira.FieldTeam, true, helpTeam}, {jira.FieldMembers, true, helpPerson + "One person."}},
+	"Platform: remove person": {{jira.FieldTeam, true, helpTeam}, {jira.FieldMembers, true, "Only the name for sign-in, for example: carol"}},
 	jira.TypeLogin:            {},
 }
 
@@ -229,6 +255,49 @@ func (s site) ensureFieldScheme(ctx context.Context, fieldIDs map[string]string)
 	return scheme, nil
 }
 
+// describeInputs says for every issue type which fields it needs and what to write there. It is said again on every
+// run: Jira has no list of it, and saying it twice changes nothing.
+func (s site) describeInputs(ctx context.Context, scheme string, types, fieldIDs map[string]string) error {
+	if !s.apply {
+		fmt.Fprintln(s.out, "would say which fields each issue type needs, and what to write there")
+		return nil
+	}
+	number, err := strconv.Atoi(scheme)
+	if err != nil {
+		return fmt.Errorf("the field scheme has number %q: %w", scheme, err)
+	}
+	perField := map[string][]object{}
+	for issueType, inputs := range forms {
+		id, err := strconv.Atoi(types[issueType])
+		if err != nil {
+			return fmt.Errorf("issue type %q has number %q: %w", issueType, types[issueType], err)
+		}
+		for _, in := range inputs {
+			field := fieldIDs[in.field]
+			perField[field] = append(perField[field], object{"workTypeId": id, "isRequired": in.required, "description": in.help})
+		}
+	}
+	body := object{}
+	for field, perType := range perField {
+		body[field] = []object{{"schemeIds": []int{number}, "workTypeParameters": perType}}
+	}
+	var answer struct {
+		Results []struct {
+			FieldID string `json:"fieldId"`
+			Success bool   `json:"success"`
+		} `json:"results"`
+	}
+	if err := s.client.Call(ctx, "PUT", "/rest/api/3/config/fieldschemes/fields/parameters", body, &answer); err != nil {
+		return err
+	}
+	for _, result := range answer.Results {
+		if !result.Success {
+			return fmt.Errorf("jira did not take what the forms say about field %s", result.FieldID)
+		}
+	}
+	return nil
+}
+
 func (s site) ensureOptions(ctx context.Context, field string) error {
 	if field == "" {
 		return nil
@@ -314,8 +383,8 @@ func (s site) ensureScreenFields(ctx context.Context, screen, name, issueType st
 		return err
 	}
 	wanted := []string{"summary"}
-	for _, field := range forms[issueType] {
-		wanted = append(wanted, fieldIDs[field])
+	for _, shown := range forms[issueType] {
+		wanted = append(wanted, fieldIDs[shown.field])
 	}
 	if issueType == jira.TypeLogin {
 		wanted = append(wanted, "assignee", "security")
@@ -610,6 +679,9 @@ func (s site) setup(ctx context.Context, bot string) error {
 		"issueTypeScheme": typeScheme, "issueTypeScreenScheme": screens, "workflowScheme": workflows, "fieldScheme": fieldScheme,
 		"permissionScheme": permissions, "issueSecurityScheme": security, "notificationScheme": mails,
 	}); err != nil {
+		return err
+	}
+	if err := s.describeInputs(ctx, fieldScheme, types, fieldIDs); err != nil {
 		return err
 	}
 	// Jira adds rights for its own apps and roles when a scheme gets its first project.
