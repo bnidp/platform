@@ -6,3 +6,9 @@ resources:
   - rbac.yaml
   - helmrelease.yaml
   - ../backup/snapshot
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: openbao-values
+    namespace: openbao-system
+    files: [values.yaml]

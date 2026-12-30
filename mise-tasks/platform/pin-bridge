@@ -8,7 +8,7 @@ set -euo pipefail
 placeholder="kargo-bridge-unreleased"
 
 # The Deployment of the bridge, and the volume with the UI in Argo CD's server.
-for file in "$1/components/kargo-bridge/deployment.yaml" "$1/components/argocd/helmrelease.yaml"; do
+for file in "$1/components/kargo-bridge/deployment.yaml" "$1/components/argocd/values.yaml"; do
   [[ "$(grep --count "platform:${placeholder}\$" "${file}")" == 1 ]] || die "${file}: want the image platform:${placeholder} once"
   pinned="$(sed "s|platform:${placeholder}\$|platform:$2|" "${file}")"
   printf '%s\n' "${pinned}" >"${file}"

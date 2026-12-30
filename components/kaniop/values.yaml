@@ -1,0 +1,6 @@
+# Helm installs the CRDs from the chart's crds/ directory; the hook Job would do it again.
+crdApply:
+  enabled: false
+resources:
+  requests: {cpu: 10m, memory: 32Mi}
+  limits: {memory: 128Mi}

@@ -30,48 +30,6 @@ spec:
   upgrade:
     strategy:
       name: RetryOnFailure
-  values:
-    controller:
-      replicas: 1
-      resources:
-        requests: {cpu: 20m, memory: 64Mi}
-        limits: {memory: 256Mi}
-      initContainers:
-        - name: gateway-api-plugin
-          image: ${versions.argo-rollouts.gateway-api-plugin}
-          command: [cp, /bin/rollouts-plugin-trafficrouter-gatewayapi, /plugins/]
-          resources:
-            requests: {cpu: 10m, memory: 16Mi}
-            limits: {memory: 128Mi}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: [ALL]
-          volumeMounts:
-            - {name: plugins, mountPath: /plugins}
-      volumes:
-        - name: plugins
-          emptyDir: {}
-      volumeMounts:
-        - {name: plugins, mountPath: /plugins}
-      trafficRouterPlugins:
-        - name: argoproj-labs/gatewayAPI
-          location: file:///plugins/rollouts-plugin-trafficrouter-gatewayapi
-    podSecurityContext:
-      runAsNonRoot: true
-      seccompProfile:
-        type: RuntimeDefault
-    # Only the Gateway API is used for traffic.
-    providerRBAC:
-      providers:
-        istio: false
-        smi: false
-        ambassador: false
-        awsLoadBalancerController: false
-        awsAppMesh: false
-        traefik: false
-        apisix: false
-        contour: false
-        glooPlatform: false
-        gatewayAPI: true
+  valuesFrom:
+    - kind: ConfigMap
+      name: argo-rollouts-values

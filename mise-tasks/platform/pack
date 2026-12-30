@@ -46,11 +46,11 @@ watch_tenants() {
     backed_up+=("${team}-staging" "${team}-prod")
   done
   namespaces="$(IFS=,; echo "${namespaces[*]}")" \
-    yq --inplace '(select(.kind == "HelmRelease") | .spec.values.config.data.WATCH_NAMESPACE) = strenv(namespaces)' \
-    "${stage}/components/cloudnative-pg/helmrelease.yaml"
+    yq --inplace '.config.data.WATCH_NAMESPACE = strenv(namespaces)' \
+    "${stage}/components/cloudnative-pg/values.yaml"
   namespaces="$(IFS=,; echo "${backed_up[*]}")" \
-    yq --inplace '(select(.kind == "HelmRelease") | .spec.values.additionalEnv[] | select(.name == "WATCH_NAMESPACE") | .value) = strenv(namespaces)' \
-    "${stage}/components/cloudnative-pg/barman-cloud.yaml"
+    yq --inplace '(.additionalEnv[] | select(.name == "WATCH_NAMESPACE") | .value) = strenv(namespaces)' \
+    "${stage}/components/cloudnative-pg/barman-cloud-values.yaml"
 }
 
 # render_tenants: one file per catalog entry, and a ConfigMap that lists them. The ConfigMap also keeps

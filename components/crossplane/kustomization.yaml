@@ -4,3 +4,9 @@ resources:
   - namespace.yaml
   - rbac.yaml
   - helmrelease.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: crossplane-values
+    namespace: crossplane-system
+    files: [values.yaml]

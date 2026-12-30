@@ -33,16 +33,6 @@ spec:
   upgrade:
     strategy:
       name: RetryOnFailure
-  values:
-    config:
-      # Rights in the listed namespaces only: cluster-wide, the operator could read every Secret of the platform.
-      clusterWide: false
-      data:
-        # mise-tasks/platform/pack puts the namespaces of the catalog here.
-        WATCH_NAMESPACE: cloudnative-pg-system
-    image:
-      # The operator runs this image in every database pod too: policies/images.yaml names it.
-      tag: ${versions.cloudnative-pg.operator.tag}@${versions.cloudnative-pg.operator.digest}
-    resources:
-      requests: {cpu: 20m, memory: 64Mi}
-      limits: {memory: 256Mi}
+  valuesFrom:
+    - kind: ConfigMap
+      name: cloudnative-pg-values

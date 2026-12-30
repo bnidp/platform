@@ -1,0 +1,16 @@
+# Component gateway-api installs the CRDs.
+crds:
+  enabled: false
+# A mutating webhook on every proxy pod, for a zone annotation one node does not need.
+topologyInjector:
+  enabled: false
+deployment:
+  envoyGateway:
+    resources:
+      requests: {cpu: 50m, memory: 96Mi}
+      limits: {memory: 256Mi}
+certgen:
+  job:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}

@@ -35,6 +35,9 @@ disagree, fix one of them in the same change.
 or plain YAML. `clusters/lab/` holds the kind config, the `FluxInstance` and one Flux
 `Kustomization` per component with `dependsOn` and `wait: true`.
 
+A component with a Helm chart has its settings in `components/<name>/values.yaml`, as plain chart values:
+`helm template -f` takes the file as it is. `components/helm-values` says how they reach the `HelmRelease`.
+
 ## Names
 
 | Thing | Value |

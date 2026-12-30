@@ -28,29 +28,9 @@ spec:
   upgrade:
     strategy:
       name: RetryOnFailure
-  values:
-    # It may grant any right to anyone. The few roles needed are written by hand instead.
-    rbacManager:
-      deploy: false
-    # Its caches stay in this namespace, so it needs no right to read the Secrets of the others.
-    args: [--watch-cache-namespaced]
-    # Only what a ManagedResourceActivationPolicy names becomes a CRD (components/crossplane-github).
-    provider:
-      defaultActivations: []
-    podSecurityContextCrossplane:
-      runAsNonRoot: true
-      seccompProfile:
-        type: RuntimeDefault
-    securityContextCrossplane:
-      runAsUser: 65532
-      runAsGroup: 65532
-      allowPrivilegeEscalation: false
-      readOnlyRootFilesystem: true
-      capabilities:
-        drop: [ALL]
-    resourcesCrossplane:
-      requests: {cpu: 25m, memory: 128Mi}
-      limits: {cpu: null, memory: 384Mi}
+  valuesFrom:
+    - kind: ConfigMap
+      name: crossplane-values
   postRenderers:
     - kustomize:
         patches:

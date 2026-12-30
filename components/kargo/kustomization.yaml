@@ -6,3 +6,9 @@ resources:
   - oauth2-client.yaml
   - helmrelease.yaml
   - httproute.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: kargo-values
+    namespace: kargo-system
+    files: [values.yaml]

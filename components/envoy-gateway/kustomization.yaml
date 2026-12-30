@@ -3,3 +3,9 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - helmrelease.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: envoy-gateway-values
+    namespace: envoy-gateway-system
+    files: [values.yaml]

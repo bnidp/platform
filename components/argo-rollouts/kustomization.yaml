@@ -3,3 +3,9 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - helmrelease.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: argo-rollouts-values
+    namespace: argo-rollouts-system
+    files: [values.yaml]
