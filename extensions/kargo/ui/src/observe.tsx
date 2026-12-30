@@ -2,7 +2,7 @@ import * as React from 'react';
 import {BridgeError, RANGES, Range, getAnswer} from './api';
 import {ChartCard} from './chart';
 import {asBridgeError} from './overview';
-import {ErrorNotice, Loading, Status, Time} from './parts';
+import {AdvisoryLink, ErrorNotice, Loading, Status, Time} from './parts';
 import {Application, Line, Lines, Metrics, ScannedImage, Vulnerabilities} from './types';
 
 const GRAFANA = 'https://grafana.lab.localhost/d/team';
@@ -153,8 +153,61 @@ function MetricsSection(props: {app: Application; range: Range}) {
 
 // What Trivy finds in an image today that was clean when CI released it.
 function foundText(image: ScannedImage, severity: string): string {
+    if (image.scanned === 0) {
+        return 'not known yet';
+    }
     const all = image.found[severity] ?? 0;
     return all === 0 ? 'none' : `${all}, ${image.found[`${severity}-fixable`] ?? 0} with a fix`;
+}
+
+const LISTED = ['CRITICAL', 'HIGH'];
+
+function FindingsTable(props: {found: Vulnerabilities}) {
+    const {images, listed} = props.found;
+    const total = images.flatMap(image => LISTED.map(severity => image.found[severity] ?? 0)).reduce((sum, count) => sum + count, 0);
+    // During a rollout two versions run, and each has its own.
+    const several = images.length > 1;
+    return (
+        <>
+            <div className='kargo-ui__lines'>
+                <table className='kargo-ui__table' aria-label='Critical and high vulnerabilities'>
+                    <thead>
+                        <tr>
+                            <th scope='col'>Severity</th>
+                            <th scope='col'>Vulnerability</th>
+                            <th scope='col'>Package</th>
+                            <th scope='col'>Installed</th>
+                            <th scope='col'>Fixed in</th>
+                            <th scope='col'>What it is</th>
+                            {several && <th scope='col'>Image</th>}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {listed.map(found => (
+                            <tr key={`${found.image} ${found.id} ${found.package} ${found.installed}`}>
+                                <td>
+                                    <span className={`kargo-ui__severity${found.severity === 'CRITICAL' ? ' kargo-ui__severity--critical' : ''}`}>{found.severity.toLowerCase()}</span>
+                                </td>
+                                <td className='kargo-ui__nowrap'>
+                                    <AdvisoryLink id={found.id} />
+                                </td>
+                                <td>{found.package}</td>
+                                <td className='kargo-ui__text'>{found.installed}</td>
+                                {found.fixed === '' ? <td className='kargo-ui__nowrap'>no fix yet</td> : <td className='kargo-ui__text'>{found.fixed}</td>}
+                                <td>{found.title}</td>
+                                {several && <td>{found.image}</td>}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            {listed.length < total && (
+                <p className='kargo-ui__muted'>
+                    These are the {listed.length} most urgent of {total}. The counts above are complete.
+                </p>
+            )}
+        </>
+    );
 }
 
 function VulnerabilitiesSection(props: {app: Application}) {
@@ -183,38 +236,13 @@ function VulnerabilitiesSection(props: {app: Application}) {
                                     <Status tone={image.found['CRITICAL-fixable'] ? 'bad' : 'idle'} text={foundText(image, 'CRITICAL')} />
                                 </td>
                                 <td>{foundText(image, 'HIGH')}</td>
-                                <td>{image.scanned === 0 ? 'never' : <Time time={new Date(image.scanned * 1000).toISOString()} />}</td>
+                                <td>{image.scanned === 0 ? 'not yet: a new image takes some minutes' : <Time time={new Date(image.scanned * 1000).toISOString()} />}</td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
             )}
-            {value && value.fixable.length > 0 && (
-                <div className='kargo-ui__lines'>
-                    <table className='kargo-ui__table'>
-                        <thead>
-                            <tr>
-                                <th scope='col'>Severity</th>
-                                <th scope='col'>Vulnerability</th>
-                                <th scope='col'>Package</th>
-                                <th scope='col'>Installed</th>
-                                <th scope='col'>Fixed in</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {value.fixable.map(found => (
-                                <tr key={`${found.image} ${found.id} ${found.package} ${found.installed}`}>
-                                    <td>{found.severity.toLowerCase()}</td>
-                                    <td>{found.id}</td>
-                                    <td>{found.package}</td>
-                                    <td>{found.installed}</td>
-                                    <td>{found.fixed}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
+            {value && value.listed.length > 0 && <FindingsTable found={value} />}
         </section>
     );
 }

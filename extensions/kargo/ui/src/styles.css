@@ -475,6 +475,21 @@
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
+.kargo-ui__nowrap {
+    white-space: nowrap;
+}
+.kargo-ui__severity {
+    display: inline-block;
+    padding: 0 8px;
+    font-weight: 500;
+    color: var(--kargo-error);
+    border: 1px solid var(--kargo-error);
+    border-radius: 10px;
+}
+.kargo-ui__severity--critical {
+    color: var(--kargo-surface);
+    background: var(--kargo-error);
+}
 .kargo-ui__field {
     margin-left: 10px;
     color: var(--kargo-muted);

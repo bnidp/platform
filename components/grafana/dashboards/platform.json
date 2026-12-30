@@ -2234,7 +2234,7 @@
       "type": "prometheus",
       "uid": "metrics"
      },
-     "expr": "max by (namespace,image,severity,vulnerability,package,installed,fixed) (trivy_vulnerability_info{namespace=~\".+\"})",
+     "expr": "max by (namespace,image,severity,vulnerability,package,installed,fixed) (trivy_vulnerability_info{namespace=~\".+\",fixed!=\"\"})",
      "legendFormat": "__auto",
      "range": false,
      "instant": true,

@@ -72,7 +72,8 @@ The name is the claim `email`, so each person has the address `<name>@idm.lab.lo
 The damage ends at what a team may do in Kargo, and prod still needs the approval on GitHub.
 
 **What the browser gets.** Errors have a short text and a reference; the reason is in the log of the bridge under that
-reference. Text from Kargo and from logs is never HTML, and links lead only to `https://github.com` and `https://ghcr.io`.
+reference. Text from Kargo, logs and scans is never HTML, and links lead only to `https://github.com` and `https://ghcr.io`. The ID of a
+vulnerability is a link only if it has the form of a CVE (to `https://nvd.nist.gov`) or a GHSA (to `https://github.com`).
 
 ## Release
 

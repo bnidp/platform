@@ -154,7 +154,7 @@ type chart struct {
 // image is a version of the app that runs, with what Trivy found in it (components/trivy).
 type image struct {
 	Image   string         `json:"image"`
-	Scanned int64          `json:"scanned"` // Unix seconds, 0 when it never was
+	Scanned int64          `json:"scanned"` // Unix seconds, 0 when it was not yet
 	Found   map[string]int `json:"found"`   // by severity, and with the suffix -fixable what of it has a fix
 }
 
@@ -164,12 +164,14 @@ type vulnerability struct {
 	Severity  string `json:"severity"`
 	Package   string `json:"package"`
 	Installed string `json:"installed"`
-	Fixed     string `json:"fixed"`
+	Fixed     string `json:"fixed"` // empty when there is no fix
+	Title     string `json:"title"`
 }
 
 type scanned struct {
-	Images  []image         `json:"images"`
-	Fixable []vulnerability `json:"fixable"`
+	Images []image `json:"images"`
+	// The most urgent ones first. Trivy's program lists some of an image, and Found counts all.
+	Listed []vulnerability `json:"listed"`
 }
 
 type measured struct {
@@ -335,13 +337,13 @@ func pointsOf(values [][2]any) ([]point, error) {
 
 func (s stores) scanned(ctx context.Context, w workload) (scanned, error) {
 	answer, err := s.metrics(ctx, w, "/api/v1/query", url.Values{
-		"query": {fmt.Sprintf(`{__name__=~"trivy_image_vulnerabilities|trivy_scan_timestamp_seconds|trivy_vulnerability_info",namespace=%q,app=%q}`, w.namespace, w.app)},
+		"query": {fmt.Sprintf(`{__name__=~"trivy_image_vulnerabilities|trivy_scan_failed|trivy_scan_timestamp_seconds|trivy_vulnerability_info",namespace=%q,app=%q}`, w.namespace, w.app)},
 	})
 	if err != nil {
 		return scanned{}, err
 	}
 	images := map[string]*image{}
-	result := scanned{Images: []image{}, Fixable: []vulnerability{}}
+	result := scanned{Images: []image{}, Listed: []vulnerability{}}
 	for _, found := range answer.Data.Result {
 		points, err := pointsOf([][2]any{found.Value})
 		if err != nil || len(points) != 1 {
@@ -361,15 +363,23 @@ func (s stores) scanned(ctx context.Context, w workload) (scanned, error) {
 				current.Found[labels["severity"]+"-fixable"] = int(value)
 			}
 		case "trivy_vulnerability_info":
-			result.Fixable = append(result.Fixable, vulnerability{Image: labels["image"], ID: labels["vulnerability"], Severity: labels["severity"],
-				Package: labels["package"], Installed: labels["installed"], Fixed: labels["fixed"]})
+			result.Listed = append(result.Listed, vulnerability{Image: labels["image"], ID: labels["vulnerability"], Severity: labels["severity"],
+				Package: labels["package"], Installed: labels["installed"], Fixed: labels["fixed"], Title: labels["title"]})
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(images)) {
 		result.Images = append(result.Images, *images[name])
 	}
-	slices.SortFunc(result.Fixable, func(a, b vulnerability) int {
-		return cmp.Or(cmp.Compare(a.Image, b.Image), cmp.Compare(a.Severity, b.Severity), cmp.Compare(a.ID, b.ID), cmp.Compare(a.Package, b.Package))
+	withoutFix := func(v vulnerability) int {
+		if v.Fixed == "" {
+			return 1
+		}
+		return 0
+	}
+	slices.SortFunc(result.Listed, func(a, b vulnerability) int {
+		// CRITICAL comes before HIGH in the alphabet too.
+		return cmp.Or(cmp.Compare(a.Severity, b.Severity), cmp.Compare(withoutFix(a), withoutFix(b)), cmp.Compare(a.ID, b.ID),
+			cmp.Compare(a.Package, b.Package), cmp.Compare(a.Installed, b.Installed), cmp.Compare(a.Image, b.Image))
 	})
 	return result, nil
 }

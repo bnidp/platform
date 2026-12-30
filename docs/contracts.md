@@ -467,9 +467,12 @@ that the API server holds now, which costs it some 400 MiB: more than everything
 | Also | | images we do not release: databases, Kanidm, Argo CD |
 | Then | a critical one with a fix stops the release | the alert `FixableVulnerability`, for a team's own image in prod |
 
-Nothing is stopped or restarted because of it. A team sees the images in its namespaces: the counts and the fixable ones in
-Argo CD (tab `Metrics & Logs`) and in Grafana, by the same label `team` as all metrics. Platform admins see all. Medium ones are
-counted, low ones are left out. Of an image the first 50 critical and high ones that have a fix are listed by name.
+Nothing is stopped or restarted because of it. A team sees the images in its namespaces in Argo CD (tab `Metrics & Logs`) and
+in Grafana, by the same label `team` as all metrics. Platform admins see all. Medium ones are counted, low ones are left out.
+
+Critical and high ones are listed by name, with the package, both versions and a title: of an app's image all of them, also
+without a fix, of other images those that have one. Each is a time series, so an image has at most 50 in the list, critical
+ones first, then those with a fix. The counts are always complete.
 
 It is one pod of 60 MiB, up to 512 MiB while it scans, which is also the limit for all scans together. It may list pods
 and nothing else, no Secret in particular, so an image that needs a login cannot be scanned: here none does. The results

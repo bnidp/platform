@@ -1,6 +1,6 @@
 import * as React from 'react';
 import {BridgeError} from './api';
-import {Tone, safeUrl} from './model';
+import {Tone, advisoryUrl, safeUrl} from './model';
 
 const ICONS: Record<Tone, string> = {
     good: 'fa-check-circle',
@@ -20,16 +20,31 @@ export function Status(props: {tone: Tone; text: string}) {
     );
 }
 
-export function SafeLink(props: {url: string; children: React.ReactNode}) {
-    const url = safeUrl(props.url);
-    return url === undefined ? (
+function NewTabLink(props: {url: string | undefined; site: string; children: React.ReactNode}) {
+    return props.url === undefined ? (
         <span>{props.children}</span>
     ) : (
-        <a href={url} target='_blank' rel='noopener noreferrer'>
+        <a href={props.url} target='_blank' rel='noopener noreferrer'>
             {props.children}
             <i aria-hidden='true' className='fa fa-external-link-alt kargo-ui__external' />
-            <span className='kargo-ui__hidden'> (opens GitHub in a new tab)</span>
+            <span className='kargo-ui__hidden'> (opens {props.site} in a new tab)</span>
         </a>
+    );
+}
+
+export function SafeLink(props: {url: string; children: React.ReactNode}) {
+    return (
+        <NewTabLink url={safeUrl(props.url)} site='GitHub'>
+            {props.children}
+        </NewTabLink>
+    );
+}
+
+export function AdvisoryLink(props: {id: string}) {
+    return (
+        <NewTabLink url={advisoryUrl(props.id)} site='the description'>
+            {props.id}
+        </NewTabLink>
     );
 }
 

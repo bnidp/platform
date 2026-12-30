@@ -15,7 +15,10 @@ var storeAnswers = map[string]string{
 		{"metric":{"__name__":"trivy_scan_timestamp_seconds","image":"shop:v1"},"value":[1798640000,"1798630000"]},
 		{"metric":{"__name__":"trivy_image_vulnerabilities","image":"shop:v1","severity":"HIGH","fixable":"true"},"value":[1798640000,"2"]},
 		{"metric":{"__name__":"trivy_image_vulnerabilities","image":"shop:v1","severity":"HIGH","fixable":"false"},"value":[1798640000,"3"]},
-		{"metric":{"__name__":"trivy_vulnerability_info","image":"shop:v1","severity":"HIGH","vulnerability":"CVE-1","package":"zlib","installed":"1","fixed":"2"},"value":[1798640000,"1"]}]}}`,
+		{"metric":{"__name__":"trivy_vulnerability_info","image":"shop:v1","severity":"HIGH","vulnerability":"CVE-1","package":"zlib","installed":"1","fixed":"2","title":"zlib: overflow"},"value":[1798640000,"1"]},
+		{"metric":{"__name__":"trivy_vulnerability_info","image":"shop:v1","severity":"HIGH","vulnerability":"CVE-0","package":"zlib","installed":"1"},"value":[1798640000,"1"]},
+		{"metric":{"__name__":"trivy_vulnerability_info","image":"shop:v1","severity":"CRITICAL","vulnerability":"CVE-2","package":"musl","installed":"1","title":"<b>"},"value":[1798640000,"1"]},
+		{"metric":{"__name__":"trivy_scan_failed","image":"shop:v2"},"value":[1798640000,"0"]}]}}`,
 	"/api/v1/query_range": `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"series":"2xx"},"values":[[1798640000,"1.5"],[1798640030,"NaN"]]}]}}`,
 	"/select/logsql/query": `{"_time":"2026-12-30T14:00:00Z","_msg":"<script>alert(1)</script>","_stream":"{}","kubernetes.pod_name":"shop-1","level":"INFO","status":"200"}
 {"_time":"2026-12-30T14:00:01Z","_msg":"` + strings.Repeat("ä", maxText) + `","object":"Pod/shop-1","type":"Warning"}
@@ -176,8 +179,10 @@ func TestVulnerabilities(t *testing.T) {
 				}
 				return
 			}
-			want := `{"images":[{"image":"shop:v1","scanned":1798630000,"found":{"HIGH":5,"HIGH-fixable":2}}],` +
-				`"fixable":[{"image":"shop:v1","id":"CVE-1","severity":"HIGH","package":"zlib","installed":"1","fixed":"2"}]}`
+			want := `{"images":[{"image":"shop:v1","scanned":1798630000,"found":{"HIGH":5,"HIGH-fixable":2}},{"image":"shop:v2","scanned":0,"found":{}}],` +
+				`"listed":[{"image":"shop:v1","id":"CVE-2","severity":"CRITICAL","package":"musl","installed":"1","fixed":"","title":"\u003cb\u003e"},` +
+				`{"image":"shop:v1","id":"CVE-1","severity":"HIGH","package":"zlib","installed":"1","fixed":"2","title":"zlib: overflow"},` +
+				`{"image":"shop:v1","id":"CVE-0","severity":"HIGH","package":"zlib","installed":"1","fixed":"","title":""}]}`
 			if strings.TrimSpace(body) != want {
 				t.Errorf("got %s", body)
 			}

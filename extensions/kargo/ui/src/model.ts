@@ -144,6 +144,14 @@ export function stepLabel(uses: string): string {
     return STEP_LABELS[uses] ?? uses;
 }
 
+// A page about a vulnerability, or none: an ID is text from a scan, and only these two forms lead anywhere.
+export function advisoryUrl(id: string): string | undefined {
+    if (/^CVE-[0-9]{4}-[0-9]{4,10}$/.test(id)) {
+        return `https://nvd.nist.gov/vuln/detail/${id}`;
+    }
+    return /^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/.test(id) ? `https://github.com/advisories/${id}` : undefined;
+}
+
 const LINK_HOSTS = ['github.com', 'ghcr.io'];
 
 // Links come from Kargo and are not trusted: https to the two hosts we know, or no link at all.

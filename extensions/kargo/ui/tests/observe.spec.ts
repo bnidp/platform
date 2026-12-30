@@ -25,12 +25,20 @@ const metrics: Metrics = {
     ]
 };
 
+const HOSTILE = '<img src=x onerror=alert(1)><script>alert(1)</script>';
+
 const vulnerabilities: Vulnerabilities = {
-    images: [{image: 'ghcr.io/bnidp/shop:v1.0.0', scanned: END, found: {CRITICAL: 1, 'CRITICAL-fixable': 1, HIGH: 3, 'HIGH-fixable': 0}}],
-    fixable: [{image: 'ghcr.io/bnidp/shop:v1.0.0', id: 'CVE-2026-1', severity: 'CRITICAL', package: 'zlib', installed: '1.0', fixed: '1.1'}]
+    images: [
+        {image: 'ghcr.io/bnidp/shop:v1.0.0', scanned: END, found: {CRITICAL: 1, HIGH: 4, 'HIGH-fixable': 1}},
+        {image: 'ghcr.io/bnidp/shop:v1.1.0', scanned: 0, found: {}}
+    ],
+    listed: [
+        {image: 'ghcr.io/bnidp/shop:v1.0.0', id: 'CVE-2026-12345', severity: 'CRITICAL', package: 'libc6', installed: '2.41-12', fixed: '', title: HOSTILE},
+        {image: 'ghcr.io/bnidp/shop:v1.0.0', id: 'GHSA-6v7p-g79w-8964', severity: 'HIGH', package: 'msgpack', installed: '1.1.2', fixed: '1.2.1', title: 'msgpack: out of bounds read'},
+        {image: 'ghcr.io/bnidp/shop:v1.0.0', id: 'CVE-2026-1/../../x', severity: 'HIGH', package: HOSTILE, installed: '1.0', fixed: '', title: ''}
+    ]
 };
 
-const HOSTILE = '<img src=x onerror=alert(1)><script>alert(1)</script>';
 
 const logs: Lines = {
     limit: 200,
@@ -98,11 +106,30 @@ test('shows what a program logs as text', async ({page}) => {
     await expect(section).not.toContainText('onerror');
 });
 
-test('shows what is found in the image that runs', async ({page}) => {
+test('lists what is found in the images that run, with and without a fix', async ({page}) => {
     await open(page, answer(200, metrics));
     const section = page.getByRole('region', {name: 'Vulnerabilities'});
-    await expect(section.getByRole('row', {name: 'ghcr.io/bnidp/shop:v1.0.0'})).toContainText('1, 1 with a fix');
-    await expect(section.getByRole('row', {name: 'CVE-2026-1'})).toContainText('zlib');
+    await expect(section.getByRole('row', {name: /^ghcr.io\/bnidp\/shop:v1.0.0/})).toContainText('4, 1 with a fix');
+    await expect(section.getByRole('row', {name: /^ghcr.io\/bnidp\/shop:v1.1.0/})).toContainText('not yet');
+    await expect(section).toContainText('These are the 3 most urgent of 5.');
+
+    const rows = section.getByRole('table', {name: 'Critical and high vulnerabilities'}).locator('tbody').getByRole('row');
+    await expect(rows.nth(0)).toContainText('critical');
+    await expect(rows.nth(0)).toContainText('no fix yet');
+    await expect(rows.nth(0).getByRole('link', {name: 'CVE-2026-12345'})).toHaveAttribute('href', 'https://nvd.nist.gov/vuln/detail/CVE-2026-12345');
+    await expect(rows.nth(1)).toContainText('1.2.1');
+    await expect(rows.nth(1).getByRole('link', {name: 'GHSA-6v7p-g79w-8964'})).toHaveAttribute('href', 'https://github.com/advisories/GHSA-6v7p-g79w-8964');
+});
+
+test('shows what a scan says as text, and links no ID it does not know', async ({page}) => {
+    page.on('dialog', () => {
+        throw new Error('a script ran');
+    });
+    await open(page, answer(200, metrics));
+    const strange = page.getByRole('region', {name: 'Vulnerabilities'}).getByRole('row', {name: 'CVE-2026-1/../../x'});
+    await expect(strange).toContainText(HOSTILE);
+    await expect(strange.getByRole('link')).toHaveCount(0);
+    await expect(page.locator('.kargo-ui img, .kargo-ui script')).toHaveCount(0);
 });
 
 test('says why it shows nothing', async ({page}) => {
