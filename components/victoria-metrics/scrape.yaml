@@ -31,6 +31,10 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_phase]
         regex: Succeeded|Failed
         action: drop
+      # The database of Grafana: its network policy admits nobody to its metrics, like those of the apps below.
+      - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
+        regex: ""
+        action: keep
       # It declares the port and does not listen on it.
       - source_labels: [__meta_kubernetes_pod_label_pkg_crossplane_io_function]
         regex: python
