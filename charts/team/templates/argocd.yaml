@@ -144,9 +144,9 @@ spec:
         retry:
           limit: 5
           backoff: {duration: 10s, factor: 2, maxDuration: 3m}
-        syncOptions:
-          - RespectIgnoreDifferences=true
-      # Argo Rollouts moves the weights during a canary
+      # Argo Rollouts moves the weights during a canary. A sync sets them to 100 and 0 again, where a canary begins; in the middle
+      # of one Rollouts moves them back within seconds. ~~RespectIgnoreDifferences~~: it keeps the whole list of rules
+      # as it is in the cluster, so no change of a route would ever arrive.
       ignoreDifferences:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute
