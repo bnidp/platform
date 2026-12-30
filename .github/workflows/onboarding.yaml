@@ -4,6 +4,9 @@ name: Onboarding
 # issue is hostile until mise-tasks/catalog/request has matched every field; it reaches the shell as an
 # environment variable and never as an expression. The platform team approves what comes out.
 #
+# An installation that takes requests from Jira has the variable JIRA_PUBLIC_KEY (docs/jira.md). There these issues
+# are only sent on, so that there is one door, and one list of who may approve.
+#
 # Only for `opened`: whoever can edit the issue could otherwise change a pull request under review.
 
 on:
@@ -20,7 +23,7 @@ jobs:
   request:
     # Open to anyone: GitHub hides private memberships from this event, so it cannot tell a member from a
     # stranger. Nothing happens before the platform team merges the pull request.
-    if: startsWith(github.event.issue.title, '[onboarding]')
+    if: startsWith(github.event.issue.title, '[onboarding]') && vars.JIRA_PUBLIC_KEY == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -121,3 +124,18 @@ jobs:
           gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/answer"
         env:
           GH_TOKEN: ${{ github.token }}
+
+  elsewhere:
+    if: startsWith(github.event.issue.title, '[onboarding]') && vars.JIRA_PUBLIC_KEY != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # answer and close
+    steps:
+      - name: Send on to Jira
+        run: |
+          gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" --reason "not planned" \
+            --comment "Requests are made in Jira here: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/jira.md"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
