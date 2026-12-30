@@ -3,7 +3,7 @@ module github.com/bnidp/platform/extensions/kargo/bridge
 go 1.27.5
 
 require (
-	github.com/akuity/kargo/api v0.0.0-20261218182126-cc53d18a0d1a
+	github.com/akuity/kargo/api 84232775d856
 	k8s.io/api v0.37.2
 	k8s.io/apiextensions-apiserver v0.37.2
 	k8s.io/apimachinery v0.37.2
