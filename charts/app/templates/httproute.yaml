@@ -1,4 +1,3 @@
-{{- include "app.legacyValues" . }}
 {{- if eq .Values.workloadType "Rollout" }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

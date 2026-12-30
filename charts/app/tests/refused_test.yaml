@@ -76,7 +76,7 @@ tests:
 
   - it: refuses a reference to an unknown secret
     set:
-      containers.app.env.A: {valueFrom: {secretKeyRef: {name: db, key: a}}}
+      containers.app.env.A: {secretFile: {name: db, key: a}}
     asserts:
       - failedTemplate: {errorPattern: 'containers.app.env.A: "db" is not in config.externalSecrets'}
 
@@ -124,11 +124,19 @@ tests:
     asserts:
       - failedTemplate: {errorPattern: 'containers.app.env.DATABASE_URL_FILE: the platform sets this variable'}
 
-  - it: refuses memory in the old and the new way together
+  - it: refuses requests and limits
     set:
-      containers.app.resources: {memory: 64Mi, limits: {memory: 128Mi}}
+      containers.app.resources: {requests: {memory: 64Mi}, limits: {memory: 128Mi}}
     asserts:
-      - failedTemplate: {errorPattern: 'containers.app.resources: set cpu and memory only, and remove requests and limits'}
+      - failedTemplate: {errorPattern: '''/containers/app/resources'': additional properties .* not allowed'}
+
+  - it: refuses secrets as variables
+    set:
+      containers.app.env.A: {valueFrom: {secretKeyRef: {name: db, key: a}}}
+      containers.app.env.b: {secretRef: {name: db}}
+    asserts:
+      - failedTemplate: {errorPattern: '''/containers/app/env/A/valueFrom'': additional properties ''secretKeyRef'' not allowed'}
+      - failedTemplate: {errorPattern: '''/containers/app/env/b'': additional properties ''secretRef'' not allowed'}
 
   - it: refuses an emptyDir whose size it cannot add up
     set:

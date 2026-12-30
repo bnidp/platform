@@ -1,4 +1,3 @@
-{{- include "app.legacyValues" . }}
 {{- if include "app.hasDatabase" . }}
 {{- $name := include "app.name" . }}
 {{- $db := .Values.database.postgres }}

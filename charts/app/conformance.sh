@@ -143,7 +143,6 @@ environment() {
         rendered --join-output --argjson ref "$(jq .valueFrom.configMapKeyRef <<<"$entry")" \
           '.[] | select(.kind == "ConfigMap" and .metadata.name == $ref.name) | .data[$ref.key]' >"$2/$name"
         ;;
-      secretKeyRef) secret_value "$name" >"$2/$name" ;;
       *) die "variable $name: this kind of valueFrom is not supported by this test yet" ;;
     esac
   done < <(jq --compact-output '.env[]?' "$1")
