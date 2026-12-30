@@ -13,6 +13,9 @@ tls:
   secretsNamespace:
     create: false
     name: kube-system
+# Read by VictoriaMetrics: refused packets, and policies that could not be applied.
+prometheus:
+  enabled: true
 operator:
   replicas: 1
   resources:

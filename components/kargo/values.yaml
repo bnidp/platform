@@ -43,6 +43,8 @@ api:
     requests: {cpu: 20m, memory: 64Mi}
     limits: {memory: 256Mi}
 controller:
+  metrics:
+    enabled: true
   argocd:
     namespace: argocd-system
     # A Role in that namespace instead of a ClusterRole on every Application.
@@ -51,6 +53,8 @@ controller:
     requests: {cpu: 20m, memory: 128Mi}
     limits: {memory: 512Mi}
 managementController:
+  metrics:
+    enabled: true
   resources:
     requests: {cpu: 10m, memory: 64Mi}
     limits: {memory: 256Mi}
