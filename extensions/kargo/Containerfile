@@ -18,7 +18,7 @@ RUN go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{
       mkdir -p "/licenses/$module" && cp "$dir"/LICENSE* "/licenses/$module/" || exit 1; \
     done
 
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=bridge /kargo-bridge /kargo-bridge
 COPY --from=bridge /licenses /licenses
 # Argo CD mounts this directory of the image (components/argocd).
