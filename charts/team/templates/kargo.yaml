@@ -219,6 +219,7 @@ spec:
             sourceBranch: ${{ "{{" }} outputs.push.branch {{ "}}" }}
             targetBranch: main
             title: Deploy {{ $app }} ${{ "{{" }} imageFrom(vars.imageRepo).Tag {{ "}}" }} to {{ $env }}
+            labels: [{{ $env }}]
         # Both are skipped with open-pr when the environment already has exactly this version.
         {{- if eq $env "staging" }}
         # Merges as soon as the required check of gitops has passed.

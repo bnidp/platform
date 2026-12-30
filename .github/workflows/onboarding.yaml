@@ -82,7 +82,7 @@ jobs:
 
           Closes #$ISSUE
           EOF
-          url=$(gh pr create --base main --head "$BRANCH" --title "Onboard team $TEAM (#$ISSUE)" --body-file "$RUNNER_TEMP/pr")
+          url=$(gh pr create --label onboarding --base main --head "$BRANCH" --title "Onboard team $TEAM (#$ISSUE)" --body-file "$RUNNER_TEMP/pr")
           echo "url=$url" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}

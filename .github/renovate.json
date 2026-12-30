@@ -34,6 +34,12 @@
       "automerge": false
     },
     {
+      "description": "A new version of something the cluster runs, not only of a tool.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["clusters/**", "charts/**"],
+      "addLabels": ["platform component"]
+    },
+    {
       "description": "The Kargo extension is compiled against the Kargo that runs, and that one names its Kubernetes modules: move them by hand with kargo.chart.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["github.com/akuity/kargo/**", "k8s.io/**", "sigs.k8s.io/**"],
