@@ -1,0 +1,7 @@
+team: shop
+description: Shop product team
+members:
+  - {name: dana, displayName: Dana Shop, github: kubebn}
+quota: {cpu: "2", memory: 4Gi, pods: 30}
+apps:
+  - {name: storefront, repository: demo-apps, path: apps/storefront}
