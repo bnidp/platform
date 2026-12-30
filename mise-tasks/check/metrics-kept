@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="Check that scrape.yaml keeps every metric that a dashboard, an alert or the tab in Argo CD asks for; needs no cluster"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+cd "${ROOT}"
+
+kept="$(yq '.scrape_configs[].metric_relabel_configs[] | select(.action == "keep_metrics") | .regex[]' components/victoria-metrics/scrape.yaml)"
+recorded="$(yq --no-doc '.groups[].rules[].record | select(. != null)' components/alerting/{rules,cost}.yaml)"
+# Made by vmalert and by the scraper itself, and by the apps, of which everything is kept.
+always='ALERTS|up|scrape_.+|http_request.+'
+missing="$(python3 tests/probe/metrics_asked.py components/grafana/dashboards/*.json components/alerting/{rules,cost}.yaml \
+  extensions/kargo/bridge/{observe,resource}.go |
+  awk -v known="^(${always}|$(printf '%s\n%s' "${kept}" "${recorded}" | paste -s -d '|' -))\$" '$1 !~ known')"
+[[ -z "${missing}" ]] || die "components/victoria-metrics/scrape.yaml leaves these out:
+${missing}"
+echo "every metric that something asks for is kept"

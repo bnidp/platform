@@ -446,6 +446,17 @@ network policies name each caller.
 `http://victoria-logs.victoria-logs-system.svc:9428`. A new caller needs a line in the network policy of the store.
 If it answers teams it has to add the filters above itself, from an identity that it has checked.
 
+**Checks that can be run again.** The first three run in CI too, with containers of their own and the configuration of this repository, and
+touch no cluster. The others only read the lab. `mise run check:<name>`:
+
+| | Checks |
+|---|---|
+| `separation` | A member of one team gets nothing of another through vmauth and `kargo-bridge`: queries, subqueries, arguments and headers that try, paths that are not listed, and tokens that are expired, unsigned, signed by somebody else, for another audience or without a team. Most requests are made as an admin as well, who must get the data by them. **Whoever changes the filters, or what the bridge asks, adds what it could give away** |
+| `alert-route` | A real rule fires and arrives at a receiver, through vmalert and Alertmanager with their real rules and route. Only the waiting times and the address of the receiver are the test's |
+| `metrics-kept` | `scrape.yaml` keeps every metric that a dashboard, an alert or the tab in Argo CD asks for |
+| `metrics` | All of them, and those of the canary, are in the store. The script lists the few that are there only when something is wrong |
+| `alerts` | No alert fires but those that the script lists, with the reason |
+
 **Alerts** are rules in `components/alerting/rules.yaml`, each with a section in the [runbook](runbook.md). vmalert
 evaluates them and Alertmanager groups and silences them. A team sees its own by the label `team`, platform admins see all
 and may silence them. Where they are sent is a setting, `components/alerting/receivers.yaml`: in this lab nowhere.

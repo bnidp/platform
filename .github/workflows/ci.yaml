@@ -104,6 +104,12 @@ jobs:
             -rule=/etc/check/rules.yaml -rule=/etc/check/cost.yaml -dryRun
           docker run --rm --volume "$RUNNER_TEMP/stage/components/alerting:/etc/check:ro" --entrypoint amtool "$(image alertmanager.server)" \
             check-config /etc/check/receivers.yaml
+      - name: Check that metrics are kept, alerts arrive, and a team gets nothing of another
+        run: |
+          set -euo pipefail
+          for check in metrics-kept alert-route separation; do
+            mise run "check:$check"
+          done
       - name: Check that every alert has its section in the runbook
         run: |
           diff <(mise x -- yq '.groups[].rules[] | (.alert | downcase)' components/alerting/rules.yaml | grep -v '^---$' | sort) \

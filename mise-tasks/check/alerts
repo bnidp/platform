@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#MISE description="Check that no alert fires in the lab but those that are expected"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/probe.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/probe.sh"
+
+# Alerts that may fire, and why nobody has to do something about the platform.
+expected="$(sed 's/ *#.*//' <<'EOF'
+FixableVulnerability # an image of a team, which the team releases again
+EOF
+)"
+
+forward victoria-metrics-system victoria-metrics 8428
+ask() {
+  curl --silent --show-error --fail --get "${FORWARDED}/api/v1/query" --data-urlencode "query=$1"
+}
+# Without vmalert nothing fires either.
+[[ "$(ask 'min(up{container="vmalert"})' | jq --raw-output '.data.result[0].value[1]')" == 1 ]] || die "vmalert is not up"
+firing="$(ask 'ALERTS{alertstate="firing"}')"
+unexpected="$(jq --raw-output --arg expected "${expected}" '($expected | split("\n")) as $expected | .data.result[].metric
+  | select(.alertname | IN($expected[]) | not)
+  | "  \(.alertname) \(.severity): \(del(.__name__, .alertname, .alertstate, .alertgroup, .severity) | to_entries | map("\(.key)=\(.value)") | join(" "))"' <<<"${firing}")"
+[[ -z "${unexpected}" ]] || die "these alerts fire (docs/runbook.md says what to do):
+${unexpected}"
+echo "no alert fires but $(jq '.data.result | length' <<<"${firing}") that are expected"

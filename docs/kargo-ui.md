@@ -73,6 +73,8 @@ users, so what the bridge asks decides what is seen:
 - Every look is logged with the person, and the kind and name of the resource, but not the text that was searched for. An event has no label of the app, so the events of an app whose name
   continues that of another one (`shop`, `shop-api`) show in both; they are of the same team.
 
+`mise run check:separation` tries to get around all this, in CI as well ([Monitoring](contracts.md#monitoring)).
+
 **Changes from another site.** Argo CD's cookie is `SameSite=Lax`. That does not protect against the teams' apps:
 they are on the same site, `lab.localhost`. Argo CD's check of the content type covers `/api/` only, not extensions.
 What protects is that the required headers and `application/json` need a CORS preflight, which nothing answers,
