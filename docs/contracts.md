@@ -68,7 +68,7 @@ team: notes                 # ^[a-z][a-z0-9-]{1,18}[a-z0-9]$, equals the file na
 description: Notes product team
 members:                    # Kanidm persons; a person is in one team
   - {name: alice, displayName: Alice, github: alice-gh}   # github: login, optional; without it the
-                            # person signs in to the platform but is in no GitHub team
+                            # person signs in to the platform but is in no GitHub team. One login may be in several teams
 githubTeamId: 1234          # only for a GitHub team that is older than its entry: it is used as it is
 quota: {cpu: "2", memory: 4Gi, pods: 30}   # per environment namespace
 apps:
