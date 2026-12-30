@@ -122,9 +122,13 @@ controller:
         resources: [serviceaccounts]
         resourceNames: [deployer]
         verbs: [impersonate]
+  # It needs 170Mi at rest and several times that for moments. Go collects garbage harder near this value, which it
+  # does not derive from the limit by itself.
+  env:
+    - {name: GOMEMLIMIT, value: 900MiB}
   resources:
     requests: {cpu: 50m, memory: 192Mi}
-    limits: {memory: 768Mi}
+    limits: {memory: 1Gi}
 server:
   clusterRoleRules: *tenantAccess
   extensions:
