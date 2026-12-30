@@ -2193,6 +2193,18 @@
         "value": "dateTimeFromNow"
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Image"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 420
+       }
+      ]
      }
     ]
    },
@@ -2203,8 +2215,8 @@
    "gridPos": {
     "x": 0,
     "y": 79,
-    "w": 12,
-    "h": 9
+    "w": 24,
+    "h": 8
    }
   },
   {
@@ -2277,17 +2289,30 @@
       "align": "auto"
      }
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Image"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 420
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "showHeader": true
    },
    "id": 38,
    "gridPos": {
-    "x": 12,
-    "y": 79,
-    "w": 12,
-    "h": 9
+    "x": 0,
+    "y": 87,
+    "w": 24,
+    "h": 8
    }
   }
  ]

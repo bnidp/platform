@@ -1439,7 +1439,7 @@
   {
    "type": "table",
    "title": "Found, by image",
-   "description": "Of the images that run now. Low ones are left out. Without a fix there is nothing to do but to wait for one",
+   "description": "Of the images that run now. Low ones are left out. Without a fix there is nothing to do but to wait for one. Images without an app are the platform's, and it renews them",
    "datasource": {
     "type": "prometheus",
     "uid": "metrics"
@@ -1570,6 +1570,18 @@
         "value": "dateTimeFromNow"
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Image"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 420
+       }
+      ]
      }
     ]
    },
@@ -1580,13 +1592,13 @@
    "gridPos": {
     "x": 0,
     "y": 62,
-    "w": 12,
-    "h": 9
+    "w": 24,
+    "h": 8
    }
   },
   {
    "type": "table",
-   "title": "Critical and high with a fix",
+   "title": "Critical and high with a fix, in the team's own images",
    "description": "The first 50 of an image. A release with the fixed version removes them",
    "datasource": {
     "type": "prometheus",
@@ -1599,7 +1611,7 @@
       "type": "prometheus",
       "uid": "metrics"
      },
-     "expr": "max by (app,image,severity,vulnerability,package,installed,fixed) (trivy_vulnerability_info{namespace=\"$team-$env\"})",
+     "expr": "max by (app,image,severity,vulnerability,package,installed,fixed) (trivy_vulnerability_info{namespace=\"$team-$env\",app!=\"\"})",
      "legendFormat": "__auto",
      "range": false,
      "instant": true,
@@ -1654,17 +1666,30 @@
       "align": "auto"
      }
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Image"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 420
+       }
+      ]
+     }
+    ]
    },
    "options": {
     "showHeader": true
    },
    "id": 22,
    "gridPos": {
-    "x": 12,
-    "y": 62,
-    "w": 12,
-    "h": 9
+    "x": 0,
+    "y": 70,
+    "w": 24,
+    "h": 8
    }
   }
  ]
