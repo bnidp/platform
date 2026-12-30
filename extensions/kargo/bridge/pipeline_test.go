@@ -28,7 +28,7 @@ func promotionFile(t *testing.T, name string) kargo.Promotion {
 
 func TestMergedPromotion(t *testing.T) {
 	view := promotionOf(promotionFile(t, "promotion-merged.json"), "notes-api", nil)
-	if view.Phase != "Succeeded" || view.Label != "v0.4.0" || view.Env != "prod" || view.Actor != "kubernetes-admin" {
+	if view.Phase != "Succeeded" || view.Label != "v0.4.0" || view.Env != "prod" || view.Actor != "administrator (kubectl)" {
 		t.Errorf("got %+v", view)
 	}
 	if pr := view.PullRequest; pr == nil || pr.State != "merged" || pr.Number != 5 || pr.URL != "https://github.com/bnidp/gitops/pull/5" {
@@ -101,6 +101,9 @@ func TestActorCannotBeForged(t *testing.T) {
 	for createActor, want := range map[string]string{
 		"kubernetes:system:serviceaccount:team-a:team": "alice",
 		"kubernetes:system:serviceaccount:team-b:team": "system:serviceaccount:team-b:team",
+		"kubernetes:kubernetes-admin":                  "administrator (kubectl)",
+		"kubernetes:alice":                             "administrator (kubectl)",
+		"email:alice@idm.lab.localhost":                "alice@idm.lab.localhost",
 		"preferred_username:mallory":                   "mallory",
 		"":                                             "",
 	} {
@@ -158,7 +161,7 @@ func TestSameVersionWithAnotherChart(t *testing.T) {
 		}
 	}
 	labels := labelsOf([]kargo.Freight{freight("a", "v2", "aaaaaaaaa"), freight("b", "v1", "bbbbbbbbb"), freight("c", "v1", "ccccccccc")})
-	for name, want := range map[string]string{"a": "v2", "b": "v1 (platform bbbbbbb)", "c": "v1 (platform ccccccc)"} {
+	for name, want := range map[string]string{"a": "v2", "b": "v1 (app chart bbbbbbb)", "c": "v1 (app chart ccccccc)"} {
 		if labels[name] != want {
 			t.Errorf("%s: got %q, want %q", name, labels[name], want)
 		}

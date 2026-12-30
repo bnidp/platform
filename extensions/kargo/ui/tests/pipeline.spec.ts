@@ -83,6 +83,19 @@ test('shows why a promotion failed and offers a retry', async ({page}) => {
     await expect(page.getByRole('dialog', {name: 'Promote v2.0.0 to prod?'})).toBeVisible();
 });
 
+test('says what a version consists of', async ({page}) => {
+    await open(page, shows(overview({}, [])));
+    const row = page.getByRole('row', {name: /^v2\.0\.0 /}).filter({hasText: 'App code'});
+    for (const [name, url] of [
+        ['Release v2.0.0', 'https://github.com/bnidp/shop/releases/tag/v2.0.0'],
+        ['App code bbbbbbb', 'https://github.com/bnidp/shop/commit/bbbbbbbb'],
+        ['App chart ccccccc', 'https://github.com/bnidp/platform/commit/cccccccc'],
+        ['Image v2.0.0', 'https://ghcr.io/bnidp/shop']
+    ] as const) {
+        await expect(row.getByRole('link', {name})).toHaveAttribute('href', url);
+    }
+});
+
 test('compares staging and prod with links to what is in between', async ({page}) => {
     await open(page, shows(overview({}, [])));
     const row = page.getByRole('row', {name: /^github.com\/bnidp\/shop/});
