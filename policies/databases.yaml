@@ -46,7 +46,8 @@ spec:
         external cluster is an archive of the same namespace.
 ---
 # A database with a backup is made only after the keeper (components/backup) has looked at its archives. An empty
-# one must neither write into the archive of the one before it, nor stand in for it unnoticed.
+# one must neither write into the archive of the one before it, nor stand in for it unnoticed. In every namespace: the
+# database of Grafana has a backup too.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
@@ -54,9 +55,6 @@ metadata:
 spec:
   validationActions: [Deny]
   matchConstraints:
-    namespaceSelector:
-      matchLabels:
-        platform.bnidp.io/tenant: "true"
     resourceRules:
       - apiGroups: [postgresql.cnpg.io]
         apiVersions: ["*"]
@@ -83,9 +81,6 @@ metadata:
   name: tenant-database-restore
 spec:
   matchConstraints:
-    namespaceSelector:
-      matchLabels:
-        platform.bnidp.io/tenant: "true"
     resourceRules:
       - apiGroups: [postgresql.cnpg.io]
         apiVersions: ["*"]

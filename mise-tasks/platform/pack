@@ -50,11 +50,11 @@ render_kargo_credential() {
     components/kargo-credentials/externalsecret.yaml
 }
 
-# watch_tenants <team>...: the operator for databases works, and has rights, in the namespaces of the teams only;
-# so does its plugin for backups, except in previews, which have none.
-watch_tenants() {
+# watch_databases <team>...: the operator for databases works, and has rights, in the namespace of Grafana and in those
+# of the teams only; so does its plugin for backups, except in previews, which have none.
+watch_databases() {
   # It finds the plugin only when it watches its own namespace too.
-  local team namespaces=(cloudnative-pg-system) backed_up=()
+  local team namespaces=(cloudnative-pg-system grafana-system) backed_up=(grafana-system)
   for team in "$@"; do
     namespaces+=("${team}-staging" "${team}-prod" "${team}-preview")
     backed_up+=("${team}-staging" "${team}-prod")
@@ -106,9 +106,7 @@ render_tenants() {
     teams+=("${team}")
   done
   render_kargo_credential ${teams[@]+"${teams[@]}"} >"${stage}/tenants/kargo-credential.yaml"
-  if [[ ${#teams[@]} -gt 0 ]]; then
-    watch_tenants "${teams[@]}"
-  fi
+  watch_databases ${teams[@]+"${teams[@]}"}
   # Who is in which team, for the service that takes requests from Jira.
   catalog_json catalog/teams >"${stage}/components/jira-service/catalog.json"
   admit_readers ${teams[@]+"${teams[@]}"}

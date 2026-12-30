@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Set a database back to a point in time, in place: db:restore <team>-prod/<app> 2026-12-30T14:05:00Z"
-#USAGE arg "<database>" help="<team>-prod/<app> or <team>-staging/<app>"
+#USAGE arg "<database>" help="<team>-prod/<app>, <team>-staging/<app> or grafana-system/grafana"
 #USAGE arg "<time>" help="In UTC, for example 2026-12-30T14:05:00Z"
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
@@ -22,7 +22,11 @@ fi
 echo "restoring ${namespace}/${database} from archive ${archive} to ${target}; to undo, restore to ${undo}"
 kc --namespace "${namespace}" annotate --overwrite objectstores.barmancloud.cnpg.io "${database}" "platform.bnidp.io/restore-to=${target}"
 kc --namespace "${namespace}" delete clusters.postgresql.cnpg.io "${database}" --ignore-not-found --cascade=foreground
-echo "waiting for the keeper to prepare it and for Argo CD to make it again"
+if [[ "${namespace}" == grafana-system ]]; then
+  # Flux tries again by itself until admission accepts it, but would look only within the hour.
+  kc --namespace flux-system annotate --overwrite kustomization/grafana "reconcile.fluxcd.io/requestedAt=$(date -u +%s)"
+fi
+echo "waiting for the keeper to prepare it and for Argo CD, or Flux, to make it again"
 wait_healthy "${namespace}" "${database}"
 # The new database has a new password.
 kc --namespace "${namespace}" get rollouts.argoproj.io,deployments.apps --selector "app.kubernetes.io/instance=${app}" --output name |

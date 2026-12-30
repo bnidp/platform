@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Make a second database next to the running one, as it was at a time: db:copy <team>-prod/<app> 2026-12-30T14:05:00Z"
-#USAGE arg "<database>" help="<team>-prod/<app> or <team>-staging/<app>"
+#USAGE arg "<database>" help="<team>-prod/<app>, <team>-staging/<app> or grafana-system/grafana"
 #USAGE arg "<time>" help="In UTC, for example 2026-12-30T14:05:00Z"
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/lab.sh

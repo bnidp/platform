@@ -1,0 +1,7 @@
+# A component of its own: the operator for databases makes roles in the namespaces it works in, so this one has to be
+# there before it, and Grafana needs a database that the operator made.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - rbac.yaml

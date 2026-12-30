@@ -1,0 +1,33 @@
+# Grafana's own data: who is signed in, people, and what they save. Backed up like a database in prod
+# (docs/backup.md): the keeper prepares its archive, and admission says what a new one starts from.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: grafana-db
+  namespace: grafana-system
+spec:
+  instances: 1
+  imageName: ${versions.postgresql.image}
+  enableSuperuserAccess: false
+  storage:
+    size: 1Gi
+  resources:
+    requests: {cpu: 50m, memory: 256Mi, ephemeral-storage: 1Gi}
+    limits: {memory: 256Mi, ephemeral-storage: 1Gi}
+  ephemeralVolumesSizeLimit:
+    # the operator's program is in there
+    temporaryData: 512Mi
+    shm: 64Mi
+  postgresql:
+    parameters:
+      # a quarter of the memory limit
+      shared_buffers: 64MB
+  monitoring:
+    # nothing scrapes them
+    disableDefaultQueries: true
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      enabled: true
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: grafana-db

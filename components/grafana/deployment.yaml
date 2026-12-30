@@ -14,11 +14,14 @@ kind: Deployment
 metadata:
   name: grafana
   namespace: grafana-system
+  labels:
+    # db:restore starts again what uses the database `<instance>-db`.
+    app.kubernetes.io/instance: grafana
 spec:
+  # Two would work, now that they share a database: then alerting needs ha_peers, or both evaluate every rule.
   replicas: 1
-  # Its database serves one.
   strategy:
-    type: Recreate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
   selector:
     matchLabels:
       app.kubernetes.io/name: grafana
@@ -70,10 +73,10 @@ spec:
             - {name: dashboard-provider, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
             - {name: dashboards, mountPath: /etc/grafana/dashboards, readOnly: true}
             - {name: secret, mountPath: /etc/grafana/secret, readOnly: true}
+            - {name: database, mountPath: /etc/grafana/database, readOnly: true}
             - {name: lab-ca, mountPath: /etc/lab-ca, readOnly: true}
       volumes:
-        # Who is signed in, and nothing else that matters: datasources and dashboards come from git. A new pod asks
-        # everybody to sign in again.
+        # The plugin and an index for the search. What matters is in the database.
         - name: data
           emptyDir: {sizeLimit: 512Mi}
         - name: tmp
@@ -91,6 +94,26 @@ spec:
               - {key: team.json, path: team/team.json}
               - {key: platform.json, path: platform/platform.json}
         - name: secret
-          secret: {secretName: grafana, defaultMode: 0440}
+          secret:
+            # Made by the backup keeper: derived from the key of the backups, so a database that comes back from
+            # there can still be read.
+            secretName: backup-storage
+            defaultMode: 0440
+            items:
+              - {key: data-key, path: secret-key}
+        - name: database
+          projected:
+            defaultMode: 0440
+            sources:
+              # Both made by the operator.
+              - secret:
+                  name: grafana-db-app
+                  items:
+                    - {key: username, path: username}
+                    - {key: password, path: password}
+              - secret:
+                  name: grafana-db-ca
+                  items:
+                    - {key: ca.crt, path: ca.crt}
         - name: lab-ca
           configMap: {name: lab-root-ca}

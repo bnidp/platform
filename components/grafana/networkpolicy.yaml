@@ -4,7 +4,9 @@ metadata:
   name: grafana
   namespace: grafana-system
 spec:
-  endpointSelector: {}
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: grafana
   ingress:
     - fromEndpoints:
         - matchLabels:
@@ -24,6 +26,12 @@ spec:
       toPorts:
         - ports:
             - {port: "8427", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: grafana-db
+      toPorts:
+        - ports:
+            - {port: "5432", protocol: TCP}
     # Kanidm, by its public name, which CoreDNS answers with the gateway.
     - toEndpoints:
         - matchLabels:
@@ -50,3 +58,54 @@ spec:
           rules:
             dns:
               - matchPattern: "*"
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: grafana-db
+  namespace: grafana-system
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: grafana-db
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: grafana
+      toPorts:
+        - ports:
+            - {port: "5432", protocol: TCP}
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cloudnative-pg-system
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports:
+            - {port: "8000", protocol: TCP}
+    - fromEndpoints: &instances
+        - matchLabels:
+            cnpg.io/cluster: grafana-db
+      toPorts: &replication
+        - ports:
+            - {port: "5432", protocol: TCP}
+            - {port: "8000", protocol: TCP}
+  egress:
+    - toEndpoints: *instances
+      toPorts: *replication
+    # Every instance reads its Cluster and reports its status.
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - {port: "6443", protocol: TCP}
+    - toServices:
+        - k8sService: {serviceName: storage, namespace: backup-system}
+      toPorts:
+        - ports:
+            - {port: "8443", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}
