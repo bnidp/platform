@@ -11,6 +11,11 @@ spec:
   hostnames:
     - grafana.lab.localhost
   rules:
-    - backendRefs:
+    - filters:
+        # People sign in through Kanidm and then have a cookie. These two are for programs in the cluster.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [Authorization, X-JWT-Assertion]
+      backendRefs:
         - name: grafana
           port: 80

@@ -1,4 +1,4 @@
-# The entry of one team in auth.yaml. The arguments in url_prefix win over those of the caller.
+# The entries of one team in auth.yaml. The arguments in url_prefix win over those of the caller.
 - name: TEAM
   jwt:
     oidc:
@@ -16,3 +16,12 @@
       # Its three environments, and its Kargo project. The whole name has to match. Without a space: vmauth does not
       # encode this for a caller that sends no arguments of its own, and the request would be malformed.
       url_prefix: http://victoria-logs.victoria-logs-system.svc:9428/?extra_stream_filters={kubernetes.pod_namespace=~"TEAM(-(staging|prod|preview))?"}
+# Its alert rules, which Grafana evaluates without a person: metrics only, with the same filter. Grafana puts the header on
+# what a rule asks for. A dashboard and Explore do not have it, so there a person needs their own token.
+- name: TEAM/alerts
+  bearer_token: "%{ALERTS_SCOPE}"
+  url_map:
+    - src_paths: ["/metrics/api/v1/(query|query_range)"]
+      src_headers: ["FromAlert: true"]
+      drop_src_path_prefix_parts: 1
+      url_prefix: http://victoria-metrics.victoria-metrics-system.svc:8428/?extra_label=team=TEAM

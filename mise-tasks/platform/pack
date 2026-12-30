@@ -69,7 +69,7 @@ watch_databases() {
 
 # admit_readers <team>...: a scope for the members of every team in the tokens for Grafana, and an entry in the
 # configuration of vmauth that lets this scope read the data of the team. Kanidm wants no hyphen in a scope, and a
-# team has no underscore in its name.
+# team has no underscore in its name. The token of its alert rules is derived as in components/grafana/organizations.py.
 admit_readers() {
   local team scope vmauth="${stage}/components/vmauth"
   for team in "$@"; do
@@ -78,10 +78,25 @@ admit_readers() {
     team="${team}" scope="${scope}" yq --inplace \
       '.spec.supScopeMap += [{"group": strenv(team), "scopes": [strenv(scope)]}, {"group": strenv(team) + "-viewers", "scopes": [strenv(scope)]}]' \
       "${stage}/components/grafana/oauth2-client.yaml"
+    key="ALERTS_${scope}" value="{{ printf \"%s/${team}\" .key | sha256sum }}" yq --inplace \
+      '(select(.kind == "ExternalSecret") | .spec.target.template.data[strenv(key)]) = strenv(value)' "${vmauth}/alert-tokens.yaml"
     entry="$(sed "s/TEAM/${team}/g; s/SCOPE/${scope}/g" "${vmauth}/team.yaml")" \
       yq --inplace '.users += (strenv(entry) | from_yaml)' "${vmauth}/auth.yaml"
   done
   rm "${vmauth}/team.yaml"
+}
+
+# give_places <team>...: who gets into which organization of Grafana, and what organizations.py needs to make them.
+give_places() {
+  local team mapping="" grafana="${stage}/components/grafana"
+  for team in "$@"; do
+    mapping+=" ${team}@idm.lab.localhost:${team}:Editor ${team}-viewers@idm.lab.localhost:${team}:Viewer"
+  done
+  sed "s/^org_mapping = platform@.*/&${mapping}/" components/grafana/grafana.ini >"${grafana}/grafana.ini"
+  jq --null-input --argjson catalog "$(catalog_json catalog/teams)" \
+    --argjson admins "$(yq --output-format json 'select(.kind == "KanidmGroup") | .spec.members' components/kanidm/platform-admins.yaml)" \
+    --argjson datasources "$(yq --output-format json '[.datasources[] | select(.orgId == null)]' components/grafana/datasources.yaml)" \
+    '{teams: [$catalog[].team], people: ([$catalog[].members[].name] + $admins | map(. + "@idm.lab.localhost")), $datasources}' >"${grafana}/organizations.json"
 }
 
 # render_tenants: one file per catalog entry, and a ConfigMap that lists them. The ConfigMap also keeps
@@ -110,6 +125,7 @@ render_tenants() {
   # Who is in which team, for the service that takes requests from Jira.
   catalog_json catalog/teams >"${stage}/components/jira-service/catalog.json"
   admit_readers ${teams[@]+"${teams[@]}"}
+  give_places ${teams[@]+"${teams[@]}"}
   kubectl create configmap tenants --namespace flux-system \
     --from-literal "teams=${teams[*]-}" --dry-run=client --output yaml >"${stage}/tenants/tenants.yaml"
   echo "rendered teams: ${teams[*]-none}"

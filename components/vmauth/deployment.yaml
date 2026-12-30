@@ -45,6 +45,9 @@ spec:
           env:
             # Trust the lab CA to reach Kanidm.
             - {name: SSL_CERT_DIR, value: /etc/lab-ca}
+          # The tokens of the teams' alert rules, for auth.yaml.
+          envFrom:
+            - secretRef: {name: alert-tokens}
           ports:
             - {name: http, containerPort: 8427}
             - {name: metrics, containerPort: 8426}

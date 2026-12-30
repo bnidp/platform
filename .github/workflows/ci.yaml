@@ -98,7 +98,9 @@ jobs:
             --config=/etc/check/fluent-bit.yaml --dry-run
           docker run --rm --volume "$RUNNER_TEMP/stage/components/node-agents:/etc/check:ro" "$(image fluent-bit.server)" \
             --config=/etc/check/logs.yaml --dry-run
-          docker run --rm --volume "$RUNNER_TEMP/stage/components/vmauth:/etc/check:ro" "$(image victoria-metrics.auth)" \
+          # Without a value for every token of auth.yaml it does not start.
+          grep --only-matching 'ALERTS_[a-z0-9_]*' "$RUNNER_TEMP/stage/components/vmauth/auth.yaml" | sed 's/.*/&=&/' > "$RUNNER_TEMP/tokens"
+          docker run --rm --env-file "$RUNNER_TEMP/tokens" --volume "$RUNNER_TEMP/stage/components/vmauth:/etc/check:ro" "$(image victoria-metrics.auth)" \
             -auth.config=/etc/check/auth.yaml -dryRun
           docker run --rm --volume "$RUNNER_TEMP/stage/components/alerting:/etc/check:ro" "$(image victoria-metrics.alert)" \
             -rule=/etc/check/rules.yaml -rule=/etc/check/cost.yaml -dryRun

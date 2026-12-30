@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - lab-root-ca.yaml
+  - alert-tokens.yaml
   - deployment.yaml
   - networkpolicy.yaml
 configMapGenerator:
