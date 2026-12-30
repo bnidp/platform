@@ -1,5 +1,5 @@
 name: Catalog
-run-name: ${{ inputs.issue }} ${{ inputs.id }}
+run-name: IDP-1 2e11ec72d704
 
 # An order of the Jira service (extensions/jira) becomes a merged change of catalog/teams. The service has a token
 # that can start this workflow and write nothing. What it sends counts only with the signature of its own key, and
@@ -8,22 +8,18 @@ run-name: ${{ inputs.issue }} ${{ inputs.id }}
 # The service finds the run by its name, and tells the ticket which step failed: keep the names of the steps.
 
 on:
-  workflow_dispatch:
-    inputs:
-      issue: {description: Key of the Jira issue, required: true, type: string}
-      id: {description: Identifier of the order, required: true, type: string}
-      order: {description: The order as base64 of JSON, required: true, type: string}
-      signature: {description: Its Ed25519 signature, required: true, type: string}
+  push:
+    branches: [probe-jira-workflow]
 
 permissions: {}
 
 concurrency:
-  group: catalog-${{ inputs.issue }}
+  group: catalog-IDP-1
   cancel-in-progress: false
 
 jobs:
   change:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/probe-jira-workflow'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -54,11 +50,11 @@ jobs:
           mise x -- jq --raw-output '"issue=\(.issue)", "action=\(.request.action)", "team=\(.request.team)", "approval=\(.approval)",
             "branch=jira/\(.issue | ascii_downcase)-\(.id)"' "$RUNNER_TEMP/order" >> "$GITHUB_OUTPUT"
         env:
-          ISSUE: ${{ inputs.issue }}
-          ID: ${{ inputs.id }}
-          ORDER: ${{ inputs.order }}
-          SIGNATURE: ${{ inputs.signature }}
-          JIRA_PUBLIC_KEY: ${{ vars.JIRA_PUBLIC_KEY }}
+          ISSUE: IDP-1
+          ID: 2e11ec72d704
+          ORDER: eyJpc3N1ZSI6IklEUC0xIiwiaWQiOiIyZTExZWM3MmQ3MDQiLCJpc3N1ZWQiOiIyMDI2LTEyLTMwVDE3OjM2OjAyLjg2NTk5MSswNDowMCIsImFwcHJvdmFsIjoicGxhdGZvcm0tdGVhbSIsInJlcXVlc3QiOnsiYWN0aW9uIjoiYWRkLWFwcCIsInRlYW0iOiJzaG9wIiwiYXBwIjp7Im5hbWUiOiJwcm9iZS1qaXJhIiwidGVtcGxhdGUiOiJnby1hcHAtdGVtcGxhdGUifX19
+          SIGNATURE: kzaCRcqqKwn6EUeG7vaRwZEnr0qIk1aoZULCU5bP1L87Td74JHofWiVfMWgryG2HSMiM+zaO99SSN5LJFnUYAQ==
+          JIRA_PUBLIC_KEY: ZxcISP2GmRAcOcIXGBul+dmqwplCbuIual7KpcIbM5E=
 
       - name: Render the catalog
         run: |
@@ -83,7 +79,7 @@ jobs:
             team-member) approval="A member of the team asked for it, and it changes only apps of the team." ;;
             *) echo "::error::unknown approval"; exit 1 ;;
           esac
-          url=$(gh pr create --label onboarding --base main --head "$BRANCH" --title "$title" \
+          url=$(gh pr create --draft --label onboarding --base main --head "$BRANCH" --title "$title" \
             --body "Requested in Jira, $ISSUE. $approval It is merged when CI has passed; Flux and Crossplane do the rest.")
           echo "url=$url" >> "$GITHUB_OUTPUT"
         env:
@@ -118,7 +114,7 @@ jobs:
         id: merge
         run: |
           set -euo pipefail
-          gh pr merge "$PR_URL" --squash --match-head-commit "$(git rev-parse HEAD)" --subject "$SUBJECT"
+          echo "the probe stops here"; exit 1
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ steps.pr.outputs.url }}
