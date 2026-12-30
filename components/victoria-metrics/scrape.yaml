@@ -185,6 +185,24 @@ scrape_configs:
           - apiserver_current_inflight_requests
           - apiserver_admission_webhook_(fail_open_count|rejection_count)
           - process_(cpu_seconds_total|resident_memory_bytes)
+  # A job of its own, because it also offers a second copy of what kube-state-metrics says.
+  - job_name: opencost
+    scrape_interval: 60s
+    scrape_timeout: 20s
+    # The namespace, pod and container that it reports about.
+    honor_labels: true
+    static_configs:
+      - targets: [opencost.opencost-system.svc:9003]
+    metric_relabel_configs:
+      - action: keep_metrics
+        regex:
+          - container_(cpu_allocation|memory_allocation_bytes)
+          - node_(cpu|ram)_hourly_cost
+          - pod_pvc_allocation
+          - pv_hourly_cost
+      - {action: labeldrop, regex: uid}
+      - *team
+      - *env
   - job_name: tenants
     # Short, because a canary step lasts one minute (charts/app).
     scrape_interval: 5s

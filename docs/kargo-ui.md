@@ -7,7 +7,7 @@ retries and aborts. The sources are in `extensions/kargo`: `ui/` is an Argo CD U
 | Where | What |
 |---|---|
 | Application, tab `Pipeline` | versions, stages, the running promotion with its steps, errors, differences, history |
-| Application, tab `Metrics & Logs` | requests, errors, duration, CPU, memory, restarts, logs and events of this app in this environment, for 1 hour to 7 days, and the [vulnerabilities](contracts.md#vulnerabilities) of the image that runs |
+| Application, tab `Metrics & Logs` | requests, errors, duration, CPU, memory, restarts, [cost](contracts.md#cost), logs and events of this app in this environment, for 1 hour to 7 days, and the [vulnerabilities](contracts.md#vulnerabilities) of the image that runs |
 | Application, header | one line about the promotion state; a click opens the pipeline |
 | Sidebar, `Pipelines` | every app of the team, also one that was never promoted |
 | Application `<team>-pipelines` | deploys nothing. Argo CD admits a request to a backend only for an Application the user may see, and this one exists from the first day (`charts/team/templates/pipelines.yaml`) |

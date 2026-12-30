@@ -8,7 +8,7 @@ resources:
 configMapGenerator:
   - name: rules
     namespace: alerting-system
-    files: [rules.yaml]
+    files: [rules.yaml, cost.yaml]
   - name: alertmanager-config
     namespace: alerting-system
     files: [alertmanager.yml=receivers.yaml]

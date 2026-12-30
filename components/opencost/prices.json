@@ -1,0 +1,15 @@
+{
+  "provider": "custom",
+  "description": "Our own machine, in EUR: docs/contracts.md, Cost",
+  "CPU": "0.0022",
+  "spotCPU": "0.0022",
+  "RAM": "0.00065",
+  "spotRAM": "0.00065",
+  "GPU": "0",
+  "storage": "0.0000052",
+  "zoneNetworkEgress": "0",
+  "regionNetworkEgress": "0",
+  "internetNetworkEgress": "0",
+  "natGatewayEgress": "0",
+  "natGatewayIngress": "0"
+}

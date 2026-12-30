@@ -2,7 +2,7 @@
 
 The platform is measured against LearnKube's
 [Kubernetes production readiness checklist](https://learnkube.com/production-best-practices) of 40 items, version of
-6 May 2026. The numbers are its order. **31 are met, 7 partly, 1 is open and 1 does not apply.**
+6 May 2026. The numbers are its order. **31 are met, 8 partly and 1 does not apply.**
 
 "Conformance" is `charts/app/conformance.sh`; "template" means the C#, Go, Java, Node.js, Python and Rust
 templates. An app that does not come from a template has to pass the same test. "Met" means that the platform or a template does it and something
@@ -71,7 +71,7 @@ proves it, not that a team cannot undo it.
 | 37 | Rollback or roll forward decided | met | platform | a canary goes back by itself when [errors rise](contracts.md#canary); an older version is promoted again in Kargo; a database only goes forward | the way back through Kargo has not been tried here |
 | 38 | Known what happens when a pod or node dies | partly | platform | live: a pod evicted under load, with one replica and with two; [backups](backup.md) restored | the loss of a node: this lab has one |
 | 39 | Runbook | met | platform | [runbook.md](runbook.md), a section for every alert: CI | written ahead: no incident has tested it |
-| 40 | Cost reviewed | open | platform | | |
+| 40 | Cost reviewed | partly | platform | cost per team, app and environment, and what is idle, [in Grafana](contracts.md#cost) | the prices are an example, and nobody has reviewed anything yet |
 
 ## Beyond the checklist
 

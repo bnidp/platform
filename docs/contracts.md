@@ -380,6 +380,7 @@ VictoriaMetrics scrapes the pods of tenant namespaces every 5 seconds and keeps 
 |---|---|---|
 | Teams' apps | port `metrics` of their pods | 5 s |
 | The platform's components | every container port named `metrics`, `http-metrics`, `http-prom`, `metrics-port` or `prometheus` outside the teams' namespaces | 30 s |
+| What containers are charged for, and prices | `components/opencost` | 60 s |
 | State of Kubernetes objects, Rollouts and Kargo's stages | `components/kube-state-metrics` | 30 s |
 | Containers and the node | the kubelet, and `components/node-agents` | 30 s |
 | API server | its own metrics | 60 s |
@@ -477,6 +478,28 @@ are metrics. ~~The operator of Trivy~~: 11 more kinds, a report per workload in 
 Its two databases take 3.5 GB on the disk of the node, and up to 7 GB while new ones arrive: some 100 MB every day, 1 GB for
 Java every few days. A new pod fetches them again, and has every result after about ten minutes. Two tools do not
 always agree about severity or fix: they use different sources. Neither says whether an app uses the broken code.
+
+## Cost
+
+What a team and an app cost per month: in Grafana, dashboard Team, for the team, and Platform, for admins, and per app in
+Argo CD, tab `Metrics & Logs`. Nothing is billed.
+
+| | |
+|---|---|
+| A container is charged for | what it requests, or what it uses when that is more. `components/opencost` measures it |
+| A volume | its size |
+| Prices | `components/opencost/prices.json`, in EUR per core, GiB of memory and GiB of disk, each per hour. A merge changes them, from then on |
+| An app | its pods, those of its hooks, and its database, in one environment. Previews count for the app |
+| A team | its three environments. Its share of the platform and of the idle rest is not in it: admins see both next to the teams |
+| Not counted | network, backups, GitHub, people |
+| How far back | 7 days, like all metrics. A month is the rate of now times 730 hours, a forecast and no sum |
+
+**The prices are an example**, for a machine of one's own: 1,500 EUR over 4 years and 30 W at 0.30 EUR per kWh are 0.052 EUR per
+hour, for 12 cores, 32 GiB and 1 TB. Half of it is for the cores, 40 % for memory and 10 % for the disk. Put in your own.
+
+`components/alerting/cost.yaml` makes the cost from what OpenCost measures, as metrics with the label `team`. That is why a team
+sees only its own: OpenCost's API and UI know no teams, so nobody reaches them. A team cannot see the price of the node, which
+has no team, but can work it out from its own cost.
 
 ## Canary
 

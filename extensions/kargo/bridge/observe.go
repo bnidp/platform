@@ -101,7 +101,7 @@ type panel struct {
 	query string
 }
 
-// panels are all the queries there are. WINDOW, REQUESTS, PODS and STEP are filled in below.
+// panels are all the queries there are. WINDOW, REQUESTS, PODS, COST and STEP are filled in below.
 var panels = []panel{
 	{"requests", "Requests by status", "per second",
 		`sum by (series) (label_replace(rate(http_requests_total{REQUESTS}[WINDOW]), "series", "${1}xx", "status", "(.).."))`},
@@ -115,6 +115,9 @@ var panels = []panel{
 		`union(label_set(max(sum by (pod) (container_memory_working_set_bytes{PODS})), "series", "used"), label_set(max(sum by (pod) (kube_pod_container_resource_limits{PODS,resource="memory"})), "series", "limit"))`},
 	{"restarts", "Restarts", "count",
 		`label_set(sum(increase(kube_pod_container_status_restarts_total{PODS}[STEP])), "series", "restarts")`},
+	// By pod, because a preview has a cost of its own. A month has 730 hours.
+	{"cost", "Cost, if it went on like this", "EUR per month",
+		`730 * sum by (series) (label_replace(cost:pod:hourly{COST}, "series", "$1", "resource", "(.+)"))`},
 }
 
 func (p panel) fill(w workload, step time.Duration) string {
@@ -124,6 +127,7 @@ func (p panel) fill(w workload, step time.Duration) string {
 		// The kubelet's probes are requests as well.
 		"REQUESTS", fmt.Sprintf(`job="tenants",app=%q,route!~"|/healthz|/readyz",%s`, w.app, pods),
 		"PODS", pods,
+		"COST", fmt.Sprintf(`namespace=%q,pod=~%q`, w.namespace, w.pods()+"|"+w.instance+"-db-[0-9]+"),
 		// Containers are measured every 30 s, and a rate needs a few points.
 		"WINDOW", seconds(max(step, 2*time.Minute)),
 		"STEP", seconds(step),
