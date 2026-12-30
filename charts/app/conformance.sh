@@ -128,6 +128,8 @@ environment() {
     die "envFrom, and mounts other than /tmp and ConfigMaps whose every file a <NAME>_FILE names, are not supported by this test yet"
   while read -r entry; do
     name=$(jq --raw-output .name <<<"$entry")
+    # Not for the app: OTEL_RESOURCE_ATTRIBUTES refers to it. Nobody takes the spans here, and an app has to bear that.
+    [[ $name != K8S_POD_UID ]] || continue
     case $(jq --raw-output 'if has("value") then "value" else .valueFrom | keys[0] end' <<<"$entry") in
       value)
         value=$(jq --raw-output .value <<<"$entry")

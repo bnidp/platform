@@ -19,12 +19,9 @@ tests:
         documentSelector: *cluster
         equal: {path: spec.storage.size, value: 1Gi}
       - template: rollout.yaml
-        equal:
-          path: spec.template.spec.containers[0].env
-          value: &env
-            - {name: DATABASE_URL_FILE, value: /run/database/url}
+        contains: {path: "spec.template.spec.containers[0].env", content: {name: DATABASE_URL_FILE, value: /run/database/url}}
       - template: hook.yaml
-        equal: {path: "spec.template.spec.containers[0].env", value: *env}
+        equal: {path: "spec.template.spec.containers[0].env", value: [{name: DATABASE_URL_FILE, value: /run/database/url}]}
 
   - it: hands the address of the database over as a file
     set:
@@ -32,7 +29,7 @@ tests:
       hooks.migrate: {when: before, containers: {migrate: {args: [migrate]}}}
     asserts:
       - template: rollout.yaml
-        equal: {path: "spec.template.spec.containers[0].env", value: [{name: DATABASE_URL_FILE, value: /run/database/url}]}
+        contains: {path: "spec.template.spec.containers[0].env", content: {name: DATABASE_URL_FILE, value: /run/database/url}}
       - template: rollout.yaml
         contains: {path: "spec.template.spec.containers[0].volumeMounts", content: &mount {name: platform-database, mountPath: /run/database, readOnly: true}}
       - template: rollout.yaml
@@ -125,7 +122,7 @@ tests:
       - template: database.yaml
         hasDocuments: {count: 0}
       - template: rollout.yaml
-        notExists: {path: "spec.template.spec.containers[0].env"}
+        notExists: {path: "spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL_FILE')]"}
 
   - it: opens calls to the same environment and tells the app where
     set:
@@ -141,9 +138,9 @@ tests:
                 app.kubernetes.io/name: app
                 platform.bnidp.io/app: payments-api
       - template: rollout.yaml
-        equal:
+        contains:
           path: spec.template.spec.containers[0].env
-          value: [{name: PAYMENTS_API_URL, value: http://payments-api-stable.payments-prod.svc}]
+          content: {name: PAYMENTS_API_URL, value: http://payments-api-stable.payments-prod.svc}
 
   - it: admits callers of the same environment on port http only
     template: networkpolicy.yaml

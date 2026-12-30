@@ -42,4 +42,4 @@ tests:
         equal: {path: "spec.template.spec.containers[0].env[0].value", value: http://payments-api-stable.payments-staging.svc}
       # and nobody calls a preview
       - template: networkpolicy.yaml
-        hasDocuments: {count: 3}
+        hasDocuments: {count: 4}

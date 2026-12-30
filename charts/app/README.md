@@ -47,6 +47,9 @@ internet: [api.github.com]
 | `calls`, `calledBy` | `<team>/<app>` this app calls, and that may call it. Both sides must say so. [Calls](../../docs/contracts.md#calls) |
 | `internet` | exact host names the app may reach on port 443. [Internet](../../docs/contracts.md#internet) |
 
+Every container `app` gets the variables `OTEL_*` that tell an SDK of OpenTelemetry where to send its spans, and may reach the
+collector. There is nothing to set, and a team that sets one of them is refused. [Traces](../../docs/contracts.md#traces)
+
 A preview always has one replica, no canary and no HPA, and one database instance.
 
 ## What is not here
