@@ -129,6 +129,25 @@ probes are `/healthz` and `/readyz`, metrics on port `metrics` (see Metrics).
 `<app>-canary`. Argo CD ignores the HTTPRoute backend weights. A worker (`Deployment`) or `CronJob` has no
 route and no canary.
 
+### Behaviour
+
+What the image must do in any language. `charts/app/conformance.sh <app directory> <method> <path> <JSON body>`
+builds and runs it as the platform does, without a cluster, and checks every line of this table; in an app it
+is `mise run conformance`. Who checks the rest: [production-readiness.md](production-readiness.md).
+
+| | Contract |
+|---|---|
+| Image | user 65532 by number, `ENTRYPOINT` is the program itself; no shell, package manager, setuid file or `VOLUME` |
+| Files | the root filesystem is read-only; only `/tmp` can be written, and it is not kept |
+| Configuration | environment variables, all required: without one the app exits with an error that names it. For each `<NAME>` the app also reads the file that `<NAME>_FILE` names, which is how secrets will arrive |
+| `/healthz` | the process answers. It never asks another system, the database included |
+| `/readyz` | 200 when it may get requests, 503 from SIGTERM on |
+| SIGTERM | keeps serving for `SHUTDOWN_DELAY_SECS`, then stops listening, finishes open requests within `REQUEST_TIMEOUT_SECS`, closes idle connections and exits with 0. Both together are shorter than `terminationGracePeriodSeconds` (30 unless set) |
+| Idle connections | stay open longer than the gateway keeps them, which is an hour: who closes first can lose a request |
+| Requests | a body that is too large gets 413, one that is wrong 4xx. No answer tells language, versions or stack |
+| Memory | stays under the limit of `deploy/values.yaml` under load. A runtime with a heap must be told the limit |
+| Logs | JSON lines on stdout or stderr, also the last one before a crash, with `timestamp` (RFC 3339), `level` and `message`. Lines about a request have `request_id`, from the header `x-request-id` or made up. No secret, no query |
+
 ### Database
 
 `database: {postgres: {}}` gives the app a PostgreSQL of its own in every environment: a CloudNativePG `Cluster`
@@ -216,8 +235,10 @@ Prometheus text format, with
 
 It counts every answered request on port `http`, **including the kubelet's** to `/healthz` and
 `/readyz`: that is how an idle app differs from one that measures nothing. Every 5xx must be counted,
-also those of middleware. More labels and metrics are welcome (the Rust template adds `method` and
-`http_request_duration_seconds`); a target with more than 5000 samples is not scraped.
+also those of middleware. A request that takes too long is a 503, not a 408: the canary has to see it. An
+unknown path is counted with a fixed `route`, such as `unmatched`. No label may have a value that a client can
+make up, the method included. The histogram `http_request_duration_seconds` and the label `method` are in every
+template; more labels and metrics are welcome. A target with more than 5000 samples is not scraped.
 
 VictoriaMetrics scrapes the pods of tenant namespaces every 5 seconds and keeps 7 days. It sets
 `namespace`, `pod`, `app`, `team`, `env` and `pod_template_hash`; the same label from an app becomes

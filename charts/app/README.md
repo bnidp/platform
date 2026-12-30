@@ -62,7 +62,8 @@ Job is a hook. StatefulSets are not offered.
 - PostgreSQL is `app.postgresImage` in `templates/_helpers.tpl`. A new image first goes into `policies/images.yaml`
   and `policies/databases.yaml`, next to the old one, which stays until no release uses it.
 - `mise x -- untt charts/app` runs the tests. `check-values.sh <app> <deploy directory>` is what the CI of an
-  app runs, with the chart on `main`.
+  app runs, with the chart on `main`. `conformance.sh` runs the app's image on a machine with docker the way
+  this chart would: when the chart changes how an app runs, change it there too.
 - A release that names an older chart commit keeps the chart, and the canary, of that commit.
 
 The AnalysisTemplate `canary` comes from `charts/team`, one per namespace. What it measures and decides:
