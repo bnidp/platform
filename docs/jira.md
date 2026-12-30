@@ -17,6 +17,10 @@ installation without Jira uses the forms on GitHub instead ([onboarding.md](onbo
 
 ## What can be asked for
 
+**Create** in Jira, choose the project and one of the types below. The form asks for what the request needs and gives an
+example for each field; the summary is only for people. If the small dialog misses an optional field, open the whole form
+with the icon at its top right.
+
 | Ticket | Command, a comment of its own | Approval |
 |---|---|---|
 | Platform: new team | | platform team |

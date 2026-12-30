@@ -330,7 +330,7 @@ func TestFailures(t *testing.T) {
 		w := newWorld(t)
 		ticket := w.open(dave, typeAddApp, appForm("payments", "${{ secrets.X }}"))
 		w.step(ticket)
-		w.want(ticket, jira.StatusFix, 0, "App: must match")
+		w.want(ticket, jira.StatusFix, 0, "App: must be 3 to 40")
 		if strings.Contains(w.last(ticket), "secrets.X") {
 			t.Errorf("the value is repeated: %s", w.last(ticket))
 		}

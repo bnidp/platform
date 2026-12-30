@@ -53,16 +53,22 @@ var Templates = []string{
 	"node-app-template", "python-app-template", "rust-app-template",
 }
 
-// The patterns of charts/team/values.schema.json and mise-tasks/catalog/request. In Go, $ is the end of the text.
+// pattern is a rule, and the words for it on a ticket.
+type pattern struct {
+	expression *regexp.Regexp
+	rule       string
+}
+
+// The expressions of charts/team/values.schema.json. In Go, $ is the end of the text.
 var (
-	teamName     = regexp.MustCompile(`^[a-z][a-z0-9-]{1,18}[a-z0-9]$`)
+	teamName     = pattern{regexp.MustCompile(`^[a-z][a-z0-9-]{1,18}[a-z0-9]$`), "must be 3 to 20 lower case letters, digits or dashes, and begin with a letter, for example payments"}
 	reservedTeam = regexp.MustCompile(`^(default|platform)$|^kube-|-(system|staging|prod|preview)$`)
-	appName      = regexp.MustCompile(`^[a-z][a-z0-9-]{1,38}[a-z0-9]$`)
+	appName      = pattern{regexp.MustCompile(`^[a-z][a-z0-9-]{1,38}[a-z0-9]$`), "must be 3 to 40 lower case letters, digits or dashes, and begin with a letter, for example invoices"}
 	reservedApp  = regexp.MustCompile(`^(platform|gitops|[a-z]+-app-template)$`)
-	folder       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$`)
-	personName   = regexp.MustCompile(`^[a-z][a-z0-9]{1,30}$`)
+	folder       = pattern{regexp.MustCompile(`^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$`), "must be a repository and a folder of lower case letters, digits and dashes, for example demo-apps/apps/invoices"}
+	personName   = pattern{regexp.MustCompile(`^[a-z][a-z0-9]{1,30}$`), "a name for sign-in must be 2 to 31 lower case letters or digits, and begin with a letter, for example carol"}
 	githubLogin  = regexp.MustCompile(`^[a-zA-Z0-9](-?[a-zA-Z0-9]){0,38}$`)
-	description  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9 ,.()/-]{0,99}$`)
+	description  = pattern{regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9 ,.()/-]{0,99}$`), "must be 1 to 100 letters, digits, spaces or , . ( ) / - and begin with a letter or digit, for example Payments and invoices"}
 	jiraAccount  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9:_-]{9,127}$`)
 )
 
@@ -75,9 +81,12 @@ func displayNameAllowed(name string) bool {
 		!strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) })
 }
 
-func matches(field, value string, pattern *regexp.Regexp) error {
-	if !pattern.MatchString(value) {
-		return Problem{field, "must match " + pattern.String()}
+func matches(field, value string, wanted pattern) error {
+	if value == "" {
+		return Problem{field, "is empty. It " + strings.TrimPrefix(wanted.rule, "a name for sign-in ")}
+	}
+	if !wanted.expression.MatchString(value) {
+		return Problem{field, wanted.rule}
 	}
 	if yamlBoolean(value) {
 		return Problem{field, "this word means true or false in YAML"}
@@ -150,7 +159,7 @@ func checkMember(m Member) error {
 		return Problem{"Members", "a display name is empty, too long, has special characters or means true or false in YAML"}
 	}
 	if m.GitHub != "" && !githubLogin.MatchString(m.GitHub) {
-		return Problem{"Members", "a GitHub login must match " + githubLogin.String()}
+		return Problem{"Members", "a GitHub login has only letters, digits and single dashes, at most 39: the name in the address of the profile, without @"}
 	}
 	if m.JiraAccount != "" && !jiraAccount.MatchString(m.JiraAccount) {
 		return Problem{"Members", "a mention is not a Jira account"}
