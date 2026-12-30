@@ -71,6 +71,12 @@ jobs:
           mise x -- npm test
       - name: Build the image of the Kargo extension
         run: docker build --file extensions/kargo/Containerfile extensions/kargo
+      - name: Check that every signer has an attestor of its own
+        run: |
+          # With two identities in one attestor Kyverno refuses every image, and no pod of a team starts.
+          mise x -- yq --exit-status '[.spec.attestors[] | .cosign.keyless.identities | length] | unique | . == [1]' policies/image-signatures.yaml
+          diff <(mise x -- yq '.spec.attestors[].name' policies/image-signatures.yaml) \
+            <(grep -o 'attestors\.[A-Za-z0-9]*' policies/image-signatures.yaml | cut -d. -f2)
       - name: Assemble the platform and build every directory Flux applies
         run: |
           mkdir "$RUNNER_TEMP/stage"
