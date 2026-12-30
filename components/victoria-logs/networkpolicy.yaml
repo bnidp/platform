@@ -1,0 +1,59 @@
+# The port also accepts writes and deletes, without a login: only what is named here reaches it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: victoria-logs
+  namespace: victoria-logs-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: victoria-logs
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: node-agents-system
+            app.kubernetes.io/name: logs
+        - matchLabels:
+            app.kubernetes.io/name: events
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: victoria-metrics
+      toPorts:
+        - ports:
+            - {port: "9428", protocol: TCP}
+  # It answers, and calls nobody.
+  egress:
+    - {}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: events
+  namespace: victoria-logs-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: events
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: victoria-metrics
+      toPorts:
+        - ports:
+            - {port: "2020", protocol: TCP}
+  egress:
+    - toEntities: [kube-apiserver]
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: victoria-logs
+      toPorts:
+        - ports:
+            - {port: "9428", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}

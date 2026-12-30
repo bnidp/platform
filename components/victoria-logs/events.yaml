@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: events
+  namespace: victoria-logs-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: victoria-logs-events
+rules:
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: victoria-logs-events
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: victoria-logs-events
+subjects:
+  - kind: ServiceAccount
+    name: events
+    namespace: victoria-logs-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: events
+  namespace: victoria-logs-system
+spec:
+  replicas: 1
+  # Two would write every event twice.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: events
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: events
+    spec:
+      serviceAccountName: events
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: fluent-bit
+          image: ${versions.fluent-bit.server}
+          args: [--config=/etc/events/fluent-bit.yaml]
+          ports:
+            - {name: metrics, containerPort: 2020}
+          readinessProbe:
+            httpGet: {path: /, port: metrics}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {memory: 96Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: config, mountPath: /etc/events, readOnly: true}
+            - {name: state, mountPath: /state}
+      volumes:
+        - name: config
+          configMap:
+            name: events-config
+        # A new pod reads the last hour again, so the events of that hour are there twice.
+        - name: state
+          emptyDir: {sizeLimit: 16Mi}

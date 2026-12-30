@@ -89,5 +89,5 @@ encrypt.
   retention. Whoever takes over the database's pod can too. There is no object lock.
 - A restored database has a new password: `db:restore` restarts the app, other clients have to be restarted.
 - Kanidm is restored into the version that git names. Kanidm supports only the version of the copy, or an upgrade of it.
-- Volumes of apps (`persistence`), previews, metrics, and staging databases that did not ask.
+- Volumes of apps (`persistence`), previews, metrics, logs, events, and staging databases that did not ask.
 - Kaniop's own backup objects are not used: its documentation calls them experimental and not to be relied on.

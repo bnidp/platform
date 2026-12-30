@@ -1,0 +1,47 @@
+# Kubernetes forgets its events after an hour. This follows them and keeps them next to the logs, with the same
+# name for the namespace and the pod, so that whoever may read the logs of a namespace reads its events too.
+service:
+  http_server: on
+  http_port: 2020
+pipeline:
+  inputs:
+    - name: kubernetes_events
+      tag: events
+      # Which ones it has seen, for a restart.
+      db: /state/events.db
+  filters:
+    - name: lua
+      match: events
+      call: event
+      code: |
+        function event(tag, timestamp, record)
+          local object, source = record.involvedObject, record.source or {}
+          -- Kaniop writes a link into this event with which anybody can set the password of the person.
+          if (object.apiVersion or ""):find("^kaniop%.rs/") and record.reason == "TokenCreated" then
+            return -1, timestamp, record
+          end
+          -- A second barrier, for a link in any other event.
+          local message = (record.message or ""):gsub("([Tt][Oo][Kk][Ee][Nn]=)[^%s&\"']+", "%1REDACTED")
+          local out = {
+            message = message,
+            source = "events",
+            type = record.type,
+            reason = record.reason,
+            count = record.count,
+            component = source.component or record.reportingComponent,
+            object = object.kind .. "/" .. object.name,
+          }
+          out["kubernetes.pod_namespace"] = record.metadata.namespace
+          if object.kind == "Pod" then out["kubernetes.pod_name"] = object.name end
+          return 2, timestamp, out
+        end
+  outputs:
+    - name: http
+      match: events
+      host: victoria-logs.victoria-logs-system.svc
+      port: 9428
+      uri: /insert/jsonline?_msg_field=message&_time_field=date&_stream_fields=source,kubernetes.pod_namespace
+      format: json_lines
+      json_date_format: iso8601
+      # As long as it takes: the store may be away for an upgrade.
+      retry_limit: no_limits
