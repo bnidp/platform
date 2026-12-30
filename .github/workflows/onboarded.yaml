@@ -48,26 +48,27 @@ jobs:
           answer="$RUNNER_TEMP/answer"
           echo "The change of team $team is merged; the cluster applies it within a few minutes." > "$answer"
           echo >> "$answer"
-          while IFS= read -r app; do
+          while read -r app repository label; do
             [[ -n "$app" ]] || continue
             ! grep --quiet --line-regexp --fixed-strings "$app" <<< "$before" || continue
-            [[ "$app" =~ ^[a-z][a-z0-9-]+$ ]] || { echo "::error::unexpected app name"; exit 1; }
+            [[ "$app $repository $label" =~ ^[a-z][a-z0-9-]+\ [a-z][a-z0-9-]+\ [a-z][a-z0-9-]+$ ]] || { echo "::error::unexpected name"; exit 1; }
             made=no
             # Flux needs about a minute, and Crossplane repeats a failed call after ten.
             for _ in {1..60}; do
-              if gh api "repos/${GITHUB_REPOSITORY_OWNER}/$app/labels/preview" > /dev/null 2>&1 &&
-                gh api "repos/${GITHUB_REPOSITORY_OWNER}/$app/contents/.github/CODEOWNERS" > /dev/null 2>&1; then
+              if gh api "repos/${GITHUB_REPOSITORY_OWNER}/$repository/labels/$label" > /dev/null 2>&1 &&
+                gh api "repos/${GITHUB_REPOSITORY_OWNER}/$repository/contents/.github/CODEOWNERS" > /dev/null 2>&1; then
                 made=yes
                 break
               fi
               sleep 30
             done
             if [[ "$made" == yes ]]; then
-              echo "- $app: [repository](https://github.com/$GITHUB_REPOSITORY_OWNER/$app), after the first release https://$app-staging.lab.localhost and https://$app.lab.localhost" >> "$answer"
+              echo "- $app: [repository](https://github.com/$GITHUB_REPOSITORY_OWNER/$repository), after the first release https://$app-staging.lab.localhost and https://$app.lab.localhost" >> "$answer"
             else
               echo "- $app: **not ready after 30 minutes**, or its repository is private or has no CODEOWNERS. The platform team sees the reason with \`mise run lab:status\`." >> "$answer"
             fi
-          done < <(mise x -- yq '.apps[].name' "$file")
+          done < <(mise x -- yq --output-format json "$file" | mise x -- jq --raw-output '.apps[]
+            | "\(.name) \(.repository // .name) \(if .repository then "preview-\(.name)" else "preview" end)"')
           {
             echo "- Promotions: https://kargo.lab.localhost/project/$team, deployments: https://argocd.lab.localhost"
             echo "- A new person gets the first password from the platform team, in private: never here."

@@ -5,21 +5,32 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/versions.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/versions.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/catalog.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/catalog.sh"
 [[ $# -eq 1 && -d "$1" ]] || die "usage: platform:pack <existing directory>"
 stage="$(cd "$1" && pwd)"
 cd "${ROOT}"
 cp -R clusters components policies "${stage}/"
 fill_versions "${stage}"
 
-# check_catalog: what one team's file cannot know about the others.
+# check_catalog: one style for all files, and what one team's file cannot know about the others.
 check_catalog() {
-  local file team duplicates
+  local file team duplicates folders
   for file in "$@"; do
     team="$(yq '.team' "${file}")"
     [[ "${team}" == "$(basename "${file}" .yaml)" ]] || die "${file}: team is '${team}', it must equal the file name"
+    diff "${file}" <(catalog_style "${file}") >&2 ||
+      die "${file} is not in the style of docs/contracts.md: change it as shown above"
+    folders="$(yq --output-format json "${file}" |
+      jq --raw-output '.apps[] | select(.path and (.path | split("/") | last) != .name) | .name')"
+    [[ -z "${folders}" ]] || die "${file}: the last folder of path must be the name of the app: ${folders//$'\n'/, }"
   done
   duplicates="$(yq --no-doc '.apps[].name' "$@" | sort | uniq -d)"
   [[ -z "${duplicates}" ]] || die "app in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
+  # Its tags and its owner are those of one app, so it cannot be shared as well.
+  duplicates="$(comm -12 <(yq --no-doc '.apps[] | select(.repository == null) | .name' "$@" | sort -u) \
+    <(yq --no-doc '.apps[].repository | select(. != null)' "$@" | sort -u))"
+  [[ -z "${duplicates}" ]] || die "repository of one app and shared in catalog/teams: ${duplicates//$'\n'/, }"
   duplicates="$(yq --no-doc '.members[].name' "$@" | sort | uniq -d)"
   [[ -z "${duplicates}" ]] || die "person in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
   # GitHub does not tell upper from lower case.

@@ -28,7 +28,7 @@ body:
   - type: input
     attributes:
       label: App name
-      description: Optional. It is the name of the repository, the image and the host.
+      description: Optional. It is the name of the image, the host and, unless apps share it, the repository.
       placeholder: payments-api
   - type: dropdown
     attributes:
@@ -39,3 +39,9 @@ body:
         - New, from node-app-template
         - New, from rust-app-template
         - Existing repository of this name
+        - Folder of an existing repository
+  - type: input
+    attributes:
+      label: Folder in the repository
+      description: Only for a repository that several apps share. The repository, then the folder, whose last part is the name of the app.
+      placeholder: demo-apps/apps/payments-api

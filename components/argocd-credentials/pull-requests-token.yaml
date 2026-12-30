@@ -1,0 +1,106 @@
+# The token with which the ApplicationSets look for pull requests in repositories that apps share: valid for an
+# hour and only for reading. Without one GitHub answers 60 requests an hour, and every app asks 12 times. It is
+# made next to the key of the GitHub App, which Argo CD never sees, and copied from there by ServiceAccount
+# github-token, which may read this one Secret.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: GithubAccessToken
+metadata:
+  name: github-pull-requests
+  namespace: crossplane-system
+spec:
+  appID: "5075742"
+  installID: "164870573"
+  permissions:
+    metadata: read
+    pull_requests: read
+  auth:
+    privateKey:
+      secretRef:
+        name: github-app
+        key: privateKey
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: github-pull-requests
+  namespace: crossplane-system
+spec:
+  refreshInterval: 20m
+  target:
+    name: github-pull-requests
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: GithubAccessToken
+          name: github-pull-requests
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: github-pull-requests-reader
+  namespace: crossplane-system
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [github-pull-requests]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-pull-requests-reader
+  namespace: crossplane-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: github-pull-requests-reader
+subjects:
+  - kind: ServiceAccount
+    name: github-token
+    namespace: argocd-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: github-token
+  namespace: argocd-system
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: github-token
+  namespace: argocd-system
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: crossplane-system
+      server:
+        url: https://kubernetes.default.svc
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: github-token
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: github-pull-requests
+  namespace: argocd-system
+spec:
+  # Behind the token by at most this much, which leaves it 30 minutes.
+  refreshInterval: 10m
+  secretStoreRef:
+    kind: SecretStore
+    name: github-token
+  target:
+    name: github-pull-requests
+  data:
+    - secretKey: token
+      remoteRef:
+        key: github-pull-requests
+        property: token

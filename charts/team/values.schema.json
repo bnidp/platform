@@ -42,11 +42,16 @@
     "apps": {
       "type": "array",
       "uniqueItems": true,
-      "description": "repository bnidp/<name>",
+      "description": "repository bnidp/<name>, or a folder of a repository that apps share",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["name"],
+        "dependencies": {
+          "repository": ["path"],
+          "path": ["repository"],
+          "template": {"not": {"required": ["repository"]}}
+        },
         "properties": {
           "name": {
             "type": "string",
@@ -54,7 +59,19 @@
             "not": {"pattern": "^(platform|gitops|[a-z]+-app-template)$"},
             "description": "app name must match ^[a-z][a-z0-9-]{1,38}[a-z0-9]$ and not be a repository of the platform"
           },
-          "template": {"enum": ["go-app-template", "node-app-template", "rust-app-template"], "description": "create the repository from this template; without it the repository exists already"}
+          "template": {"enum": ["go-app-template", "node-app-template", "rust-app-template"], "description": "create the repository from this template; without it the repository exists already"},
+          "repository": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
+            "not": {"pattern": "^(platform|gitops|[a-z]+-app-template)$"},
+            "description": "existing repository that several apps share, each in the folder `path`; not one of the platform"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$",
+            "description": "folder of the app in `repository`; the last part is the name of the app"
+          }
         }
       }
     }

@@ -148,7 +148,10 @@ spec:
 {{- range .Values.apps }}
 {{- $app := .name }}
 {{- $imageRepo := printf "ghcr.io/bnidp/%s" $app }}
-{{- $appRepo := include "team.repoURL" $app }}
+{{- $appRepo := include "team.repoURL" (include "team.repository" .) }}
+{{- /* In a repository that apps share, a tag also names the app. */}}
+{{- $tagPrefix := "" }}
+{{- if .repository }}{{ $tagPrefix = printf "%s-" $app }}{{ end }}
 ---
 # Freight is one image plus the commit of the same tag (and the platform commit of charts/app).
 # The criteria only create Freight when both subscriptions currently resolve to the same tag, so
@@ -161,7 +164,11 @@ metadata:
 spec:
   freightCreationPolicy: Automatic
   freightCreationCriteria:
+    {{- if $tagPrefix }}
+    expression: commitFrom({{ $appRepo | squote }}).Tag == {{ $tagPrefix | squote }} + imageFrom({{ $imageRepo | squote }}).Tag
+    {{- else }}
     expression: imageFrom({{ $imageRepo | squote }}).Tag == commitFrom({{ $appRepo | squote }}).Tag
+    {{- end }}
   subscriptions:
     - image:
         repoURL: {{ $imageRepo }}
@@ -170,8 +177,14 @@ spec:
         allowTagsRegexes: ['^v[0-9]+\.[0-9]+\.[0-9]+$']
     - git:
         repoURL: {{ $appRepo }}
+        {{- if $tagPrefix }}
+        # Kargo reads a version only from a tag that is nothing else, so this takes the newest one. A fix of
+        # an older line stops new Freight until the next release with a higher version.
+        commitSelectionStrategy: NewestTag
+        {{- else }}
         commitSelectionStrategy: SemVer
-        allowTagsRegexes: ['^v[0-9]+\.[0-9]+\.[0-9]+$']
+        {{- end }}
+        allowTagsRegexes: ['^{{ $tagPrefix }}v[0-9]+\.[0-9]+\.[0-9]+$']
     - git:
         repoURL: {{ $platform }}
         branch: main

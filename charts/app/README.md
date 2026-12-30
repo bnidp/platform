@@ -1,7 +1,7 @@
 # charts/app
 
 What an app is on the platform. A team writes values in `deploy/values.yaml` and `deploy/values-<env>.yaml`
-of its repository; Argo CD adds `platform.{team,env,app,version,digest,host}` (ApplicationSets in
+of its repository, or of its folder in a shared one; Argo CD adds `platform.{team,env,app,version,digest,host}` (ApplicationSets in
 `charts/team`) and renders this chart for every environment. Name, image, labels, host and canary come from
 `platform.*` only. The chart is derived from chartpack 2.1.0, see `NOTICE`.
 

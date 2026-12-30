@@ -2,6 +2,11 @@
 https://github.com/bnidp/{{ . }}.git
 {{- end }}
 
+{{/* The repository of an entry of `apps`: its own, or the one it shares. */}}
+{{- define "team.repository" -}}
+{{ .repository | default .name }}
+{{- end }}
+
 {{- define "team.group" -}}
 {{ .Values.team }}@idm.lab.localhost
 {{- end }}
