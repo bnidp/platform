@@ -44,7 +44,7 @@ argocd:
   valkey: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
   rollout-extension: github.com/argoproj-labs/rollout-extension:0.4.5
 argo-rollouts:
-  chart: ghcr.io/argoproj/argo-helm/argo-rollouts:2.44.2@sha256:bd72b53de09ab769891268c57325040bcfe993b21feb6c5902c81e8a1a0c4f04
+  chart: ghcr.io/argoproj/argo-helm/argo-rollouts:2.44.3@sha256:6d3b0f0c846d15dcb26cc382d8e2be1bd4fc65fe13c4822426a5dd11c1b4801d
   gateway-api-plugin: ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:v0.18.0@sha256:4646e8c9ef578bfa587c3f8f1fe91fa40a6d480caea226e032a2ab6218dc5541
 kargo:
   chart: ghcr.io/akuity/kargo-charts/kargo:1.12.10@sha256:6bd7ce0c0b85c4bb2488ae67fdb41bd01dd0b19180f3be86c7774ba1e43b6d2f
