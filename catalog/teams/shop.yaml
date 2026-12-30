@@ -5,3 +5,4 @@ members:
 quota: {cpu: "2", memory: 4Gi, pods: 30}
 apps:
   - {name: storefront, repository: demo-apps, path: apps/storefront}
+  - {name: catalog, repository: demo-apps, path: apps/catalog}
