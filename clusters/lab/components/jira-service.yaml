@@ -1,0 +1,48 @@
+# Requests through Jira, for an installation that has one: lab:up makes the ResourceSetInputProvider from
+# ~/.config/bnidp-lab/jira (docs/jira.md). Without it there are no inputs, so there is nothing of the component,
+# and when it goes away the component does too.
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: jira-service
+  namespace: flux-system
+spec:
+  inputsFrom:
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSetInputProvider
+      selector:
+        matchLabels:
+          platform.bnidp.io/component: jira-service
+  resources:
+    - apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: jira-service
+        namespace: flux-system
+      spec:
+        path: ./components/jira-service
+        dependsOn:
+          - name: kanidm
+          - name: external-secrets
+          - name: crossplane-github
+          - name: argocd
+        interval: 1h
+        retryInterval: 30s
+        timeout: 10m
+        prune: true
+        wait: true
+        sourceRef: {kind: OCIRepository, name: platform}
+        postBuild:
+          substituteFrom:
+            - kind: ConfigMap
+              name: lab-root-ca
+          substitute:
+            JIRA_SITE: << inputs.site | quote >>
+            JIRA_API: << inputs.api | quote >>
+            JIRA_HOST: << inputs.host | quote >>
+            JIRA_PROJECT: << inputs.project | quote >>
+            JIRA_APPROVER_GROUP: << inputs.approverGroup | quote >>
+            CREDENTIALS_DIGEST: << inputs.credentialsDigest | quote >>
+            # May a member of the platform team approve what they asked for? Only because this lab has one person.
+            # Everywhere else: refused, and the platform team needs a second member.
+            OWN_REQUESTS: allowed

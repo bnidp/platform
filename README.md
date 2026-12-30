@@ -13,12 +13,14 @@ CloudNativePG for databases and Kyverno as the fence. Everything is Helm and YAM
 | `charts/app` | the golden path for an app |
 | `components/` | the platform's own parts, one directory each |
 | `extensions/kargo` | Kargo's pipelines and promotions inside Argo CD's UI |
+| `extensions/jira` | the service that turns tickets of Jira into changes of the catalog |
 | `policies/` | what admission refuses in team namespaces |
 | `clusters/lab/` | the cluster, the order the components are deployed in, and [every version](clusters/lab/versions.yaml) |
 | `docs/contracts.md` | names and interfaces; read this first |
 | `docs/production-readiness.md` | the 40 items of LearnKube's [production checklist](https://learnkube.com/production-best-practices): what is met, what proves it, what is missing |
 | `docs/backup.md` | what is backed up, and the commands to restore it |
 | `docs/onboarding.md` | how a new team or app gets on the platform |
+| `docs/jira.md` | requests through Jira: how they go, how to set up your own, its security |
 | `docs/kargo-ui.md` | what teams can do with Kargo inside Argo CD, and its security |
 
 ## Run it
@@ -33,6 +35,8 @@ mise run versions            # what runs next to what git wants
 mise run lab:down            # back up and delete it; lab:up brings the data back
 mise run idm:reset-password  # passwords for the people in the catalog
 ```
+
+With Jira, `mise run jira:setup` and `mise run jira:key` come first: [docs/jira.md](docs/jira.md).
 
 It also needs the private key of the GitHub App in `~/.config/bnidp-lab/github-app/private-key.pem`.
 

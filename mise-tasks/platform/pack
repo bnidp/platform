@@ -92,6 +92,8 @@ render_tenants() {
   if [[ ${#teams[@]} -gt 0 ]]; then
     watch_tenants "${teams[@]}"
   fi
+  # Who is in which team, for the service that takes requests from Jira.
+  catalog_json catalog/teams >"${stage}/components/jira-service/catalog.json"
   kubectl create configmap tenants --namespace flux-system \
     --from-literal "teams=${teams[*]-}" --dry-run=client --output yaml >"${stage}/tenants/tenants.yaml"
   echo "rendered teams: ${teams[*]-none}"

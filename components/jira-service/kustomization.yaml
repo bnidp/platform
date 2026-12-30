@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - identity.yaml
+  - github-token.yaml
+  - rbac.yaml
+  - lab-root-ca.yaml
+  - deployment.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  # platform:pack writes the file. Its name changes with it, so a changed catalog starts a new pod.
+  - name: jira-service-catalog
+    namespace: jira-service-system
+    files: [catalog.json]

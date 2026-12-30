@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#MISE description="Write a released image of extensions/ into what platform:pack made: platform:pin-image <dir> <tag>@<digest>"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+[[ $# -eq 2 && -d "$1" ]] || die "usage: platform:pin-image <packed directory> <tag>@<digest>"
+[[ "$2" =~ ^(kargo-bridge|jira-service)-[0-9a-z]+@sha256:[0-9a-f]{64}$ ]] || die "'$2' is not <image>-<commit>@sha256:<digest>"
+image="${BASH_REMATCH[1]}"
+placeholder="${image}-unreleased"
+
+files=("$1/components/${image}/deployment.yaml")
+# The volume with the UI in Argo CD's server.
+[[ "${image}" != kargo-bridge ]] || files+=("$1/components/argocd/values.yaml")
+for file in "${files[@]}"; do
+  [[ "$(grep --count "platform:${placeholder}\$" "${file}")" == 1 ]] || die "${file}: want the image platform:${placeholder} once"
+  pinned="$(sed "s|platform:${placeholder}\$|platform:$2|" "${file}")"
+  printf '%s\n' "${pinned}" >"${file}"
+done
+echo "pinned ${image} to $2"

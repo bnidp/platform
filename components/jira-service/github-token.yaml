@@ -1,0 +1,108 @@
+# The token with which the service starts the workflow catalog.yaml: valid for an hour, for this one repository. It
+# can start, stop and repeat workflows, and write no content. Without the signature of the service the workflow does
+# nothing (docs/jira.md). Reading pull requests is for the link on the ticket. Made next to the key of the GitHub
+# App and copied from there by ServiceAccount github-token, like the one in components/argocd-credentials.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: GithubAccessToken
+metadata:
+  name: github-jira-service
+  namespace: crossplane-system
+spec:
+  appID: "5075742"
+  installID: "164870573"
+  repositories: [platform]
+  permissions:
+    metadata: read
+    actions: write
+    pull_requests: read
+  auth:
+    privateKey:
+      secretRef:
+        name: github-app
+        key: privateKey
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: github-jira-service
+  namespace: crossplane-system
+spec:
+  refreshInterval: 20m
+  target:
+    name: github-jira-service
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: GithubAccessToken
+          name: github-jira-service
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: github-jira-service-reader
+  namespace: crossplane-system
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [github-jira-service]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-jira-service-reader
+  namespace: crossplane-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: github-jira-service-reader
+subjects:
+  - kind: ServiceAccount
+    name: github-token
+    namespace: jira-service-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: github-token
+  namespace: jira-service-system
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: github-token
+  namespace: jira-service-system
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: crossplane-system
+      server:
+        url: https://kubernetes.default.svc
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: github-token
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: jira-service-github
+  namespace: jira-service-system
+spec:
+  # Behind the token by at most this much, which leaves it 30 minutes.
+  refreshInterval: 10m
+  secretStoreRef:
+    kind: SecretStore
+    name: github-token
+  target:
+    name: jira-service-github
+  data:
+    - secretKey: token
+      remoteRef:
+        key: github-jira-service
+        property: token

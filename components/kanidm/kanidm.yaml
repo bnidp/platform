@@ -12,6 +12,10 @@ spec:
   oauth2ClientNamespaceSelector:
     matchLabels:
       platform.bnidp.io/idm-client: "true"
+  # Service accounts too: their tokens are made where they are used.
+  serviceAccountNamespaceSelector:
+    matchLabels:
+      platform.bnidp.io/idm-service-account: "true"
   securityContext:
     runAsNonRoot: true
     runAsUser: 65532
