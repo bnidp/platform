@@ -4,5 +4,4 @@ githubTeamId: 21354726
 members:
   - {name: alice, displayName: Alice}
 quota: {cpu: "2", memory: 4Gi, pods: 30}
-apps:
-  - {name: notes-api}
+apps: []
