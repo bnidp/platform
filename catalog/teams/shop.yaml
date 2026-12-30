@@ -2,6 +2,7 @@ team: shop
 description: Shop product team
 members:
   - {name: dana, displayName: Dana Shop, github: kubebn}
+  - {name: tester, displayName: Test Person, jira: 5ee29b956bd4b80aadbe7dad}
 quota: {cpu: "2", memory: 4Gi, pods: 30}
 apps:
   - {name: storefront, repository: demo-apps, path: apps/storefront}
