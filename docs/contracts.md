@@ -130,6 +130,10 @@ their own: when GitHub or Crossplane is down, the cluster side of a team is stil
 
 Nothing here has `Delete` for a repository, a team or a rule: what leaves the catalog stays on GitHub.
 
+An app leaves the catalog before its team does, in a pull request of its own (`apps: []` for the last one): Argo CD
+deletes what the app had as the ServiceAccount `deployer` of the team, and stands still when that is gone first. Then
+its files in `gitops` can be deleted by a pull request.
+
 The numbers GitHub gives to teams and rules live only in the cluster. After `lab:down` and `lab:up`, or when a
 number is lost, the Composition `githubteam` asks GitHub for what it does not know (step `adopt`) and takes over
 what the platform made before. Nobody has to edit the catalog. It adopts only with proof, never because of a name:

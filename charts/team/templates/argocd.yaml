@@ -4,10 +4,8 @@
 {{- $platform := include "team.repoURL" "platform" }}
 {{- $own := list }}
 {{- $shared := list }}
-{{- $repositories := list }}
 {{- range .Values.apps }}
 {{- if .repository }}{{ $shared = append $shared . }}{{ else }}{{ $own = append $own . }}{{ end }}
-{{- $repositories = append $repositories (include "team.repository" .) }}
 {{- end }}
 {{- /* Where an Application finds the values of its app. Only a team with an app in a shared repository needs
 variables of the generators for that. */}}
@@ -25,11 +23,9 @@ metadata:
 spec:
   description: {{ .Values.description | quote }}
   sourceRepos:
-    - {{ $gitops }}
-    - {{ $platform }}
-    {{- range $repositories | uniq }}
-    - {{ include "team.repoURL" . }}
-    {{- end }}
+    # Not only those of the apps: when one leaves the catalog, Argo CD deletes nothing of an app whose repository
+    # is no longer permitted. Teams cannot write Applications, so this gives them nothing.
+    - https://github.com/bnidp/*
   destinations:
     {{- range $env := list "staging" "prod" "preview" }}
     - {server: {{ $server }}, namespace: {{ $team }}-{{ $env }}}
