@@ -34,6 +34,7 @@ Take the language the team knows. [What each of them costs](template-benchmark.m
 | Step | Who | Why |
 |---|---|---|
 | First password of a person: `mise run idm:reset-password <name>`, handed over in private | platform team | Kanidm can mail a link, but the lab has no mail server and mail addresses must not be in this public repository. It cannot take GitHub as identity provider: it demands token introspection (RFC 7662), which GitHub does not have |
+| A secret of an app: `mise run secret:set <team>-<env> <app> <property>`, the value on standard input | platform team | A team can read its secrets, through its apps only, and write none |
 | After the first release of an app, make its package public: Package settings, Change visibility | organization owner | GitHub has no API for it. Until then the cluster cannot pull the image |
 
 ## The first change
