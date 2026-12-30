@@ -6,6 +6,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CLUSTER=bnidp
 CONTEXT="kind-${CLUSTER}"
 CONFIG_DIR="${HOME}/.config/bnidp"
+# settings.json, email and api-token of the account that the Jira service uses (docs/jira.md).
+JIRA_DIR="${HOME}/.config/bnidp-lab/jira"
 
 die() {
   echo "ERROR: $*" >&2

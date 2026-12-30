@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Make or check the Jira project for requests; plan changes nothing: jira:setup <directory of an administrator> plan|apply"
+#USAGE arg "<administrator>" help="Directory with email and api-token of a Jira administrator, for example ~/.config/bnidp-lab/jira"
+#USAGE arg "<mode>" help="plan or apply"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+[[ $# -eq 2 && ( "$2" == plan || "$2" == apply ) ]] || die "usage: mise run jira:setup <directory of an administrator> plan|apply"
+administrator="$(cd "$1" && pwd)"
+cd "${ROOT}/extensions/jira"
+mise install --locked --quiet
+mise x -- go run ./setup "${JIRA_DIR}" "${administrator}" "$2"
