@@ -29,6 +29,11 @@
   ],
   "packageRules": [
     {
+      "description": "A merge here changes the running cluster within a minute, so a person decides, also about patches.",
+      "matchPackageNames": ["*"],
+      "automerge": false
+    },
+    {
       "description": "The operator carries the manifests of Flux, and the command line should match.",
       "matchPackageNames": ["fluxcd/flux2", "ghcr.io/controlplaneio-fluxcd/charts/flux-operator"],
       "groupName": "flux"
