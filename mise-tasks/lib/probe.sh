@@ -56,7 +56,8 @@ wait_until() {
 forward() {
   local log pid
   log="$(mktemp)"
-  kc --namespace "$1" port-forward --address 127.0.0.1 "service/$2" ":$3" >"${log}" 2>&1 &
+  # Not kc: the process to end is kubectl itself, not a shell around it.
+  kubectl --context "${CONTEXT}" --namespace "$1" port-forward --address 127.0.0.1 "service/$2" ":$3" >"${log}" 2>&1 &
   pid=$!
   # shellcheck disable=SC2064 # the values of now
   trap "kill ${pid}; rm -f '${log}'" EXIT
