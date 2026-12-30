@@ -56,7 +56,7 @@ function PipelineTab(props: {application: Application}) {
             {overview && !overview.mayAct && (
                 <p className='kargo-ui__notice'>
                     <i aria-hidden='true' className='fa fa-eye' />
-                    You can look at this pipeline. Only members of team {overview.project} can promote.
+                    You can look at this pipeline. Only admins of team {overview.project} can promote.
                 </p>
             )}
             {overview && pipelines.length === 0 && <p className='kargo-ui__empty'>Kargo has no pipeline for this Application. Apps get one when they are added to the catalog.</p>}

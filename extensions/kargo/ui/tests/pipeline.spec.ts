@@ -107,7 +107,7 @@ test('compares staging and prod with links to what is in between', async ({page}
 test('offers no action to somebody outside the team', async ({page}) => {
     const waiting = promotion({});
     await open(page, shows({...overview({active: [waiting]}, [waiting]), mayAct: false}));
-    await expect(page.getByText('Only members of team team-a can promote.')).toBeVisible();
+    await expect(page.getByText('Only admins of team team-a can promote.')).toBeVisible();
     await expect(page.getByRole('button', {name: /Promote|Abort|Check now/})).toHaveCount(0);
 });
 

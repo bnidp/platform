@@ -37,6 +37,13 @@ spec:
             - {port: "9428", protocol: TCP}
     - toEndpoints:
         - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-traces-system
+            app.kubernetes.io/name: victoria-traces
+      toPorts:
+        - ports:
+            - {port: "10428", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
             k8s:io.kubernetes.pod.namespace: alerting-system
             app.kubernetes.io/name: alertmanager
       toPorts:

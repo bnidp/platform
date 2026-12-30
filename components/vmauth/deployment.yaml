@@ -1,4 +1,4 @@
-# The one way for people to the metrics and logs.
+# The one way for people to the metrics, logs and traces.
 apiVersion: v1
 kind: Service
 metadata:

@@ -24,6 +24,24 @@ datasources:
     editable: false
     jsonData:
       oauthPassThru: true
+      # What an app writes as trace_id becomes a link.
+      derivedFields:
+        - {name: Trace, matcherType: label, matcherRegex: trace_id, datasourceUid: traces, url: "$${__value.raw}"}
+  - name: Traces
+    uid: traces
+    type: jaeger
+    access: proxy
+    url: http://vmauth.vmauth-system.svc:8427/traces
+    editable: false
+    jsonData:
+      oauthPassThru: true
+      # From a span to the lines of all apps of the team about the same request.
+      tracesToLogsV2:
+        datasourceUid: logs
+        spanStartTimeShift: -10m
+        spanEndTimeShift: 10m
+        customQuery: true
+        query: trace_id:="$${__trace.traceId}"
   # Only for administrators: vmauth refuses it to teams, who see these alerts in the dashboard Team.
   - name: Alertmanager
     uid: alertmanager

@@ -1,0 +1,96 @@
+# The one way for apps to the traces: what otel-collector.yaml configures.
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+  namespace: victoria-traces-system
+spec:
+  selector:
+    app.kubernetes.io/name: collector
+  ports:
+    - {name: otlp-http, port: 4318, targetPort: otlp-http}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: collector
+  namespace: victoria-traces-system
+---
+# Which pod has which address, and the labels of its namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: victoria-traces-collector
+rules:
+  - apiGroups: [""]
+    resources: [namespaces, pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: victoria-traces-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: victoria-traces-collector
+subjects:
+  - kind: ServiceAccount
+    name: collector
+    namespace: victoria-traces-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+  namespace: victoria-traces-system
+spec:
+  # A budget is counted in one place, and a trace is judged as a whole.
+  replicas: 1
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: collector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: collector
+    spec:
+      serviceAccountName: collector
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: ${versions.otel-collector.server}
+          args: [--config=/etc/collector/otel-collector.yaml]
+          env:
+            - {name: GOMEMLIMIT, value: 200MiB}
+            - {name: GOMAXPROCS, value: "2"}
+          ports:
+            - {name: otlp-http, containerPort: 4318}
+            - {name: metrics, containerPort: 8888}
+            - {name: health, containerPort: 13133}
+          readinessProbe:
+            httpGet: {path: /, port: health}
+          livenessProbe:
+            httpGet: {path: /, port: health}
+            initialDelaySeconds: 30
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 320Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: config, mountPath: /etc/collector, readOnly: true}
+      volumes:
+        - name: config
+          configMap:
+            name: collector-config

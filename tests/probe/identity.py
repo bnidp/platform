@@ -1,10 +1,12 @@
 """Two servers in one that say who somebody is, over HTTPS: the discovery document and keys of an OIDC issuer, which are
-files, and as much of the API server as the bridge needs: the ServiceAccounts `team` and `viewer` of a Kargo project (charts/team)."""
+files, and as much of the API server as is asked for here: the ServiceAccounts `team` and `viewer` of a Kargo project
+(charts/team) for the bridge, and for the collector of traces the pods and namespaces, which are files too."""
 
 import http.server
 import json
 import re
 import ssl
+import threading
 from pathlib import Path
 
 FILES = Path("/files")
@@ -12,7 +14,10 @@ FILES = Path("/files")
 
 class Identity(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        path = self.path.split("?")[0]
+        path, _, query = self.path.partition("?")
+        if path in ("/api/v1/pods", "/api/v1/namespaces"):
+            self.listed(path.rsplit("/", 1)[1], query)
+            return
         account = re.fullmatch(r"/api/v1/namespaces/([a-z0-9-]+)/serviceaccounts/(team|viewer)", path)
         if account:
             status, body = self.account(account[1], account[2])
@@ -26,6 +31,21 @@ class Identity(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(body)
+
+    def listed(self, kind: str, query: str) -> None:
+        # A client that wants the list as a stream asks again without one when this is refused.
+        status = 422 if "sendInitialEvents=true" in query else 200
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        if status == 422:
+            self.wfile.write(b'{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "Invalid", "code": 422}')
+        elif "watch=true" in query:
+            # Nothing changes.
+            self.wfile.flush()
+            threading.Event().wait()
+        else:
+            self.wfile.write((FILES / f"{kind}.json").read_bytes())
 
     def account(self, team: str, name: str) -> tuple[int, bytes]:
         if self.headers["Impersonate-User"] != f"system:serviceaccount:{team}:team":

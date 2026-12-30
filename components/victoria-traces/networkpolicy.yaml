@@ -1,0 +1,67 @@
+# The port also accepts writes, without a login and for every tenant: only what is named here reaches it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: victoria-traces
+  namespace: victoria-traces-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: victoria-traces
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: collector
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: vmauth-system
+            app.kubernetes.io/name: vmauth
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: victoria-metrics
+      toPorts:
+        - ports:
+            - {port: "10428", protocol: TCP}
+  # It answers, and calls nobody.
+  egress:
+    - {}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: collector
+  namespace: victoria-traces-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: collector
+  ingress:
+    # The apps of all teams, by what charts/team puts on a namespace.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.cilium.k8s.namespace.labels.platform.bnidp.io/tenant: "true"
+            app.kubernetes.io/name: app
+      toPorts:
+        - ports:
+            - {port: "4318", protocol: TCP}
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: victoria-metrics
+      toPorts:
+        - ports:
+            - {port: "8888", protocol: TCP}
+  egress:
+    - toEntities: [kube-apiserver]
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: victoria-traces
+      toPorts:
+        - ports:
+            - {port: "10428", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}

@@ -95,6 +95,11 @@ scrape_configs:
           - alertmanager_(alerts|notifications_failed_total)
           - fluentbit_output_(dropped_records_total|errors_total|proc_records_total)
           - logs_dropped_lines_total
+          - vt_(data_size_bytes|rows_dropped_total|rows_ingested_total)
+          - otelcol_exporter_(enqueue_failed_spans|send_failed_spans)
+          - otelcol_processor_filter_spans_filtered
+          - otelcol_processor_tail_sampling_(count_traces_sampled|sampling_trace_dropped_too_early|traces_dropped_too_large)
+          - otelcol_receiver_(accepted|refused)_spans
       # The object is in the namespace it is deployed to, not in Argo CD's.
       - if: argocd_app_info
         source_labels: [dest_namespace]
@@ -106,6 +111,10 @@ scrape_configs:
         regex: httproute/([^/]+)/([^/]+)/.+
         target_label: httproute
         replacement: $2
+      # The budgets of traces are named after the namespace: <namespace>.rest.
+      - source_labels: [policy]
+        regex: (.+)[.](failed-or-slow|rest)
+        target_label: namespace
       # What is about a team's namespace has the labels that its own metrics have. Admission and the schema of the
       # catalog keep these endings for teams.
       - &team
