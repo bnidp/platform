@@ -38,6 +38,7 @@ spec:
           # release of the workflow is one more line here; drop the old one when no image needs it.
           identities:
             - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@2b8223a6d6dfe3ba9426637be5a44d44641a13c2}
+            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@7f794cf5a56936dcc185f4f607ea346b0b09e38c}
         ctlog:
           url: https://rekor.sigstore.dev
   validations:
