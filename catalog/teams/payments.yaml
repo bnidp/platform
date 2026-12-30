@@ -1,6 +1,0 @@
-team: payments
-description: Payments product team
-members:
-  - {name: carol, displayName: Carol Example, github: kubebn}
-quota: {cpu: "2", memory: 4Gi, pods: 30}
-apps: []
