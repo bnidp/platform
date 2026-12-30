@@ -287,7 +287,7 @@ When the node is full, previews give way to staging, staging to prod, and all of
 | `progressDeadlineSeconds` 600, then abort | staging, prod | pods that do not start in ten minutes go away, the version before keeps all traffic, and the Application is `Degraded` until the next version. The first version has none before it: it stays `Degraded` |
 
 One replica is enough for a rollout, not for an eviction: the only pod is gone before its successor is ready, which takes
-the time to verify the signature (10 s per container) and to start. A disruption budget would not help, it would only
+the time to verify the signature and to start. A disruption budget would not help, it would only
 stop a node from being drained. So prod has two replicas unless a team says otherwise.
 
 ### Autoscaling
