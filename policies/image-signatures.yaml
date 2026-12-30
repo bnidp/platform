@@ -32,13 +32,14 @@ spec:
   # The releases of app-release.yaml whose signatures count, by commit. Never a pattern: a fork's commit is
   # reachable through the parent repository, so any other ref can be forged. A new release of the workflow is
   # one more attestor and its name in the validation; drop the old one when no image needs it. One identity
-  # per attestor: Kyverno refuses every image when it finds two.
+  # per attestor: Kyverno refuses every image when it finds two. The newest first: a signer that does not match
+  # costs 5 s per container every time, one that matches is remembered.
   attestors:
-    - name: releaseV020
+    - name: releaseV040
       cosign:
         keyless:
           identities:
-            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@2b8223a6d6dfe3ba9426637be5a44d44641a13c2}
+            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@c0d7fbe5abb3a8917d74e5c61773caa011188d6e}
         ctlog:
           url: https://rekor.sigstore.dev
     - name: releaseV030
@@ -48,7 +49,17 @@ spec:
             - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@7f794cf5a56936dcc185f4f607ea346b0b09e38c}
         ctlog:
           url: https://rekor.sigstore.dev
+    - name: releaseV020
+      cosign:
+        keyless:
+          identities:
+            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@2b8223a6d6dfe3ba9426637be5a44d44641a13c2}
+        ctlog:
+          url: https://rekor.sigstore.dev
   validations:
     - expression: >-
-        (images.containers + images.initContainers).map(i, verifyImageSignatures(i, [attestors.releaseV020, attestors.releaseV030])).all(n, n > 0)
+        (images.containers + images.initContainers).all(i,
+        verifyImageSignatures(i, [attestors.releaseV040]) > 0
+        || verifyImageSignatures(i, [attestors.releaseV030]) > 0
+        || verifyImageSignatures(i, [attestors.releaseV020]) > 0)
       message: The image is not signed by an accepted release of bnidp/.github app-release.yaml.
