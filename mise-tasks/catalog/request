@@ -74,7 +74,8 @@ app() {
   [[ -z "$(field 'Folder in the repository')" || "${source}" == "Folder of an existing repository" ]] ||
     die "'Folder in the repository' needs the answer 'Folder of an existing repository'"
   case "${source}" in
-    "New, from go-app-template" | "New, from node-app-template" | "New, from rust-app-template")
+    "New, from dotnet-app-template" | "New, from go-app-template" | "New, from java-app-template" | \
+      "New, from node-app-template" | "New, from python-app-template" | "New, from rust-app-template")
       jq --null-input --compact-output --arg name "${name}" --arg template "${source#New, from }" '{name: $name, template: $template}'
       ;;
     "Existing repository of this name") jq --null-input --compact-output --arg name "${name}" '{name: $name}' ;;
