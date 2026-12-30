@@ -48,7 +48,14 @@ spec:
             - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@7f794cf5a56936dcc185f4f607ea346b0b09e38c}
         ctlog:
           url: https://rekor.sigstore.dev
+    - name: releaseV040
+      cosign:
+        keyless:
+          identities:
+            - {issuer: https://token.actions.githubusercontent.com, subject: https://github.com/bnidp/.github/.github/workflows/app-release.yaml@c0d7fbe5abb3a8917d74e5c61773caa011188d6e}
+        ctlog:
+          url: https://rekor.sigstore.dev
   validations:
     - expression: >-
-        (images.containers + images.initContainers).map(i, verifyImageSignatures(i, [attestors.releaseV020, attestors.releaseV030])).all(n, n > 0)
+        (images.containers + images.initContainers).map(i, verifyImageSignatures(i, [attestors.releaseV020, attestors.releaseV030, attestors.releaseV040])).all(n, n > 0)
       message: The image is not signed by an accepted release of bnidp/.github app-release.yaml.
