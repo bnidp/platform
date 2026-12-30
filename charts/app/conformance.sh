@@ -438,8 +438,13 @@ turns_unready() {
   note "after $(elapsed) ms"
 }
 check "/readyz answers 503 at once" turns_unready
+: >"$work/headers"
+status "http://$address/$unknown" >/dev/null
 check "/healthz still answers 200" equals "$(status "http://$address/healthz")" 200
 check "new requests are still served during the delay" is_2xx "$(status "${request[@]}" --data "$body" "$url")"
+# Clients that keep their connection, as the gateway and other apps do, then leave before the listener closes.
+check "meanwhile every answer has the header Connection: close" \
+  equals "$(grep --count --ignore-case $'^connection: close\r$' "$work/headers")" "$(grep --count '^HTTP/' "$work/headers")"
 scrape
 check "a 5xx is counted, and metrics are served while it drains" at_least "$(counted 'route="/readyz"' 'status="503"')" 1
 

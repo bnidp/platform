@@ -149,7 +149,7 @@ is `mise run conformance`. Who checks the rest: [production-readiness.md](produc
 | Configuration | environment variables, all required: without one the app exits with an error that names it. For each `<NAME>` the app also reads the file that `<NAME>_FILE` names, which is how secrets arrive |
 | `/healthz` | the process answers. It never asks another system, the database included |
 | `/readyz` | 200 when it may get requests, 503 from SIGTERM on |
-| SIGTERM | keeps serving for `SHUTDOWN_DELAY_SECS`, then stops listening, finishes open requests within `REQUEST_TIMEOUT_SECS`, closes idle connections and exits with 0. Both together are shorter than `terminationGracePeriodSeconds` (30 unless set) |
+| SIGTERM | keeps serving for `SHUTDOWN_DELAY_SECS`, now with `Connection: close` in every answer, so that clients that keep their connection leave before the listener does. Idle connections stay open meanwhile: a request may be on its way. Then stops listening, finishes open requests within `REQUEST_TIMEOUT_SECS`, closes idle connections and exits with 0. Both together are shorter than `terminationGracePeriodSeconds` (30 unless set) |
 | Idle connections | stay open longer than the gateway keeps them, which is an hour: who closes first can lose a request |
 | Requests | a body that is too large gets 413, one that is wrong 4xx. No answer tells language, versions or stack |
 | Memory | stays under the limit of `deploy/values.yaml` under load. A runtime with a heap must be told the limit |
