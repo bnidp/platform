@@ -50,6 +50,10 @@ jobs:
           grep --fixed-strings "'$operator'" policies/images.yaml
           grep --fixed-strings "'$postgres'" policies/images.yaml
           grep --fixed-strings "'$postgres'" policies/databases.yaml
+          barman=$(mise x -- yq 'select(.kind == "HelmRelease") | .spec.values.sidecarImage.tag' components/cloudnative-pg/barman-cloud.yaml)
+          for file in policies/images.yaml components/backup/keeper.yaml components/openbao/helmrelease.yaml components/kanidm/kanidm.yaml; do
+            grep --fixed-strings "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:$barman" "$file"
+          done
       - name: Check the Kargo extension
         working-directory: extensions/kargo
         run: |

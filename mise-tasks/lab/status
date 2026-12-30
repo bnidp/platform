@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Show what Flux deployed, unhealthy pods and memory"
+#MISE description="Show what Flux deployed, unhealthy pods, backups and memory"
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
@@ -20,4 +20,14 @@ kc --namespace crossplane-system get --output json \
   jq --raw-output '.items[] | . as $object | [.status.conditions[]? | select((.type == "Synced" or .type == "Ready") and .status != "True")]
     | select(length > 0) | "  \($object.kind)/\($object.metadata.name) \(map(.message // .reason) | join("; ") | .[0:200])"'
 echo
-docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' "${CLUSTER}-control-plane"
+echo "Backups, as the keeper saw them:"
+if status="$(kc --namespace backup-system get configmap status --output json --ignore-not-found)" && [[ -n "${status}" ]]; then
+  jq --raw-output '.data | (.checked | fromdateiso8601) as $checked
+    | "  checked \(.checked)", (.backups | split("\n")[] | "  \(.)"),
+      (if now - $checked > 300 then "  PROBLEM the keeper has not checked for \((now - $checked) / 60 | floor) minutes" else empty end),
+      (.problems | split("\n")[] | "  PROBLEM \(.)")' <<<"${status}"
+else
+  echo "  PROBLEM there are none: run mise run lab:up"
+fi
+echo
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' "${CLUSTER}-control-plane" bnidp-backup

@@ -62,6 +62,35 @@ tests:
     asserts:
       - equal: {path: 'metadata.annotations["argocd.argoproj.io/sync-options"]', value: "Prune=false,Delete=false"}
 
+  - it: archives the database of prod
+    template: database.yaml
+    documentSelector: *cluster
+    set:
+      database.postgres: {}
+    asserts:
+      - equal:
+          path: spec.plugins
+          value:
+            - {name: barman-cloud.cloudnative-pg.io, enabled: true, isWALArchiver: true, parameters: {barmanObjectName: notes-api-db}}
+
+  - it: archives the database of staging only when the team asks
+    template: database.yaml
+    documentSelector: *cluster
+    set:
+      platform.env: staging
+      database.postgres: {}
+    asserts:
+      - notExists: {path: spec.plugins}
+
+  - it: archives the database of staging when the team asks
+    template: database.yaml
+    documentSelector: *cluster
+    set:
+      platform.env: staging
+      database.postgres: {backup: true}
+    asserts:
+      - lengthEqual: {path: spec.plugins, count: 1}
+
   - it: has no database where values-<env>.yaml takes it away
     set:
       database.postgres: null

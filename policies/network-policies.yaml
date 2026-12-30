@@ -65,7 +65,11 @@ spec:
         && r.toFQDNs.all(f, f.all(k, k == 'matchName'))
         && r.?toPorts.orValue([]).size() > 0 && r.toPorts.all(p, p.?ports.orValue([]).size() > 0 && p.ports.all(q, q.port == '443')))
         || (r.all(k, k in ['toEntities', 'toPorts']) && r.?toEntities.orValue([]) == ['kube-apiserver']
-        && 'cnpg.io/cluster' in object.spec.endpointSelector.?matchLabels.orValue({})))
+        && 'cnpg.io/cluster' in object.spec.endpointSelector.?matchLabels.orValue({}))
+        || (r.all(k, k in ['toServices', 'toPorts'])
+        && r.?toServices.orValue([]) == [{'k8sService': {'serviceName': 'storage', 'namespace': 'backup-system'}}]
+        && r.?toPorts.orValue([]).size() > 0 && r.toPorts.all(p, p.?ports.orValue([]).size() > 0 && p.ports.all(q, q.port == '8443'))
+        && object.spec.endpointSelector.?matchExpressions.orValue([]).exists(e, e.key == 'cnpg.io/cluster' && e.operator == 'Exists')))
       message: >-
         Egress is allowed to pods of this namespace, the cluster's DNS, single apps of the same environment (from
-        a preview: of staging), exact host names on port 443, and for databases the API server.
+        a preview: of staging), exact host names on port 443, and for databases the API server and the backup storage.

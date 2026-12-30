@@ -145,15 +145,18 @@ database `app`.
 | Size | `storage`, 1Gi unless set. The lab's volumes cannot grow: another size later needs a new database |
 | Cost | 128Mi requested and 256Mi limit per instance, one volume; both count in the team's quota. With 5 volumes per namespace, 5 previews at a time can have a database |
 | `instances: 2` | the database survives the loss of a pod within seconds; replication is asynchronous, so the last writes can be lost. With one instance it is away while its pod restarts |
+| Backup | in prod always, in staging with `backup: true`, in a preview never. Every point of the last 14 days can be restored, and after `lab:down` and `lab:up` the database comes back by itself. It costs 64Mi requested and 256Mi limit per instance. [How](backup.md) |
 
-**There are no backups.** The data is on one disk of one node, and `lab:down` deletes it.
+The platform makes the `ObjectStore` of a database, its credentials and its daily base backup; no team can read or
+change them. A database with a backup is made only when the backup keeper has prepared an archive for it.
 
 In prod, neither removing the setting nor removing the app deletes the database: Argo CD leaves the `Cluster` and
 its network policy (`Prune=false,Delete=false`), and the setting takes them up again. A platform admin deletes
-them (`kubectl -n <team>-prod delete cluster.postgresql.cnpg.io <app>-db`). In staging the database goes with the
-setting. Removing a **team** from the catalog deletes its namespaces, and with them every database of the team.
+them (`kubectl -n <team>-prod delete cluster.postgresql.cnpg.io <app>-db`); its backups stay, and a new one starts
+from them. In staging the database goes with the
+setting. Removing a **team** from the catalog deletes its namespaces, and with them every database of the team; the backups stay.
 
-The operator has rights in the namespaces of teams only, which `platform:pack` lists from the catalog.
+The operator and its backup plugin have rights in the namespaces of teams only, which `platform:pack` lists from the catalog.
 
 ### Calls
 
@@ -260,7 +263,7 @@ stays aborted until the next version, or until a platform admin retries it
   `bnidp/.github/.github/workflows/app-release.yaml` at an exact, listed commit. Not "any ref": a
   fork's commit is reachable through the parent repository, so any ref would accept a forged workflow.
 - The one image from elsewhere is a database: pods that the CloudNativePG operator itself makes may run its image
-  and the PostgreSQL of `charts/app`, by digest, and no other pod may have a label `cnpg.io/`.
+  the plugin that makes the backups, and the PostgreSQL of `charts/app`, by digest, and no other pod may have a label `cnpg.io/`.
 - A team's network policies are those `charts/app` renders. Policy `tenant-network-policies` refuses any wider one.
 - Every chart version is pinned; Renovate moves it. Actions are pinned by SHA.
 - Every container has requests and a memory limit, no CPU limit. The Docker VM has 12 GiB.

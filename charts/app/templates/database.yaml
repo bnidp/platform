@@ -15,7 +15,7 @@
 {{- end }}
 {{- $kept := dict }}
 {{- if eq .Values.platform.env "prod" }}
-{{- /* There is no backup. Without the setting or the app, the database stays, and still answers its operator. */}}
+{{- /* Without the setting or the app, the database stays, and still answers its operator. */}}
 {{- $kept = dict "argocd.argoproj.io/sync-options" "Prune=false,Delete=false" "argocd.argoproj.io/compare-options" "IgnoreExtraneous" }}
 {{- end }}
 {{- /* Before the database is made, and until it is deleted: Argo CD deletes in the reverse order. */}}
@@ -41,6 +41,17 @@ spec:
   monitoring:
     # nothing scrapes them
     disableDefaultQueries: true
+  {{- if or (eq .Values.platform.env "prod") (and $db.backup (eq .Values.platform.env "staging")) }}
+  # The platform makes the ObjectStore, a new archive for every new database, and says in admission what the
+  # database starts from (docs/backup.md).
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      # the default: Argo CD would see a difference without it
+      enabled: true
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ $name }}-db
+  {{- end }}
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

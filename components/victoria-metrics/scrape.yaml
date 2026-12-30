@@ -1,4 +1,14 @@
 scrape_configs:
+  # backup_problem, backup_last_success_timestamp_seconds, backup_checked_timestamp_seconds
+  - job_name: backups
+    scrape_interval: 60s
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces: {names: [backup-system]}
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: metrics
+        action: keep
   - job_name: tenants
     # Short, because a canary step lasts one minute (charts/app).
     scrape_interval: 5s

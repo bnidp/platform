@@ -40,8 +40,8 @@ calls: [payments/payments-api]    # PAYMENTS_API_URL; payments-api must list thi
 internet: [api.github.com]        # port 443
 ```
 
-What each of them means, in a canary and in a preview too: [contracts.md](contracts.md#database). **There are no
-backups in this lab.**
+What each of them means, in a canary and in a preview too: [contracts.md](contracts.md#database). A
+database in prod is [backed up](backup.md); staging too with `database: {postgres: {backup: true}}`.
 
 ## What an existing app must bring
 

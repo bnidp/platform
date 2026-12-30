@@ -23,6 +23,9 @@ spec:
   chartRef:
     kind: OCIRepository
     name: cloudnative-pg
+  # The keeper and policies/databases.yaml need its kind ObjectStore before there is a database.
+  dependsOn:
+    - name: barman-cloud
   install:
     strategy:
       name: RetryOnFailure

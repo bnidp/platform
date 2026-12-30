@@ -1,0 +1,12 @@
+# Part of openbao and of kanidm: the script their pods run before the server starts, and what the keeper may do
+# in the namespace. The namespace is that of the component.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml
+configMapGenerator:
+  - name: backup-snapshot
+    files: [snapshot.py]
+# HelmRelease values and the Kanidm object name it.
+generatorOptions:
+  disableNameSuffixHash: true
