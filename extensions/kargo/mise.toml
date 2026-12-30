@@ -5,4 +5,4 @@ lockfile = true
 [tools]
 "aqua:dominikh/go-tools/staticcheck" = "2026.2.2"
 go = "1.27.5"
-node = "26.13.1"
+node = "26.15.1"
