@@ -37,7 +37,7 @@ jobs:
           mise x -- helm lint charts/app --values charts/app/tests/values-prod.yaml
           mise x -- untt charts/app
           diff <(sed -n 's/^kind: //p' charts/app/templates/*.yaml | sort -u) \
-            <(mise x -- helm template notes charts/team --values catalog/teams/notes.yaml |
+            <(mise x -- helm template team charts/team --values "$(printf '%s\n' catalog/teams/*.yaml | head -1)" |
               mise x -- yq 'select(.kind == "AppProject") | .spec.namespaceResourceWhitelist[].kind' | sort -u)
           # and Argo CD reads all of them
           diff /dev/null <(comm -23 <(sed -n 's/^kind: //p' charts/app/templates/*.yaml | sort -u) \
