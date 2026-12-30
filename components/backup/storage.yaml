@@ -1,0 +1,10 @@
+# The storage is outside the cluster. In the lab it is the container bnidp-backup; lab:up writes its address
+# in an EndpointSlice of this Service, and the endpoint and the credentials in Secret `storage`.
+apiVersion: v1
+kind: Service
+metadata:
+  name: storage
+  namespace: backup-system
+spec:
+  ports:
+    - {name: https, port: 8443, protocol: TCP}

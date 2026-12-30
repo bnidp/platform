@@ -25,10 +25,106 @@ spec:
     - expression: >-
         !object.spec.?enableSuperuserAccess.orValue(false)
         && !object.spec.exists(k, k in ['superuserSecret', 'managed', 'env', 'envFrom', 'projectedVolumeTemplate',
-        'inheritedMetadata', 'serviceAccountTemplate', 'podSecurityContext', 'securityContext', 'plugins', 'externalClusters'])
+        'inheritedMetadata', 'serviceAccountTemplate', 'podSecurityContext', 'securityContext'])
         && !object.spec.?bootstrap.?initdb.orValue({}).exists(k, k.startsWith('postInit'))
         && !object.metadata.?annotations.orValue({}).exists(k, k in ['cnpg.io/podPatch', 'cnpg.io/validation'])
       message: >-
         No superuser access, SQL as superuser (postInit*) or change to the pods of a database: superuserSecret,
         managed, env, envFrom, projectedVolumeTemplate, inheritedMetadata, serviceAccountTemplate, security
-        contexts, plugins, externalClusters and the annotations cnpg.io/podPatch and cnpg.io/validation are refused.
+        contexts and the annotations cnpg.io/podPatch and cnpg.io/validation are refused.
+    # Any other parameter could name another image, or another archive.
+    - expression: >-
+        object.spec.?plugins.orValue([]).all(p, p.name == 'barman-cloud.cloudnative-pg.io'
+        && p.all(k, k in ['name', 'enabled', 'isWALArchiver', 'parameters'])
+        && p.?parameters.orValue({}) == {'barmanObjectName': object.metadata.name})
+        && object.spec.?externalClusters.orValue([]).all(c, c.all(k, k in ['name', 'plugin'])
+        && c.?plugin.name.orValue('') == 'barman-cloud.cloudnative-pg.io'
+        && c.plugin.all(k, k in ['name', 'enabled', 'isWALArchiver', 'parameters'])
+        && c.plugin.?parameters.orValue({}).all(k, k in ['barmanObjectName', 'serverName']))
+      message: >-
+        The only plugin is barman-cloud.cloudnative-pg.io, with the ObjectStore named like the database. An
+        external cluster is an archive of the same namespace.
+---
+# A database with a backup is made only after the keeper (components/backup) has looked at its archives. An empty
+# one must neither write into the archive of the one before it, nor stand in for it unnoticed.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: tenant-database-archive
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform.bnidp.io/tenant: "true"
+    resourceRules:
+      - apiGroups: [postgresql.cnpg.io]
+        apiVersions: ["*"]
+        operations: [CREATE]
+        resources: [clusters]
+  matchConditions:
+    - name: with-backup
+      expression: object.spec.?plugins.orValue([]).size() > 0
+  variables:
+    - name: archives
+      expression: dyn(resource.List('barmancloud.cnpg.io/v1', 'objectstores', object.metadata.namespace).items)
+  validations:
+    - expression: >-
+        variables.archives.exists(a, a.metadata.name == object.metadata.name
+        && a.metadata.?annotations[?'platform.bnidp.io/archive'].orValue('') == 'free')
+      message: >-
+        The backup keeper has not prepared an archive for this database. It does within a minute, unless
+        `mise run lab:status` names a problem with it (docs/backup.md).
+---
+# What it starts from: the last backup of the database that had this name, when there is one.
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: tenant-database-restore
+spec:
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform.bnidp.io/tenant: "true"
+    resourceRules:
+      - apiGroups: [postgresql.cnpg.io]
+        apiVersions: ["*"]
+        operations: [CREATE]
+        resources: [clusters]
+  matchConditions:
+    - name: with-backup
+      expression: object.spec.?plugins.orValue([]).size() > 0
+  variables:
+    - name: sources
+      expression: >-
+        dyn(resource.List('barmancloud.cnpg.io/v1', 'objectstores', object.metadata.namespace).items)
+        .filter(a, a.metadata.name == object.metadata.name + '-restore')
+    - name: target
+      expression: >-
+        variables.sources.map(a, a.metadata.?annotations[?'platform.bnidp.io/restore-to'].orValue(''))
+        .filter(t, t != '')
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        # The operator's own defaults have put an empty database there already: `add` replaces them.
+        expression: >-
+          variables.sources.size() == 0 ? [] : [
+            JSONPatch{op: 'add', path: '/spec/externalClusters', value: dyn([{
+            'name': dyn('backup'), 'plugin': dyn({'name': dyn('barman-cloud.cloudnative-pg.io'), 'parameters': dyn({
+            'barmanObjectName': object.metadata.name + '-restore', 'serverName': string(object.metadata.name)})})}])},
+            JSONPatch{op: 'add', path: '/spec/bootstrap', value: dyn({'recovery': dyn(variables.target.size() == 0
+            ? {'source': dyn('backup'), 'database': dyn('app'), 'owner': dyn('app')}
+            : {'source': dyn('backup'), 'database': dyn('app'), 'owner': dyn('app'),
+            'recoveryTarget': dyn({'targetTime': string(variables.target[0])})})})}
+          ]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno-objectstores
+  labels:
+    rbac.kyverno.io/aggregate-to-admission-controller: "true"
+rules:
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
+    verbs: [get, list, watch]

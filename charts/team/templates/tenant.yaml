@@ -70,6 +70,42 @@ spec:
       toPorts:
         - ports:
             - {port: "53", protocol: ANY}
+{{- if ne $env "preview" }}
+---
+# Databases reach the backup storage, nothing else of the team does. The storage gives a team's credentials
+# its own bucket only.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: databases-to-backup
+  namespace: {{ $ns }}
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: cnpg.io/cluster, operator: Exists}
+  egress:
+    - toServices:
+        - k8sService: {serviceName: storage, namespace: backup-system}
+      toPorts:
+        - ports:
+            - {port: "8443", protocol: TCP}
+{{- range $role, $account := dict "backup-keeper-tenant" (dict "name" "keeper" "namespace" "backup-system") "barman-cloud-tenant" (dict "name" "barman-cloud" "namespace" "cloudnative-pg-system") }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $role }}
+  namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $role }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account.name }}
+    namespace: {{ $account.namespace }}
+{{- end }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ServiceAccount

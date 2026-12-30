@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#MISE description="Set a database back to a point in time, in place: db:restore <team>-prod/<app> 2026-12-30T14:05:00Z"
+#USAGE arg "<database>" help="<team>-prod/<app> or <team>-staging/<app>"
+#USAGE arg "<time>" help="In UTC, for example 2026-12-30T14:05:00Z"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/database.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/database.sh"
+parse_database "$@"
+app="${database%-db}"
+
+# Before anything is deleted: is there a backup for this time, and is the present state safe too? PostgreSQL finds
+# a time only when something was committed after it, which archive_changes does.
+undo="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+sleep 1
+archive="$(archive_for "${namespace}" "${database}" "${target}")" || die "no backup of ${namespace}/${database} reaches back to ${target}"
+if exists "${namespace}" "${database}"; then
+  archive_changes "${namespace}" "${database}" ||
+    die "the last changes of ${namespace}/${database} did not reach the backup storage, nothing was changed. If they may be lost, delete the database yourself and run this again: kubectl --context ${CONTEXT} -n ${namespace} delete clusters.postgresql.cnpg.io ${database} --cascade=foreground"
+fi
+echo "restoring ${namespace}/${database} from archive ${archive} to ${target}; to undo, restore to ${undo}"
+kc --namespace "${namespace}" annotate --overwrite objectstores.barmancloud.cnpg.io "${database}" "platform.bnidp.io/restore-to=${target}"
+kc --namespace "${namespace}" delete clusters.postgresql.cnpg.io "${database}" --ignore-not-found --cascade=foreground
+echo "waiting for the keeper to prepare it and for Argo CD to make it again"
+wait_healthy "${namespace}" "${database}"
+# The new database has a new password.
+kc --namespace "${namespace}" get rollouts.argoproj.io,deployments.apps --selector "app.kubernetes.io/instance=${app}" --output name |
+  while read -r workload; do
+    if [[ "${workload}" == rollout* ]]; then
+      kc --namespace "${namespace}" patch "${workload}" --type merge --patch "{\"spec\": {\"restartAt\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}}"
+    else
+      kc --namespace "${namespace}" rollout restart "${workload}"
+    fi
+  done

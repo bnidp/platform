@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-#MISE description="Delete the lab cluster and its registry; the CA and the keys in ~/.config stay"
+#MISE description="Back up, then delete the lab cluster; the backups, the CA and the keys in ~/.config stay"
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
 
+"${ROOT}/mise-tasks/backup/now" ||
+  die "the cluster stays, because what changed since the last backup would be lost. To delete it all the same: kind delete cluster --name ${CLUSTER}"
+problems="$(kc --namespace backup-system get configmap status --output jsonpath='{.data.problems}')"
+[[ -z "${problems}" ]] ||
+  die "the cluster stays, because a backup has a problem: ${problems}. To delete it all the same: kind delete cluster --name ${CLUSTER}"
 kind delete cluster --name "${CLUSTER}"

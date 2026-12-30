@@ -33,10 +33,11 @@ spec:
         + oldObject.spec.?ephemeralContainers.orValue([])).map(c, c.image)
     - name: admittedLabels
       expression: "request.operation == 'CREATE' ? {} : oldObject.metadata.?labels.orValue({})"
-    # Also in databases.yaml. The operator's image starts every instance.
+    # Also in databases.yaml. The operator's image starts every instance; the second one makes the backups.
     - name: databaseImages
       expression: >-
         ['ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e',
+        'ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0',
         'ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d']
     - name: isDatabase
       expression: >-

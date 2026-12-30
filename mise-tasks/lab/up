@@ -3,10 +3,14 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/storage.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/storage.sh"
 cd "${ROOT}"
 
 CA_DIR="${HOME}/.config/bnidp-lab/ca"
 UNSEAL_KEY="${CONFIG_DIR}/openbao-unseal.key"
+BACKUP_DIR="${CONFIG_DIR}/backup"
+BACKUP_DATA="${HOME}/.local/share/bnidp/backup"
 APP_KEY="${HOME}/.config/bnidp-lab/github-app/private-key.pem"
 
 for file in root_ca.crt intermediate_ca.crt intermediate_ca.key; do
@@ -54,7 +58,7 @@ apply_secret_inputs() {
   local apply=(apply --server-side --force-conflicts --field-manager lab-up --filename -)
   kc apply --server-side --force-conflicts --field-manager lab-up \
     --filename components/cert-manager/namespace.yaml --filename components/openbao/namespace.yaml \
-    --filename components/crossplane/namespace.yaml
+    --filename components/crossplane/namespace.yaml --filename components/backup/namespace.yaml
   cat "${CA_DIR}/intermediate_ca.crt" "${CA_DIR}/root_ca.crt" |
     kc --namespace cert-manager-system create secret tls lab-ca --cert /dev/stdin \
       --key "${CA_DIR}/intermediate_ca.key" --dry-run=client --output yaml | kc "${apply[@]}"
@@ -71,6 +75,8 @@ apply_secret_inputs() {
         privateKey: $key,
         credentials: ({owner: "bnidp", app_auth: [{id: "5075742", installation_id: "164870573", pem_file: $key}]} | tojson)
       }}' | kc "${apply[@]}"
+  storage_secret "${BACKUP_DIR}" "${CA_DIR}" | kc "${apply[@]}"
+  storage_address | kc "${apply[@]}"
   # Public: components that call Kanidm or OpenBao trust it.
   kc --namespace flux-system create configmap lab-root-ca \
     --from-literal "LAB_ROOT_CA=$(base64 <"${CA_DIR}/root_ca.crt" | tr -d '\n')" \
@@ -81,6 +87,11 @@ clusters="$(kind get clusters)"
 if ! grep --quiet --line-regexp "${CLUSTER}" <<<"${clusters}"; then
   create_cluster
 fi
+
+# After the cluster, whose Docker network it joins.
+[[ -f "${BACKUP_DIR}/encryption.key" || ! -d "${BACKUP_DATA}" ]] ||
+  die "missing ${BACKUP_DIR}/encryption.key, without which nobody can read the backups in ${BACKUP_DATA}. Put it back, or move that directory away to start without them"
+(umask 077 && storage_files "${BACKUP_DIR}" "${CA_DIR}" && start_storage "${BACKUP_DIR}" "${BACKUP_DATA}")
 
 install_release cilium
 kc wait --for=condition=Ready node --all --timeout=5m

@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keeper
+  namespace: backup-system
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backup-keeper
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backup-keeper
+    spec:
+      serviceAccountName: keeper
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keeper
+          # Barman's image: it has Python and boto3, and every node that runs a database has it already.
+          image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+          command: [/venv/bin/python3, -u, /keeper/keeper.py]
+          env:
+            - {name: NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+            - {name: TENANTS, value: "platform.bnidp.io/env in (staging,prod)"}
+            # <namespace>/<pod>, copied while they do not run
+            - {name: SERVERS, value: "openbao-system/openbao-0,kanidm-system/idm-default-0"}
+          ports:
+            - {name: metrics, containerPort: 8080}
+          # Ready means that the storage answers: OpenBao and Kanidm wait for it (clusters/lab).
+          readinessProbe:
+            httpGet: {path: /ready, port: metrics}
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {memory: 192Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: keeper, mountPath: /keeper, readOnly: true}
+            - {name: storage, mountPath: /etc/storage, readOnly: true}
+      volumes:
+        - name: keeper
+          configMap:
+            name: keeper
+        # Made by lab:up.
+        - name: storage
+          secret:
+            secretName: storage
+            defaultMode: 0440

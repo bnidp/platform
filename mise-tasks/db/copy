@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+#MISE description="Make a second database next to the running one, as it was at a time: db:copy <team>-prod/<app> 2026-12-30T14:05:00Z"
+#USAGE arg "<database>" help="<team>-prod/<app> or <team>-staging/<app>"
+#USAGE arg "<time>" help="In UTC, for example 2026-12-30T14:05:00Z"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/database.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/database.sh"
+parse_database "$@"
+copy="${database}-copy"
+! exists "${namespace}" "${copy}" ||
+  die "${namespace}/${copy} exists. Delete it first: kubectl --context ${CONTEXT} -n ${namespace} delete clusters.postgresql.cnpg.io,ciliumnetworkpolicies,objectstores.barmancloud.cnpg.io -l platform.bnidp.io/copy=${database}"
+archive="$(archive_for "${namespace}" "${database}" "${target}")" || die "no backup of ${namespace}/${database} reaches back to ${target}"
+archive_changes "${namespace}" "${database}" || die "the last changes of ${namespace}/${database} did not reach the backup storage"
+
+# The same objects under another name. The copy archives nothing, and no app reaches it.
+kc --namespace "${namespace}" get --output json clusters.postgresql.cnpg.io,ciliumnetworkpolicies,objectstores.barmancloud.cnpg.io |
+  jq --arg database "${database}" --arg copy "${copy}" --arg archive "${archive}" --arg target "${target}" '
+    def named: {apiVersion, kind, metadata: {name: $copy, namespace: .metadata.namespace, labels: {"platform.bnidp.io/copy": $database}}};
+    {apiVersion: "v1", kind: "List", items: [.items[] | select(.metadata.name == $database) |
+      if .kind == "ObjectStore" then named + {spec: (.spec | del(.retentionPolicy)
+          | .configuration.destinationPath |= sub("[0-9]+$"; $archive))}
+      elif .kind == "CiliumNetworkPolicy" then named + {spec: (.spec | del(.ingress[0]) | walk(if . == $database then $copy else . end))}
+      else named + {spec: {
+          instances: 1, imageName: .spec.imageName, enableSuperuserAccess: false, storage: .spec.storage,
+          resources: .spec.resources, postgresql: {parameters: {shared_buffers: .spec.postgresql.parameters.shared_buffers}},
+          monitoring: .spec.monitoring,
+          bootstrap: {recovery: {source: "backup", database: "app", owner: "app", recoveryTarget: {targetTime: $target}}},
+          externalClusters: [{name: "backup", plugin: {name: "barman-cloud.cloudnative-pg.io",
+            parameters: {barmanObjectName: $copy, serverName: $database}}}]}}
+      end]}' | kc apply --filename -
+wait_healthy "${namespace}" "${copy}"
+cat <<EOF
+${namespace}/${copy} is ${database} as it was at ${target}. Look into it, then delete it:
+  kubectl --context ${CONTEXT} -n ${namespace} exec -it ${copy}-1 -c postgres -- psql app
+  kubectl --context ${CONTEXT} -n ${namespace} delete clusters.postgresql.cnpg.io,ciliumnetworkpolicies,objectstores.barmancloud.cnpg.io -l platform.bnidp.io/copy=${database}
+EOF

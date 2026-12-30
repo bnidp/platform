@@ -19,6 +19,37 @@ spec:
     fsGroup: 65532
     seccompProfile:
       type: RuntimeDefault
+  # Copies the data to the backup storage, or fills an empty volume from there, while Kanidm is down. The
+  # keeper restarts the pod once a day for it. Kaniop has backups of its own, but calls them experimental
+  # and incomplete, not to be relied on.
+  initContainers:
+    - name: snapshot
+      image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+      command: [/venv/bin/python3, -u, /snapshot/snapshot.py]
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 256Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - {name: kanidm-data, mountPath: /data}
+        - {name: tmp, mountPath: /tmp}
+        - {name: snapshot, mountPath: /snapshot, readOnly: true}
+        - {name: backup-storage, mountPath: /etc/backup-storage, readOnly: true}
+  volumes:
+    - name: tmp
+      emptyDir: {}
+    - name: snapshot
+      configMap:
+        name: backup-snapshot
+    # Made by the keeper (components/backup).
+    - name: backup-storage
+      secret:
+        secretName: backup-storage
+        defaultMode: 0440
   containers:
     - name: kanidm
       securityContext:

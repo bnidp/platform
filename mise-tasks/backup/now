@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#MISE description="Back up everything that changed until now; OpenBao and Kanidm restart for it"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/database.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/database.sh"
+
+# snapshot <namespace> <pod>: they are copied before they start (components/backup/snapshot).
+snapshot() {
+  local log
+  kc --namespace "$1" delete pod "$2" --wait
+  for _ in {1..60}; do
+    if [[ "$(kc --namespace "$1" get pod "$2" --ignore-not-found --output jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" == True ]]; then
+      log="$(kc --namespace "$1" logs "$2" --container snapshot)"
+      [[ "${log}" == "copied "* ]] || die "$1 was not copied: ${log}"
+      echo "$1: ${log}"
+      return
+    fi
+    sleep 2
+  done
+  die "$1/$2 is not ready after 2 minutes"
+}
+
+databases="$(kc get clusters.postgresql.cnpg.io --all-namespaces --output json |
+  jq --raw-output '.items[] | select(.spec.plugins != null) | "\(.metadata.namespace) \(.metadata.name)"')"
+while read -r namespace database; do
+  [[ -n "${namespace}" ]] || continue
+  # kubectl exec would read the rest of the list
+  archive_changes "${namespace}" "${database}" </dev/null || die "the last changes of ${namespace}/${database} did not reach the backup storage"
+  echo "${namespace}/${database}: all changes are archived"
+done <<<"${databases}"
+snapshot openbao-system openbao-0
+snapshot kanidm-system idm-default-0

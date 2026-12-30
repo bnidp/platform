@@ -33,15 +33,21 @@ render_kargo_credential() {
     components/kargo-credentials/externalsecret.yaml
 }
 
-# watch_tenants <team>...: the operator for databases works, and has rights, in the namespaces of the teams only.
+# watch_tenants <team>...: the operator for databases works, and has rights, in the namespaces of the teams only;
+# so does its plugin for backups, except in previews, which have none.
 watch_tenants() {
-  local team namespaces=()
+  # It finds the plugin only when it watches its own namespace too.
+  local team namespaces=(cloudnative-pg-system) backed_up=()
   for team in "$@"; do
     namespaces+=("${team}-staging" "${team}-prod" "${team}-preview")
+    backed_up+=("${team}-staging" "${team}-prod")
   done
   namespaces="$(IFS=,; echo "${namespaces[*]}")" \
     yq --inplace '(select(.kind == "HelmRelease") | .spec.values.config.data.WATCH_NAMESPACE) = strenv(namespaces)' \
     "${stage}/components/cloudnative-pg/helmrelease.yaml"
+  namespaces="$(IFS=,; echo "${backed_up[*]}")" \
+    yq --inplace '(select(.kind == "HelmRelease") | .spec.values.additionalEnv[] | select(.name == "WATCH_NAMESPACE") | .value) = strenv(namespaces)' \
+    "${stage}/components/cloudnative-pg/barman-cloud.yaml"
 }
 
 # render_tenants: one file per catalog entry, and a ConfigMap that lists them. The ConfigMap also keeps

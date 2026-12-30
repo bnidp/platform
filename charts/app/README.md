@@ -43,7 +43,7 @@ internet: [api.github.com]
 | `autoscaling.hpa` | `enabled minReplicas maxReplicas metrics behavior`. The cluster has no metrics API yet, so an HPA only keeps `minReplicas` |
 | `pdb` | `minAvailable` or `maxUnavailable` (default 1), used with more than one replica |
 | `hooks.<name>` | a Job with `containers`, `backoffLimit` and `activeDeadlineSeconds`; `when: before` the workload is updated, or `after` it is healthy. It can run more than once per release, so it must be repeatable |
-| `database.postgres` | a PostgreSQL database of the app's own, in every environment: `storage` (`1Gi`), `instances` (1 to 3, default 1). `null` in `values-<env>.yaml` leaves it out there. [Database](../../docs/contracts.md#database) |
+| `database.postgres` | a PostgreSQL database of the app's own, in every environment: `storage` (`1Gi`), `instances` (1 to 3, default 1), `backup: true` (in staging too; prod always has one). `null` in `values-<env>.yaml` leaves it out there. [Database](../../docs/contracts.md#database) |
 | `calls`, `calledBy` | `<team>/<app>` this app calls, and that may call it. Both sides must say so. [Calls](../../docs/contracts.md#calls) |
 | `internet` | exact host names the app may reach on port 443. [Internet](../../docs/contracts.md#internet) |
 
