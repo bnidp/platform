@@ -11,3 +11,4 @@ quota:
 apps:
   - name: payments-api
     template: rust-app-template
+  - {name: payments-web, template: node-app-template}
