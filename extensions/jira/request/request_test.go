@@ -8,19 +8,19 @@ import (
 	"time"
 )
 
-const carol, dave = "712020:0a1b2c3d-carol", "712020:0a1b2c3d-dave0"
+const carol, dave, erin = "712020:0a1b2c3d-carol", "712020:0a1b2c3d-dave0", "712020:0a1b2c3d-erin0"
 
 func catalog() []Team {
 	return []Team{
 		{Name: "payments", Members: []Member{{Name: "carol", DisplayName: "Carol", GitHub: "carol-gh", JiraAccount: carol}},
 			Apps: []App{{Name: "ledger", Template: "go-app-template"}, {Name: "invoices", Repository: "tools", Path: "apps/invoices"}}},
-		{Name: "shop", Members: []Member{{Name: "dave", DisplayName: "Dave", JiraAccount: dave}, {Name: "erin", DisplayName: "Erin"}}},
+		{Name: "shop", Members: []Member{{Name: "dave", DisplayName: "Dave", JiraAccount: dave}, {Name: "erin", DisplayName: "Erin", Role: Viewer, JiraAccount: erin}}},
 	}
 }
 
 func newTeam(change func(*Request)) Request {
 	r := Request{Action: NewTeam, Team: "search", Description: "Search team",
-		Members: []Member{{Name: "frank", DisplayName: "Fränk Ünal", GitHub: "frank-gh", JiraAccount: "712020:frank-frank"}},
+		Members: []Member{{Name: "frank", DisplayName: "Fränk Ünal", Role: Admin, GitHub: "frank-gh", JiraAccount: "712020:frank-frank"}},
 		App:     &App{Name: "finder", Template: "go-app-template"}}
 	change(&r)
 	return r
@@ -30,6 +30,9 @@ func addApp(app App) Request { return Request{Action: AddApp, Team: "payments", 
 
 func TestCheck(t *testing.T) {
 	person := func(m Member) Request { return Request{Action: AddPerson, Team: "payments", Members: []Member{m}} }
+	role := func(name string, wanted Role) Request {
+		return Request{Action: SetRole, Team: "shop", Name: name, Role: wanted}
+	}
 	for name, test := range map[string]struct {
 		request Request
 		field   string // empty: it is valid
@@ -52,6 +55,11 @@ func TestCheck(t *testing.T) {
 		"a line break in a name":          {newTeam(func(r *Request) { r.Members[0].DisplayName = "x\ny" }), "Members"},
 		"a name that is no text in YAML":  {newTeam(func(r *Request) { r.Members[0].DisplayName = "No" }), "Members"},
 		"the same person twice":           {newTeam(func(r *Request) { r.Members = append(r.Members, r.Members[0]) }), "Members"},
+		"nobody but viewers":              {newTeam(func(r *Request) { r.Members[0].Role = Viewer }), "Members"},
+		"a person without a role":         {newTeam(func(r *Request) { r.Members[0].Role = "" }), "Members"},
+		"a role that does not exist":      {newTeam(func(r *Request) { r.Members[0].Role = "owner" }), "Members"},
+		"a team like a group":             {newTeam(func(r *Request) { r.Team = "shop-viewers" }), "Team"},
+		"a role that does not belong":     {newTeam(func(r *Request) { r.Role = Admin }), "Request"},
 		"a name that does not belong":     {newTeam(func(r *Request) { r.Name = "x" }), "Request"},
 		"an unknown action":               {Request{Action: "set-quota", Team: "shop"}, "Request"},
 
@@ -71,11 +79,18 @@ func TestCheck(t *testing.T) {
 		"no app":                          {Request{Action: AddApp, Team: "payments"}, "App"},
 		"an app of no team":               {Request{Action: AddApp, Team: "nobody", App: &App{Name: "refunds"}}, "Team"},
 
-		"a person":                      {person(Member{Name: "gina", DisplayName: "Gina"}), ""},
-		"a GitHub login of the team":    {person(Member{Name: "gina", DisplayName: "Gina", GitHub: "Carol-GH"}), "Members"},
-		"a GitHub login with a slash":   {person(Member{Name: "gina", DisplayName: "Gina", GitHub: "a/b"}), "Members"},
+		"a person":                      {person(Member{Name: "gina", DisplayName: "Gina", Role: Viewer}), ""},
+		"a GitHub login of the team":    {person(Member{Name: "gina", DisplayName: "Gina", Role: Viewer, GitHub: "Carol-GH"}), "Members"},
+		"a GitHub login with a slash":   {person(Member{Name: "gina", DisplayName: "Gina", Role: Viewer, GitHub: "a/b"}), "Members"},
 		"remove the last person":        {Request{Action: RemovePerson, Team: "payments", Name: "carol"}, "Person"},
 		"remove one of two":             {Request{Action: RemovePerson, Team: "shop", Name: "erin"}, ""},
+		"remove the last admin":         {Request{Action: RemovePerson, Team: "shop", Name: "dave"}, "Person"},
+		"a viewer becomes an admin":     {role("erin", Admin), ""},
+		"a role twice":                  {role("erin", Viewer), "Role"},
+		"an old entry is an admin":      {role("dave", Admin), "Role"},
+		"the last admin as a viewer":    {role("dave", Viewer), "Person"},
+		"a role of nobody":              {role("carol", Viewer), "Person"},
+		"a role that is not known":      {role("erin", "owner"), "Role"},
 		"remove somebody else's person": {Request{Action: RemovePerson, Team: "shop", Name: "carol"}, "Person"},
 		"remove an app":                 {Request{Action: RemoveApp, Team: "payments", Name: "ledger"}, ""},
 		"remove an app of another team": {Request{Action: RemoveApp, Team: "shop", Name: "ledger"}, "App"},
@@ -106,6 +121,9 @@ func TestNeedsApproval(t *testing.T) {
 		want    bool
 	}{
 		"a member adds an app from a template":  {addApp(template), catalog(), carol, false},
+		"a viewer does":                         {Request{Action: AddApp, Team: "shop", App: &template}, catalog(), erin, true},
+		"an admin of the same team does":        {Request{Action: AddApp, Team: "shop", App: &template}, catalog(), dave, false},
+		"an admin changes a role":               {Request{Action: SetRole, Team: "shop", Name: "erin", Role: Admin}, catalog(), dave, true},
 		"a member of another team does":         {addApp(template), catalog(), dave, true},
 		"a stranger does":                       {addApp(template), catalog(), "712020:stranger", true},
 		"nobody does":                           {addApp(template), catalog(), "", true},

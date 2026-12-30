@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/bnidp/platform/extensions/jira/request"
@@ -12,6 +13,7 @@ const (
 	crossplaneAPI = "/apis/team.github.m.upbound.io/v1alpha1/namespaces/crossplane-system/"
 	filesAPI      = "/apis/repo.github.m.upbound.io/v1alpha1/namespaces/crossplane-system/repositoryfiles/"
 	teamsAPI      = "/apis/platform.bnidp.io/v1alpha1/namespaces/crossplane-system/githubteams/"
+	groupsAPI     = "/apis/kaniop.rs/v1beta1/namespaces/kanidm-system/kanidmgroups/"
 	personsAPI    = "/apis/kaniop.rs/v1beta1/namespaces/kanidm-system/kanidmpersonaccounts/"
 	applications  = "/apis/argoproj.io/v1alpha1/namespaces/argocd-system/applications"
 	namespaces    = "/api/v1/namespaces/"
@@ -65,6 +67,47 @@ func (c cluster) allGone(ctx context.Context, paths []string) (bool, error) {
 	return true, nil
 }
 
+// inGroup tells whether a person is in a group of Kanidm, and whether Kanidm has the group as the catalog wants it.
+func (c cluster) inGroup(ctx context.Context, group, person string) (member, settled bool, err error) {
+	var object struct {
+		Metadata struct {
+			Generation int64 `json:"generation"`
+		} `json:"metadata"`
+		Spec struct {
+			Members []string `json:"members"`
+		} `json:"spec"`
+		Status struct {
+			Conditions []struct {
+				Type               string `json:"type"`
+				Status             string `json:"status"`
+				ObservedGeneration int64  `json:"observedGeneration"`
+			} `json:"conditions"`
+		} `json:"status"`
+	}
+	if err := c.api.call(ctx, "GET", groupsAPI+group, "application/json", nil, &object); err != nil {
+		return false, false, err
+	}
+	for _, condition := range object.Status.Conditions {
+		if condition.Type == "MembersUpdated" && condition.Status == "True" && condition.ObservedGeneration == object.Metadata.Generation {
+			settled = true
+		}
+	}
+	return slices.Contains(object.Spec.Members, person), settled, nil
+}
+
+// hasRole looks at both groups of the team: who is in both is an admin.
+func (c cluster) hasRole(ctx context.Context, team, person string, role request.Role) (bool, error) {
+	admin, adminsSettled, err := c.inGroup(ctx, team, person)
+	if err != nil {
+		return false, err
+	}
+	viewer, viewersSettled, err := c.inGroup(ctx, team+"-viewers", person)
+	if err != nil {
+		return false, err
+	}
+	return adminsSettled && viewersSettled && admin == (role == request.Admin) && viewer == (role == request.Viewer), nil
+}
+
 func appObjects(team string, app request.App) []string {
 	access := app.Name
 	if app.Repository != "" {
@@ -97,6 +140,8 @@ func (c cluster) done(ctx context.Context, r request.Request) (bool, error) {
 		return c.allReady(ctx, appObjects(r.Team, *r.App))
 	case request.AddPerson:
 		return c.allReady(ctx, []string{personsAPI + r.Members[0].Name})
+	case request.SetRole:
+		return c.hasRole(ctx, r.Team, r.Name, r.Role)
 	case request.RemoveApp:
 		return c.allGone(ctx, []string{applications + "/" + r.Name + "-staging", applications + "/" + r.Name + "-prod"})
 	case request.RemovePerson:

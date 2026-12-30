@@ -227,7 +227,9 @@ func (v *visit) accept(ctx context.Context, p pending) error {
 func approverHint(r request.Request) string {
 	switch {
 	case len(r.Members) > 0:
-		return "Before approving: are the people who they say, and are the GitHub logins theirs? A login gets write access."
+		return "Before approving: are the people who they say, and are the GitHub logins theirs? The login of an admin gets write access."
+	case r.Role == request.Admin:
+		return "Before approving: is this person known to the team? An admin changes everything the team has, prod included, and a GitHub login in the catalog gets write access."
 	case r.App != nil && r.App.Template == "":
 		return "Before approving: the team gets write access to a repository that exists, and with a folder also to those of other teams in it."
 	case r.Action == request.RemoveTeam:
@@ -297,7 +299,8 @@ func (v *visit) help(ctx context.Context, cause int64, wrong error) error {
 /add-app <name> existing
 /add-app <name> <repository>/<folder>
 /remove-app <name>
-/add-person <name>, <Display Name>, <GitHub login or ->, @mention
+/add-person <name>, <Display Name>, <admin or viewer>, <GitHub login or ->, @mention
+/set-role <name> <admin or viewer>
 /remove-person <name>
 /remove-team
 /reset-login: a new link for your own sign-in, which only you can see
@@ -553,6 +556,9 @@ func (v *visit) doneText(r request.Request) []jira.Node {
 		blocks = append(blocks, jira.Paragraph(jira.Link("Promotions", "https://kargo."+platform+"/project/"+r.Team), jira.Text(", "),
 			jira.Link("deployments", "https://argocd."+platform), jira.Text(", "),
 			jira.Link("what happens next", "https://github.com/"+v.config.repository+"/blob/main/docs/onboarding.md")))
+	}
+	if r.Action == request.SetRole {
+		blocks = append(blocks, jira.Paragraph(jira.Text("It counts from the next sign-in: to have it at once, sign out and in again.")))
 	}
 	if slices.ContainsFunc(r.Members, func(m request.Member) bool { return m.JiraAccount == "" }) {
 		blocks = append(blocks, jira.Paragraph(jira.Text("Who has no Jira account gets the first password from the platform team, in private.")))

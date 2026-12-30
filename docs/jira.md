@@ -8,8 +8,8 @@ installation without Jira changes the same files by pull requests ([onboarding.m
 1. `jira-service` in the cluster asks Jira every 20 seconds what changed. A laptop has no address for a webhook.
 2. It checks the ticket with the rules of `extensions/jira/request`, and shows on the ticket what would change. A
    mistake is named there; correct the field, and the ticket is read again.
-3. A member of the platform team writes `/approve`. A member of a team needs nobody for a new app from a template, or
-   to remove an app that has a repository of its own.
+3. A member of the platform team writes `/approve`. An admin of a team needs nobody for a new app from a template, or
+   to remove an app that has a repository of its own. A viewer needs an approval for everything but the own sign-in.
 4. The service signs the request and starts the workflow `catalog.yaml`. That checks signature and request again,
    opens the pull request, runs CI, merges it and starts the release.
 5. Flux and Crossplane do the rest. The service sees it in the cluster, puts the links on the ticket and closes it.
@@ -24,17 +24,19 @@ with the icon at its top right.
 | Ticket | Command, a comment of its own | Approval |
 |---|---|---|
 | Platform: new team | | platform team |
-| Platform: add app | `/add-app <name> <template>` | none for a member of the team, up to 20 apps |
+| Platform: add app | `/add-app <name> <template>` | none for an admin of the team, up to 20 apps |
 | | `/add-app <name> existing`, `/add-app <name> <repository>/<folder>` | platform team |
-| Platform: remove app | `/remove-app <name>` | none for a member of the team, unless the repository is shared |
-| Platform: add person | `/add-person <name>, <Display Name>, <GitHub login or ->, @mention` | platform team |
+| Platform: remove app | `/remove-app <name>` | none for an admin of the team, unless the repository is shared |
+| Platform: add person | `/add-person <name>, <Display Name>, <admin or viewer>, <GitHub login or ->, @mention` | platform team |
+| Platform: change role | `/set-role <name> <admin or viewer>` | platform team |
 | Platform: remove person | `/remove-person <name>` | platform team |
 | Platform: remove team | `/remove-team`, after its apps are gone | platform team |
 | | `/reset-login`: a new link for one's own sign-in | none |
 | | `/retry`, `/help` | |
 | | `/approve`, `/reject <reason>` | |
 
-The commands work on any ticket of the team, also a closed one, one request at a time. Any other comment is ignored,
+The commands work on any ticket of the team, also a closed one, one request at a time. What the
+two roles may do: [contracts.md](contracts.md#roles). A team keeps at least one admin. Any other comment is ignored,
 and one that begins with `/` is answered with the list. The status only says what the service knows: nobody else can
 change it, so moving a ticket approves nothing.
 
@@ -81,8 +83,9 @@ Needs Jira Cloud Standard or more, and an administrator of the site.
    For a token without scopes `api` is the same as `site`.
 4. **The project**: `mise run jira:setup <directory with email and api-token of an administrator> plan`, then the same
    with `apply`. It needs the right *Administer Jira* and an unscoped token, which you can revoke afterwards. It makes
-   the project, six fields, seven issue types, a screen for each, a workflow and the schemes for rights, security,
-   fields and mails, all named after the project or `Platform`. It can run again at any time, and changes nothing else on
+   the project, six fields, eight issue types, a screen for each, a workflow and the schemes for rights, security,
+   fields and mails, all named after the project or `Platform`. It can run again at any time: it adds what a new
+   version of the platform needs, like a type of ticket, and corrects the texts of the forms. It changes nothing else on
    the site. If somebody has changed the rights of the project, it changes them back: Jira itself lets its own
    apps in when the project is new, and the setup removes them. So let `plan` run now and then.
 5. **The key** that signs: `gh variable set JIRA_PUBLIC_KEY --repo bnidp/platform --body "$(mise run jira:key)"`. The

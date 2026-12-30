@@ -18,7 +18,7 @@ type Approval string
 
 const (
 	ByPlatformTeam Approval = "platform-team"
-	ByTeamMember   Approval = "team-member" // only for OwnApps
+	ByTeamMember   Approval = "team-member" // an admin of the team, only for OwnApps
 )
 
 // Order is a request that may be merged. The workflow believes it because of the signature, not because of the

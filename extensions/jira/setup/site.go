@@ -35,7 +35,7 @@ type field struct {
 var fields = []field{
 	{jira.FieldTeam, "Lower case letters, digits and dashes, 3 to 20 characters. It cannot be changed later.", "textfield", "textsearcher"},
 	{jira.FieldDescription, "Letters, digits, spaces and , . ( ) / -", "textfield", "textsearcher"},
-	{jira.FieldMembers, "One person per line: name for sign-in, Display Name, GitHub login, @mention in Jira. Whoever is mentioned gets the link for the first sign-in. To remove a person: only the name.", "textarea", "textsearcher"},
+	{jira.FieldMembers, "One person per line: name for sign-in, Display Name, admin or viewer, GitHub login or -, @mention in Jira. Whoever is mentioned gets the link for the first sign-in. To change a role: the name, admin or viewer. To remove a person: only the name.", "textarea", "textsearcher"},
 	{jira.FieldApp, "Name of the image, the host and, unless apps share it, the repository.", "textfield", "textsearcher"},
 	{jira.FieldRepository, "A new repository, or one that exists: read docs/onboarding.md first.", "select", "multiselectsearcher"},
 	{jira.FieldFolder, "Only for a repository that several apps share: demo-apps/apps/payments-api", "textfield", "textsearcher"},
@@ -52,7 +52,7 @@ type input struct {
 const (
 	helpTeam   = "The name of your team, for example: payments"
 	helpFolder = "Only for the answer 'Folder of an existing repository': the repository and the folder, for example: demo-apps/apps/invoices"
-	helpPerson = "Name for sign-in, Display Name, GitHub login or -, @mention in Jira. For example: carol, Carol Example, carol-gh, @Carol. "
+	helpPerson = "Name for sign-in, Display Name, admin or viewer, GitHub login or -, @mention in Jira. For example: carol, Carol Example, admin, carol-gh, @Carol. An admin changes what the team has, a viewer only sees it. "
 )
 
 // forms are the fields each issue type shows, below its summary.
@@ -60,7 +60,7 @@ var forms = map[string][]input{
 	"Platform: new team": {
 		{jira.FieldTeam, true, "A new name: lower case letters, digits and dashes, 3 to 20 characters. For example: payments. It cannot be changed later."},
 		{jira.FieldDescription, true, "What the team does, in a few words. For example: Payments and invoices"},
-		{jira.FieldMembers, true, helpPerson + "One person per line. Whoever is mentioned gets the link for the first sign-in."},
+		{jira.FieldMembers, true, helpPerson + "One person per line, at least one admin. Whoever is mentioned gets the link for the first sign-in."},
 		{jira.FieldApp, false, "Only if you want a first app now: its name, for example: invoices. You can add apps later."},
 		{jira.FieldRepository, false, "Only with an app: choose the template of the language you know."},
 		{jira.FieldFolder, false, helpFolder},
@@ -75,6 +75,7 @@ var forms = map[string][]input{
 	"Platform: remove app":    {{jira.FieldTeam, true, helpTeam}, {jira.FieldApp, true, "The name of the app, for example: invoices. The repository on GitHub stays."}},
 	"Platform: add person":    {{jira.FieldTeam, true, helpTeam}, {jira.FieldMembers, true, helpPerson + "One person."}},
 	"Platform: remove person": {{jira.FieldTeam, true, helpTeam}, {jira.FieldMembers, true, "Only the name for sign-in, for example: carol"}},
+	"Platform: change role":   {{jira.FieldTeam, true, helpTeam}, {jira.FieldMembers, true, "The name for sign-in and the new role, admin or viewer. For example: carol, viewer. A team keeps at least one admin."}},
 	jira.TypeLogin:            {},
 }
 
@@ -109,7 +110,9 @@ type named struct {
 	ID    any    `json:"id"`
 	Name  string `json:"name"`
 	Value string `json:"value"`
-	Scope *struct {
+	// Of a field.
+	Description string `json:"description"`
+	Scope       *struct {
 		Type string `json:"type"`
 	} `json:"scope"`
 }
@@ -204,8 +207,23 @@ func (s site) ensureFields(ctx context.Context) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := s.describeField(ctx, existing, id, f); err != nil {
+			return nil, err
+		}
 	}
 	return ids, s.ensureOptions(ctx, ids[jira.FieldRepository])
+}
+
+// describeField brings what an existing field says about itself up to date.
+func (s site) describeField(ctx context.Context, existing []named, id string, wanted field) error {
+	i := slices.IndexFunc(existing, func(f named) bool { return text(f.ID) == id })
+	if i < 0 || existing[i].Description == wanted.description {
+		return nil
+	}
+	_, err := s.ensure("description of the field", wanted.name, "", func() (string, error) {
+		return id, s.client.Call(ctx, "PUT", "/rest/api/3/field/"+id, object{"description": wanted.description}, nil)
+	})
+	return err
 }
 
 // ensureFieldScheme: Jira offers a field only in projects whose field scheme has it. Returns the number of the scheme.
@@ -349,6 +367,53 @@ func (s site) ensureTypes(ctx context.Context) (map[string]string, error) {
 	return ids, nil
 }
 
+// typesOf returns the issue types a scheme has already, from one of Jira's lists of mappings.
+func (s site) typesOf(ctx context.Context, path, parameter, scheme string) ([]string, error) {
+	var types []string
+	for {
+		var page struct {
+			Values []struct {
+				IssueType string `json:"issueTypeId"`
+			} `json:"values"`
+			IsLast bool `json:"isLast"`
+		}
+		if err := s.client.Call(ctx, "GET", fmt.Sprintf("%s?%s=%s&maxResults=50&startAt=%d", path, parameter, scheme, len(types)), nil, &page); err != nil {
+			return nil, err
+		}
+		for _, value := range page.Values {
+			types = append(types, value.IssueType)
+		}
+		if page.IsLast || len(page.Values) == 0 {
+			return types, nil
+		}
+	}
+}
+
+// ensureTypeScheme: a project offers the issue types of its scheme. One that came later is added to it.
+func (s site) ensureTypeScheme(ctx context.Context, types map[string]string) (string, error) {
+	const path = "/rest/api/3/issuetypescheme"
+	scheme, err := s.ensureListed(ctx, "issue type scheme", s.settings.Project+" requests", path,
+		object{"issueTypeIds": slices.Sorted(maps.Values(types)), "defaultIssueTypeId": types["Platform: add app"]})
+	if err != nil || scheme == "" {
+		return scheme, err
+	}
+	present, err := s.typesOf(ctx, path+"/mapping", "issueTypeSchemeId", scheme)
+	if err != nil {
+		return "", err
+	}
+	for _, name := range slices.Sorted(maps.Keys(types)) {
+		if slices.Contains(present, types[name]) {
+			continue
+		}
+		if _, err := s.ensure("issue type of the scheme", name, "", func() (string, error) {
+			return name, s.client.Call(ctx, "PUT", path+"/"+scheme+"/issuetype", object{"issueTypeIds": []string{types[name]}}, nil)
+		}); err != nil {
+			return "", err
+		}
+	}
+	return scheme, nil
+}
+
 // ensureScreen makes the form of one issue type and returns the number of its screen scheme.
 func (s site) ensureScreen(ctx context.Context, issueType string, fieldIDs map[string]string) (string, error) {
 	name := s.settings.Project + " " + issueType
@@ -403,7 +468,8 @@ func (s site) ensureScreenFields(ctx context.Context, screen, name, issueType st
 }
 
 func (s site) ensureScreens(ctx context.Context, types, fieldIDs map[string]string) (string, error) {
-	mappings := []object{}
+	const path = "/rest/api/3/issuetypescreenscheme"
+	mappings, screenOf := []object{}, map[string]string{}
 	for _, issueType := range slices.Sorted(maps.Keys(forms)) {
 		scheme, err := s.ensureScreen(ctx, issueType, fieldIDs)
 		if err != nil {
@@ -413,9 +479,28 @@ func (s site) ensureScreens(ctx context.Context, types, fieldIDs map[string]stri
 			mappings = append(mappings, object{"issueTypeId": "default", "screenSchemeId": scheme})
 		}
 		mappings = append(mappings, object{"issueTypeId": types[issueType], "screenSchemeId": scheme})
+		screenOf[issueType] = scheme
 	}
-	return s.ensureListed(ctx, "issue type screen scheme", s.settings.Project+" requests", "/rest/api/3/issuetypescreenscheme",
-		object{"issueTypeMappings": mappings})
+	all, err := s.ensureListed(ctx, "issue type screen scheme", s.settings.Project+" requests", path, object{"issueTypeMappings": mappings})
+	if err != nil || all == "" {
+		return all, err
+	}
+	present, err := s.typesOf(ctx, path+"/mapping", "issueTypeScreenSchemeId", all)
+	if err != nil {
+		return "", err
+	}
+	for _, issueType := range slices.Sorted(maps.Keys(screenOf)) {
+		if slices.Contains(present, types[issueType]) {
+			continue
+		}
+		if _, err := s.ensure("screen of the issue type", issueType, "", func() (string, error) {
+			return all, s.client.Call(ctx, "PUT", path+"/"+all+"/mapping",
+				object{"issueTypeMappings": []object{{"issueTypeId": types[issueType], "screenSchemeId": screenOf[issueType]}}}, nil)
+		}); err != nil {
+			return "", err
+		}
+	}
+	return all, nil
 }
 
 // ensureWorkflow: every status can be reached from every other one, and only the service has the right to move a
@@ -645,9 +730,7 @@ func (s site) setup(ctx context.Context, bot string) error {
 	if err != nil {
 		return err
 	}
-	typeIDs := slices.Sorted(maps.Values(types))
-	typeScheme, err := s.ensureListed(ctx, "issue type scheme", s.settings.Project+" requests", "/rest/api/3/issuetypescheme",
-		object{"issueTypeIds": typeIDs, "defaultIssueTypeId": types["Platform: add app"]})
+	typeScheme, err := s.ensureTypeScheme(ctx, types)
 	if err != nil {
 		return err
 	}

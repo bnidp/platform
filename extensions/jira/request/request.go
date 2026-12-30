@@ -19,6 +19,7 @@ const (
 	RemoveApp    Action = "remove-app"
 	AddPerson    Action = "add-person"
 	RemovePerson Action = "remove-person"
+	SetRole      Action = "set-role"
 )
 
 // Request is one change of one team.
@@ -28,7 +29,8 @@ type Request struct {
 	Description string   `json:"description,omitempty"` // new-team
 	Members     []Member `json:"members,omitempty"`     // new-team, add-person: exactly one
 	App         *App     `json:"app,omitempty"`         // new-team: optional, add-app
-	Name        string   `json:"name,omitempty"`        // remove-app: the app, remove-person: the person
+	Name        string   `json:"name,omitempty"`        // remove-app: the app, remove-person and set-role: the person
+	Role        Role     `json:"role,omitempty"`        // set-role: the new one
 }
 
 // Problem is what is wrong with a request. It names the field and the rule, and never repeats the value: it is
@@ -62,7 +64,7 @@ type pattern struct {
 // The expressions of charts/team/values.schema.json. In Go, $ is the end of the text.
 var (
 	teamName     = pattern{regexp.MustCompile(`^[a-z][a-z0-9-]{1,18}[a-z0-9]$`), "must be 3 to 20 lower case letters, digits or dashes, and begin with a letter, for example payments"}
-	reservedTeam = regexp.MustCompile(`^(default|platform)$|^kube-|-(system|staging|prod|preview)$`)
+	reservedTeam = regexp.MustCompile(`^(default|platform)$|^kube-|-(system|staging|prod|preview|viewers)$`)
 	appName      = pattern{regexp.MustCompile(`^[a-z][a-z0-9-]{1,38}[a-z0-9]$`), "must be 3 to 40 lower case letters, digits or dashes, and begin with a letter, for example invoices"}
 	reservedApp  = regexp.MustCompile(`^(platform|gitops|[a-z]+-app-template)$`)
 	folder       = pattern{regexp.MustCompile(`^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$`), "must be a repository and a folder of lower case letters, digits and dashes, for example demo-apps/apps/invoices"}
@@ -151,8 +153,15 @@ func checkApp(app App) error {
 	return nil
 }
 
+func checkRole(field string, role Role) error {
+	if role != Admin && role != Viewer {
+		return Problem{field, "the role must be admin, who may change what the team has, or viewer, who only sees it"}
+	}
+	return nil
+}
+
 func checkMember(m Member) error {
-	if err := matches("Members", m.Name, personName); err != nil {
+	if err := first(matches("Members", m.Name, personName), checkRole("Members", m.Role)); err != nil {
 		return err
 	}
 	if !displayNameAllowed(m.DisplayName) || yamlBoolean(m.DisplayName) {
@@ -214,16 +223,16 @@ func checkAppIsNew(catalog []Team, app App) error {
 
 // onlyFields refuses what does not belong to the action, so that nobody approves something that is then ignored.
 func (r Request) onlyFields() error {
-	allowed := map[Action]struct{ description, members, app, name bool }{
+	allowed := map[Action]struct{ description, members, app, name, role bool }{
 		NewTeam: {description: true, members: true, app: true}, RemoveTeam: {}, AddApp: {app: true}, RemoveApp: {name: true},
-		AddPerson: {members: true}, RemovePerson: {name: true},
+		AddPerson: {members: true}, RemovePerson: {name: true}, SetRole: {name: true, role: true},
 	}
 	fields, known := allowed[r.Action]
 	if !known {
 		return Problem{"Request", "no such kind of request"}
 	}
 	if (r.Description != "" && !fields.description) || (len(r.Members) > 0 && !fields.members) ||
-		(r.App != nil && !fields.app) || (r.Name != "" && !fields.name) {
+		(r.App != nil && !fields.app) || (r.Name != "" && !fields.name) || (r.Role != "" && !fields.role) {
 		return Problem{"Request", "has fields that do not belong to this kind of request"}
 	}
 	return nil
@@ -244,6 +253,9 @@ func Check(r Request, catalog []Team) error {
 		}
 		if err := first(matches("Description", r.Description, description), checkMembers(catalog, team, r.Members)); err != nil {
 			return err
+		}
+		if !slices.ContainsFunc(r.Members, Member.isAdmin) {
+			return Problem{"Members", "a team has at least one admin"}
 		}
 		if r.App == nil {
 			return nil
@@ -278,8 +290,22 @@ func Check(r Request, catalog []Team) error {
 		if _, found := team.member(r.Name); !found {
 			return Problem{"Person", "the team has no such person"}
 		}
-		if len(team.Members) == 1 {
-			return Problem{"Person", "a team keeps at least one person: add another one first, or remove the team"}
+		if team.onlyAdmin(r.Name) {
+			return Problem{"Person", "a team keeps at least one admin: add another one first, or remove the team"}
+		}
+	case SetRole:
+		if err := first(matches("Person", r.Name, personName), checkRole("Role", r.Role)); err != nil {
+			return err
+		}
+		member, found := team.member(r.Name)
+		if !found {
+			return Problem{"Person", "the team has no such person"}
+		}
+		if member.isAdmin() == (r.Role == Admin) {
+			return Problem{"Role", "this person has this role already"}
+		}
+		if r.Role == Viewer && team.onlyAdmin(r.Name) {
+			return Problem{"Person", "a team keeps at least one admin: make somebody else an admin first"}
 		}
 	case RemoveTeam:
 		if len(team.Apps) > 0 {
@@ -309,6 +335,9 @@ func Applied(r Request, catalog []Team) bool {
 	case RemovePerson:
 		_, found := team.member(r.Name)
 		return !found
+	case SetRole:
+		member, found := team.member(r.Name)
+		return found && member.isAdmin() == (r.Role == Admin)
 	default:
 		return false
 	}
@@ -335,6 +364,6 @@ func OwnApps(r Request, catalog []Team) bool {
 
 // NeedsApproval tells whether the platform team has to approve what this Jira account asks for.
 func NeedsApproval(r Request, catalog []Team, account string) bool {
-	_, team, found := FindPerson(catalog, account)
-	return !found || team.Name != r.Team || !OwnApps(r, catalog)
+	person, team, found := FindPerson(catalog, account)
+	return !found || team.Name != r.Team || !person.isAdmin() || !OwnApps(r, catalog)
 }

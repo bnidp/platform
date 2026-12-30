@@ -60,7 +60,7 @@ metadata:
   namespace: kanidm-system
 rules:
   - apiGroups: [kaniop.rs]
-    resources: [kanidmpersonaccounts]
+    resources: [kanidmgroups, kanidmpersonaccounts]
     verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
