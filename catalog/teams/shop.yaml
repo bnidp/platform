@@ -7,3 +7,4 @@ apps:
   - {name: storefront, repository: demo-apps, path: apps/storefront}
   - {name: catalog, repository: demo-apps, path: apps/catalog}
   - {name: orders, repository: demo-apps, path: apps/orders}
+  - {name: probe-jira, template: go-app-template}
