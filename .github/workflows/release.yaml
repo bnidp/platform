@@ -3,9 +3,9 @@ name: Release
 # Publishes the platform for the cluster. The signature is made in this repository's own job on main:
 # Flux checks only issuer and subject, so a reusable workflow or a branch must never be able to sign.
 #
-# The image of extensions/kargo goes into the same, public package as kargo-bridge-<commit>, where <commit> is
-# the last one that changed it: an image is built once, and an unrelated merge restarts nothing. `publish`
-# writes its digest into the artifact, so git never holds one and nobody copies it.
+# The images of extensions/ go into the same, public package as kargo-bridge-<commit> and jira-service-<commit>,
+# where <commit> is the last one that changed it: an image is built once, and an unrelated merge restarts nothing.
+# `publish` writes the digests into the artifact, so git never holds one and nobody copies it.
 
 on:
   push:
@@ -20,6 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Which images does this commit want, and which of them do not exist yet?
   image-find:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -28,39 +29,44 @@ jobs:
       contents: read
       packages: read # does the image exist already?
     outputs:
-      tag: ${{ steps.find.outputs.tag }}
-      digest: ${{ steps.find.outputs.digest }}
+      wanted: ${{ steps.find.outputs.wanted }} # [{name, directory, tag}]
+      missing: ${{ steps.find.outputs.missing }} # those of them to build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # the last commit that changed the extension
+          fetch-depth: 0 # the last commit that changed an extension
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Look for the image of this version of the extension
+      - name: Look for the images of this version
         id: find
         run: |
           set -euo pipefail
-          tag="kargo-bridge-$(git log -1 --format=%H -- extensions/kargo)"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if digest=$(docker buildx imagetools inspect "ghcr.io/bnidp/platform:$tag" --format '{{.Manifest.Digest}}' 2> "$RUNNER_TEMP/error"); then
-            echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          else
-            grep -q 'not found' "$RUNNER_TEMP/error" || { echo "::error::cannot tell whether $tag exists: $(<"$RUNNER_TEMP/error")"; exit 1; }
-          fi
+          wanted='[]' missing='[]'
+          for image in kargo-bridge:kargo jira-service:jira; do
+            directory="extensions/${image#*:}"
+            tag="${image%:*}-$(git log -1 --format=%H -- "$directory")"
+            entry=$(jq --null-input --compact-output --arg name "${image%:*}" --arg directory "$directory" --arg tag "$tag" '{$name, $directory, $tag}')
+            wanted=$(jq --compact-output --argjson entry "$entry" '. + [$entry]' <<< "$wanted")
+            if ! docker buildx imagetools inspect "ghcr.io/bnidp/platform:$tag" > /dev/null 2> "$RUNNER_TEMP/error"; then
+              grep -q 'not found' "$RUNNER_TEMP/error" || { echo "::error::cannot tell whether $tag exists: $(<"$RUNNER_TEMP/error")"; exit 1; }
+              missing=$(jq --compact-output --argjson entry "$entry" '. + [$entry]' <<< "$missing")
+            fi
+          done
+          echo "wanted=$wanted" >> "$GITHUB_OUTPUT"
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
 
   image-build:
     needs: image-find
-    if: needs.image-find.outputs.digest == ''
+    if: needs.image-find.outputs.missing != '[]'
     strategy:
       matrix:
-        include:
-          - {arch: amd64, runner: ubuntu-24.04}
-          - {arch: arm64, runner: ubuntu-24.04-arm}
-    runs-on: ${{ matrix.runner }}
+        image: ${{ fromJson(needs.image-find.outputs.missing) }}
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -79,8 +85,8 @@ jobs:
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: extensions/kargo
-          file: extensions/kargo/Containerfile
+          context: ${{ matrix.image.directory }}
+          file: ${{ matrix.image.directory }}/Containerfile
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=ghcr.io/bnidp/platform,push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max,version=v1
@@ -95,7 +101,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digest-${{ matrix.arch }}
+          name: digest-${{ matrix.image.name }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/digest-${{ matrix.arch }}
           retention-days: 1
           if-no-files-found: error
@@ -103,21 +109,24 @@ jobs:
   # The tag appears last, so an image with it was scanned and signed.
   image-release:
     needs: [image-find, image-build]
+    strategy:
+      matrix:
+        image: ${{ fromJson(needs.image-find.outputs.missing) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       packages: write # signature and tag
       id-token: write # keyless cosign
-    outputs:
-      digest: ${{ steps.index.outputs.digest }}
     env:
       IMAGE: ghcr.io/bnidp/platform
+      NAME: ${{ matrix.image.name }}
+      TAG: ${{ matrix.image.tag }}
       # Renovate keeps this current (custom manager of the org preset).
       GRYPE_VERSION: v0.124.0
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: digest-*
+          pattern: digest-${{ matrix.image.name }}-*
           merge-multiple: true
           path: ${{ runner.temp }}/digests
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -138,7 +147,7 @@ jobs:
           for arch in amd64 arm64; do
             refs+=("${IMAGE}@$(<"$RUNNER_TEMP/digests/digest-${arch}")")
           done
-          build="${IMAGE}:kargo-bridge-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          build="${IMAGE}:${NAME}-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker buildx imagetools create --tag "$build" "${refs[@]}"
           digest=$(docker buildx imagetools inspect "$build" --format '{{.Manifest.Digest}}')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::unexpected index digest '$digest'"; exit 1; }
@@ -155,11 +164,10 @@ jobs:
         env:
           GRYPE: ${{ steps.grype.outputs.cmd }}
           DIGEST: ${{ steps.index.outputs.digest }}
-          TAG: ${{ needs.image-find.outputs.tag }}
 
   publish:
     needs: [image-find, image-release]
-    # Also when the image exists and the two jobs before were skipped, but never after a failure.
+    # Also when the images exist and the two jobs before were skipped, but never after a failure.
     if: ${{ !failure() && !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -169,8 +177,7 @@ jobs:
       id-token: write # keyless cosign
     env:
       ARTIFACT: ghcr.io/bnidp/platform
-      BRIDGE_TAG: ${{ needs.image-find.outputs.tag }}
-      BRIDGE_DIGEST: ${{ needs.image-find.outputs.digest || needs.image-release.outputs.digest }}
+      IMAGES: ${{ needs.image-find.outputs.wanted }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,10 +198,18 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/stage"
           mise run platform:pack "$RUNNER_TEMP/stage"
-          mise x -- cosign verify "${ARTIFACT}@${BRIDGE_DIGEST}" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yaml@refs/heads/main" > /dev/null
-          mise run platform:pin-bridge "$RUNNER_TEMP/stage" "${BRIDGE_TAG}@${BRIDGE_DIGEST}"
+          # Read first: a loop would go on after a failed jq, and publish without a digest.
+          tags=$(mise x -- jq -er '.[].tag' <<< "$IMAGES")
+          for tag in $tags; do
+            digest=$(docker buildx imagetools inspect "${ARTIFACT}:${tag}" --format '{{.Manifest.Digest}}')
+            mise x -- cosign verify "${ARTIFACT}@${digest}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yaml@refs/heads/main" > /dev/null
+            mise run platform:pin-image "$RUNNER_TEMP/stage" "${tag}@${digest}"
+          done
+          if grep --recursive --extended-regexp 'platform:[a-z-]+-unreleased$' "$RUNNER_TEMP/stage"; then
+            echo "::error::an image of extensions/ is not pinned"; exit 1
+          fi
           digest=$(mise x -- flux push artifact "oci://${ARTIFACT}:${GITHUB_SHA}" \
             --path "$RUNNER_TEMP/stage" --source "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --revision "main@sha1:${GITHUB_SHA}" --output json | mise x -- jq -er .digest)

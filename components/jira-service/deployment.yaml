@@ -1,0 +1,88 @@
+# Turns tickets of Jira into changes of the catalog (extensions/jira, docs/jira.md). It polls Jira, because the
+# cluster has no public address, and keeps nothing: what it knows of a ticket is on the ticket, signed.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jira-service
+  namespace: jira-service-system
+spec:
+  replicas: 1
+  # One at a time. Two would do nothing wrong, but could answer twice.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jira-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jira-service
+      annotations:
+        # Another account or token starts a new pod.
+        platform.bnidp.io/credentials: "${CREDENTIALS_DIGEST}"
+    spec:
+      serviceAccountName: jira-service
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: jira-service
+          # release.yaml replaces the tag with the released one and its digest.
+          image: ghcr.io/bnidp/platform:jira-service-unreleased
+          # Kustomize drops these quotes before Flux fills in the values: none may look like a number or a boolean.
+          env:
+            - {name: JIRA_SITE, value: "${JIRA_SITE}"}
+            - {name: JIRA_API, value: "${JIRA_API}"}
+            - {name: JIRA_PROJECT, value: "${JIRA_PROJECT}"}
+            - {name: JIRA_APPROVER_GROUP, value: "${JIRA_APPROVER_GROUP}"}
+            - {name: OWN_REQUESTS, value: "${OWN_REQUESTS}"}
+            - {name: POLL_INTERVAL, value: 20s}
+            - {name: LISTEN_ADDRESS, value: ":9090"}
+            - {name: CREDENTIALS_DIRECTORY, value: /etc/jira-service/jira}
+            - {name: CATALOG_FILE, value: /etc/jira-service/catalog/catalog.json}
+            - {name: PLATFORM_REPOSITORY, value: bnidp/platform}
+            - {name: GITHUB_API_URL, value: https://api.github.com}
+            - {name: GITHUB_TOKEN_FILE, value: /etc/jira-service/github/token}
+            - {name: KANIDM_URL, value: https://idm.kanidm-system.svc:8443}
+            - {name: KANIDM_TOKEN_FILE, value: /etc/jira-service/kanidm/token}
+            - {name: KANIDM_CA_FILE, value: /etc/jira-service/ca/ca.crt}
+            - {name: SIGN_IN_URL, value: https://idm.lab.localhost}
+            - {name: KUBERNETES_URL, value: https://kubernetes.default.svc}
+            - {name: KUBERNETES_CA_FILE, value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt}
+            - {name: KUBERNETES_TOKEN_FILE, value: /var/run/secrets/kubernetes.io/serviceaccount/token}
+            - {name: BASE_DOMAIN, value: lab.localhost}
+            - {name: GOMEMLIMIT, value: 48MiB}
+          ports:
+            - {name: metrics, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /healthz, port: metrics}
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: jira, mountPath: /etc/jira-service/jira, readOnly: true}
+            - {name: github, mountPath: /etc/jira-service/github, readOnly: true}
+            - {name: kanidm, mountPath: /etc/jira-service/kanidm, readOnly: true}
+            - {name: catalog, mountPath: /etc/jira-service/catalog, readOnly: true}
+            - {name: ca, mountPath: /etc/jira-service/ca, readOnly: true}
+      volumes:
+        # Made by lab:up: email, api-token, signing-key.
+        - name: jira
+          secret: {secretName: jira-service, defaultMode: 0440}
+        - name: github
+          secret: {secretName: jira-service-github, defaultMode: 0440}
+        - name: kanidm
+          secret: {secretName: jira-service-kanidm, defaultMode: 0440}
+        - name: catalog
+          configMap: {name: jira-service-catalog}
+        - name: ca
+          configMap: {name: lab-root-ca}

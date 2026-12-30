@@ -59,7 +59,7 @@ reference. Text from Kargo is never HTML, and links lead only to `https://github
 
 A merge to `main` that changes `extensions/kargo` builds one image with the bridge and the UI for both architectures,
 scans and signs it, and pushes it as `ghcr.io/bnidp/platform:kargo-bridge-<commit>`: that package is public
-already. `platform:pin-bridge` writes its digest into the artifact for Flux, so no digest is in git. The tag `latest`
+already. `platform:pin-image` writes its digest into the artifact for Flux, so no digest is in git. The tag `latest`
 stays with the artifact. Argo CD's server mounts the UI from the image (an image volume; proven on Kubernetes 1.37 with containerd 2.3).
 
 ## Upgrades

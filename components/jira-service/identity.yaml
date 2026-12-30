@@ -1,0 +1,33 @@
+# The account that makes links for a sign-in. Kanidm's service desk is the smallest role that can: it resets the
+# credentials of every person who has no high privilege. It cannot read them, nor change people and groups.
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmServiceAccount
+metadata:
+  name: jira-service
+  namespace: jira-service-system
+spec:
+  kanidmRef:
+    name: idm
+    namespace: kanidm-system
+  serviceAccountAttributes:
+    displayname: Jira service
+    entryManagedBy: idm_admins
+  # A new token every month; the service reads the file again for every call.
+  apiTokenRotation: {enabled: true, periodDays: 30}
+  apiTokens:
+    - {label: jira-service, purpose: readwrite, secretName: jira-service-kanidm}
+---
+# A group that Kanidm brings along, empty. Whoever is in it has high privilege, and nobody in the service desk can
+# reset those. That is why `platform` is here too: without it the service could become an administrator of the platform.
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmGroup
+metadata:
+  name: service-desk
+  namespace: kanidm-system
+spec:
+  kanidmRef:
+    name: idm
+  kanidmName: idm_service_desk
+  members:
+    - jira-service
+    - platform

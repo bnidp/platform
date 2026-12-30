@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Make the key that signs what the Jira service orders, if there is none, and print its public half: jira:key"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+[[ $# -eq 0 ]] || die "usage: mise run jira:key"
+[[ -d "${JIRA_DIR}" ]] || die "missing ${JIRA_DIR}: see docs/jira.md"
+if [[ ! -f "${JIRA_DIR}/signing-key" ]]; then
+  (umask 077 && openssl genpkey -algorithm ed25519 -out "${JIRA_DIR}/signing-key")
+fi
+# The last 32 bytes of the DER form are the key itself.
+openssl pkey -in "${JIRA_DIR}/signing-key" -pubout -outform DER | tail -c 32 | base64

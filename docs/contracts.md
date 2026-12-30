@@ -59,8 +59,8 @@ A component with a Helm chart has its settings in `components/<name>/values.yaml
 
 ## Catalog: `catalog/teams/<team>.yaml`
 
-This file is the values file of `charts/team` and `charts/github`. People do not write it: an
-[onboarding issue](onboarding.md) does.
+This file is the values file of `charts/team` and `charts/github`. People do not write it: a
+[ticket in Jira](jira.md) or an [onboarding issue](onboarding.md) does.
 
 ```yaml
 team: notes                 # ^[a-z][a-z0-9-]{1,18}[a-z0-9]$, equals the file name; platform
@@ -162,6 +162,31 @@ the catalog. External Secrets also makes the token of the step `adopt` from it: 
 team can read any of them. The App administers every repository of the organization, so whoever
 holds the key, or controls the provider, controls the organization's repositories and with them what the
 cluster runs.
+
+## Jira
+
+[How it works](jira.md). A person is an Atlassian account ID, never a name: `jira:` in the catalog says which one. The
+text of a ticket is hostile everywhere: the service compares it with patterns, answers without repeating it, and logs
+none of it.
+
+Whoever merges in `platform` controls the cluster, so the service cannot. It starts one workflow, with a token of the
+GitHub App for this repository that lasts an hour. The workflow believes a signature (Ed25519), not the token: the
+private key is only in the cluster and with the owner, the public one is the variable `JIRA_PUBLIC_KEY`. An order is
+valid for an hour, changes `catalog/teams` only, and is checked again by the same code.
+
+| Somebody has | Can | Cannot |
+|---|---|---|
+| an account in Jira | write tickets and comments. Many wrong commands get one answer, and nothing is ordered without approval | approve; see a sign-in ticket; change a status |
+| the account of a team's member | add apps from templates (up to 20) and remove apps of that team without anybody, **prod included**; take over that person's sign-in with `/reset-login` | touch another team, an existing repository or people |
+| the account of an approver | **approve every request**, so also give a GitHub login write access to the repository of any app, and with it release that app | approve their own, where `OWN_REQUESTS` is `refused`. Approve what was changed after it was shown: a changed request is shown again |
+| the right to edit tickets | break a ticket: the state on it is signed, for this ticket | forge an approval, or move one to another request by putting an old state back: the comments of the service show that it is old, and the request is shown again. A command that somebody else edited does not count |
+| the Jira token | read every ticket the account sees, **sign-in links that nobody has used yet included**; write false answers. With the account of a person, as in this lab: approve as that person | sign an order |
+| the GitHub token | start, stop, repeat and disable workflows here: releases stand still, or `main` is published once more | order anything, write, merge. Repeating an order of the last hour fails, because it is done |
+| the Kanidm token | reset the sign-in of **every member of a team** | that of a platform admin: they have high privilege, because they are in the same role (`components/jira-service/identity.yaml`). Read credentials, change people or groups |
+| the pod, or its Secret with the key | all of the three, and **order every change of the catalog** without anybody: the same as an approver. Every one is a merged pull request, and another one undoes it | change the platform itself or `gitops`, or read a Secret of another namespace |
+| the right to change variables of this repository, or administer the App | replace the public key: they control the organization anyway | |
+
+What only Jira holds, Jira's administrators can break: they can join the group that approves. Jira's audit log shows it.
 
 ## App repository
 

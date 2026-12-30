@@ -1,0 +1,98 @@
+# The service looks whether what the catalog says is there. It changes nothing in the cluster and reads no Secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jira-service
+  namespace: jira-service-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: jira-service
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: jira-service
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: jira-service
+subjects:
+  - {kind: ServiceAccount, name: jira-service, namespace: jira-service-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jira-service
+  namespace: crossplane-system
+rules:
+  - apiGroups: [platform.bnidp.io]
+    resources: [githubteams]
+    verbs: [get]
+  - apiGroups: [team.github.m.upbound.io]
+    resources: [teamrepositories]
+    verbs: [get]
+  - apiGroups: [repo.github.m.upbound.io]
+    resources: [repositoryfiles]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jira-service
+  namespace: crossplane-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jira-service
+subjects:
+  - {kind: ServiceAccount, name: jira-service, namespace: jira-service-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jira-service
+  namespace: kanidm-system
+rules:
+  - apiGroups: [kaniop.rs]
+    resources: [kanidmpersonaccounts]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jira-service
+  namespace: kanidm-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jira-service
+subjects:
+  - {kind: ServiceAccount, name: jira-service, namespace: jira-service-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jira-service
+  namespace: argocd-system
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jira-service
+  namespace: argocd-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jira-service
+subjects:
+  - {kind: ServiceAccount, name: jira-service, namespace: jira-service-system}

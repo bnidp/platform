@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - components.yaml
+  - jira-service.yaml
 patches:
   # What every component Kustomization has in common.
   - target:

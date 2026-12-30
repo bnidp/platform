@@ -81,7 +81,9 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/stage"
           mise run platform:pack "$RUNNER_TEMP/stage"
-          mise run platform:pin-bridge "$RUNNER_TEMP/stage" "kargo-bridge-ci@sha256:$(printf '0%.0s' {1..64})"
+          for image in kargo-bridge jira-service; do
+            mise run platform:pin-image "$RUNNER_TEMP/stage" "$image-ci@sha256:$(printf '0%.0s' {1..64})"
+          done
           find "$RUNNER_TEMP/stage" -name kustomization.yaml -printf '%h\n' | while read -r dir; do
             mise x -- kubectl kustomize "$dir" > /dev/null || { echo "::error::$dir does not build"; exit 1; }
           done

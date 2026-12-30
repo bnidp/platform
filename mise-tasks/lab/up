@@ -96,6 +96,35 @@ apply_secret_inputs() {
     kubectl label --local --filename - reconcile.fluxcd.io/watch=Enabled --output yaml | kc "${apply[@]}"
 }
 
+# apply_jira: settings and credentials of the Jira service, for an installation that uses Jira (docs/jira.md).
+apply_jira() {
+  local file settings credentials apply=(apply --server-side --force-conflicts --field-manager lab-up --filename -)
+  if [[ ! -f "${JIRA_DIR}/settings.json" ]]; then
+    echo "no ${JIRA_DIR}/settings.json: requests come from the forms on GitHub, not from Jira"
+    return
+  fi
+  for file in email api-token signing-key; do
+    [[ -s "${JIRA_DIR}/${file}" ]] || die "missing ${JIRA_DIR}/${file}: docs/jira.md says how to make it"
+  done
+  # The same rules as in extensions/jira/jira/names.go, because these values end up in YAML.
+  settings="$(jq --exit-status --compact-output '
+    if (keys == ["api", "approverGroup", "project", "site"])
+      and (.site | test("^https://[a-z0-9][a-z0-9-]*\\.atlassian\\.net$"))
+      and (.api == .site or (.api | test("^https://api\\.atlassian\\.com/ex/jira/[0-9a-f-]{36}$")))
+      and (.project | test("^[A-Z][A-Z0-9]{1,9}$")) and (.approverGroup | test("^[A-Za-z][A-Za-z0-9 ._-]{0,99}$"))
+    then . + {host: (.api | ltrimstr("https://") | split("/")[0])} else error("not as docs/jira.md describes it") end' \
+    "${JIRA_DIR}/settings.json")" || die "${JIRA_DIR}/settings.json is wrong"
+  # Only its digest is where more people can see it: the pod starts again when a file has changed.
+  credentials="sha256-$(cat "${JIRA_DIR}/email" "${JIRA_DIR}/api-token" "${JIRA_DIR}/signing-key" | openssl dgst -sha256 -r | cut -c1-16)"
+  kc apply --server-side --force-conflicts --field-manager lab-up --filename components/jira-service/namespace.yaml
+  kc --namespace jira-service-system create secret generic jira-service --from-file "${JIRA_DIR}/email" \
+    --from-file "${JIRA_DIR}/api-token" --from-file "${JIRA_DIR}/signing-key" --dry-run=client --output yaml | kc "${apply[@]}"
+  jq --arg digest "${credentials}" '{
+      apiVersion: "fluxcd.controlplane.io/v1", kind: "ResourceSetInputProvider",
+      metadata: {name: "jira-service", namespace: "flux-system", labels: {"platform.bnidp.io/component": "jira-service"}},
+      spec: {type: "Static", defaultValues: (. + {credentialsDigest: $digest})}}' <<<"${settings}" | kc "${apply[@]}"
+}
+
 clusters="$(kind get clusters)"
 if ! grep --quiet --line-regexp "${CLUSTER}" <<<"${clusters}"; then
   create_cluster
@@ -116,6 +145,7 @@ apply_secret_inputs
 kc apply --server-side --force-conflicts --field-manager lab-up --filename "${stage}/clusters/lab/flux-instance.yaml"
 kc --namespace flux-system wait --for=condition=Ready fluxinstance/flux --timeout=5m
 kc apply --server-side --force-conflicts --field-manager lab-up --kustomize "${stage}/clusters/lab"
+apply_jira
 
 echo "waiting for Flux to deploy the platform (follow it with: mise run lab:status)"
 # `platform` creates the others.
