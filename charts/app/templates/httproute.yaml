@@ -20,6 +20,11 @@ spec:
   rules:
     - matches:
         - path: {type: PathPrefix, value: /}
+      filters:
+        # A trace starts here. Whoever sends a request from outside does not choose its ID, or whose trace it is part of.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [traceparent, tracestate, baggage]
       backendRefs:
         # weight 100/0 is only the starting point: Argo Rollouts owns the weights afterwards
         - group: ""

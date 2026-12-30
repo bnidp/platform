@@ -78,11 +78,13 @@ tests:
           - {path: /data, persistence: data}
     asserts:
       - template: rollout.yaml
-        equal:
+        contains:
           path: spec.template.spec.containers[0].env
-          value:
-            - {name: LEVEL, valueFrom: {configMapKeyRef: {name: notes-api-settings, key: level}}}
-            - {name: PLAIN, value: "1"}
+          content: {name: LEVEL, valueFrom: {configMapKeyRef: {name: notes-api-settings, key: level}}}
+      - template: rollout.yaml
+        contains: {path: "spec.template.spec.containers[0].env", content: {name: PLAIN, value: "1"}}
+      - template: rollout.yaml
+        notExists: {path: "spec.template.spec.containers[0].env[?(@.name == 'REMOVED')]"}
       - template: rollout.yaml
         equal: {path: "spec.template.spec.containers[0].envFrom", value: [{configMapRef: {name: notes-api-settings}}]}
       - template: rollout.yaml
@@ -243,7 +245,7 @@ tests:
       config.externalSecrets.db: {data: [{secretKey: password, remoteRef: {key: db, property: password}}]}
       containers.app.env.DB_PASSWORD: {secretFile: {name: db, key: password}}
     asserts:
-      - equal: {path: "spec.template.spec.containers[0].env", value: [{name: DB_PASSWORD_FILE, value: /run/secrets/db/password}]}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: DB_PASSWORD_FILE, value: /run/secrets/db/password}}
       - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: secret-db, mountPath: /run/secrets/db, readOnly: true}}
       - contains: {path: spec.template.spec.volumes, content: {name: secret-db, secret: {secretName: notes-api-db}}}
 
@@ -283,8 +285,9 @@ tests:
         hasDocuments: {count: 0}
       - template: httproute.yaml
         hasDocuments: {count: 0}
+      # of the traces
       - template: networkpolicy.yaml
-        hasDocuments: {count: 0}
+        hasDocuments: {count: 1}
 
   - it: runs a CronJob
     set:
@@ -307,7 +310,34 @@ tests:
         hasDocuments: {count: 0}
       - template: httproute.yaml
         hasDocuments: {count: 0}
+      # of the traces
       - template: networkpolicy.yaml
-        hasDocuments: {count: 0}
+        hasDocuments: {count: 1}
       - template: pdb.yaml
         hasDocuments: {count: 0}
+
+  # An app that uses no SDK of OpenTelemetry ignores all of it.
+  - it: tells every app where its spans go, opens the one way there, and lets nobody outside continue a trace
+    asserts:
+      - template: rollout.yaml
+        equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            # Before what refers to it.
+            - {name: K8S_POD_UID, valueFrom: {fieldRef: {fieldPath: metadata.uid}}}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://collector.victoria-traces-system.svc:4318"}
+            - {name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf}
+            - {name: OTEL_LOGS_EXPORTER, value: none}
+            - {name: OTEL_METRICS_EXPORTER, value: none}
+            - {name: OTEL_PROPAGATORS, value: tracecontext}
+            - {name: OTEL_RESOURCE_ATTRIBUTES, value: "k8s.pod.uid=$(K8S_POD_UID),service.version=v1.2.3"}
+            - {name: OTEL_TRACES_SAMPLER, value: always_on}
+      - template: networkpolicy.yaml
+        documentSelector: {path: metadata.name, value: notes-api-traces}
+        equal:
+          path: spec.egress
+          value:
+            - toEndpoints: [{matchLabels: {k8s:io.kubernetes.pod.namespace: victoria-traces-system, app.kubernetes.io/name: collector}}]
+              toPorts: [{ports: [{port: "4318", protocol: TCP}]}]
+      - template: httproute.yaml
+        equal: {path: "spec.rules[0].filters[0].requestHeaderModifier.remove", value: [traceparent, tracestate, baggage]}

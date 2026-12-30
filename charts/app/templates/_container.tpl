@@ -66,7 +66,7 @@ The object name of an entry of config.configMaps, config.externalSecrets or pers
 
 {{/*
 Variables the platform sets, as a JSON list: the database for the app and its hooks, and with "calls" the
-URLs of the apps it calls: (dict "root" $ "calls" <bool>)
+URLs of the apps it calls, and where its spans go: (dict "root" $ "calls" <bool>)
 */}}
 {{- define "app.platformEnv" -}}
 {{- $root := .root -}}
@@ -80,6 +80,28 @@ URLs of the apps it calls: (dict "root" $ "calls" <bool>)
 {{- $url := printf "http://%s-stable.%s-%s.svc" (base .) (dir .) (include "app.callEnv" $root) -}}
 {{- $env = append $env (dict "name" (printf "%s_URL" (base . | upper | replace "-" "_")) "value" $url) -}}
 {{- end -}}
+{{- $env = concat $env (include "app.traceEnv" $root | fromJsonArray) -}}
+{{- end -}}
+{{- toJson $env -}}
+{{- end }}
+
+{{/*
+What every SDK of OpenTelemetry reads by itself, as a JSON list; an app without one sends nothing. Spans only: metrics are
+scraped and logs collected. The collector believes nothing that an app says about itself, but wants the UID of its pod.
+Every span is sent, also when a caller says that its trace is not kept: the collector decides. Of the context only the IDs
+go along with a call, because the next app may be another team's.
+*/}}
+{{- define "app.traceEnv" -}}
+{{- $env := list (dict "name" "K8S_POD_UID" "valueFrom" (dict "fieldRef" (dict "fieldPath" "metadata.uid"))) -}}
+{{- range $name, $value := dict
+  "OTEL_EXPORTER_OTLP_ENDPOINT" "http://collector.victoria-traces-system.svc:4318"
+  "OTEL_EXPORTER_OTLP_PROTOCOL" "http/protobuf"
+  "OTEL_LOGS_EXPORTER" "none"
+  "OTEL_METRICS_EXPORTER" "none"
+  "OTEL_PROPAGATORS" "tracecontext"
+  "OTEL_RESOURCE_ATTRIBUTES" (printf "k8s.pod.uid=$(K8S_POD_UID),service.version=%s" .Values.platform.version)
+  "OTEL_TRACES_SAMPLER" "always_on" -}}
+{{- $env = append $env (dict "name" $name "value" $value) -}}
 {{- end -}}
 {{- toJson $env -}}
 {{- end }}
@@ -98,7 +120,7 @@ One container: (dict "root" $ "name" <name> "config" <values> "where" <for messa
 {{- range .platformEnv -}}
 {{- range $name := list .name (trimSuffix "_FILE" .name) (printf "%s_FILE" .name) -}}
 {{- if index (default dict $c.env) $name -}}
-{{- fail (printf "%s.env.%s: the platform sets this variable, because of `database` or `calls`; remove it" $where $name) -}}
+{{- fail (printf "%s.env.%s: the platform sets this variable; remove it" $where $name) -}}
 {{- end -}}
 {{- end -}}
 {{- if eq .name "DATABASE_URL_FILE" -}}

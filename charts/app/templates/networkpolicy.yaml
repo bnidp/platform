@@ -1,5 +1,27 @@
 {{- $ports := include "app.ports" . | fromJson }}
+# To the collector of traces, which finds out by the address whose they are.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "app.name" . }}-traces
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "app.platformLabels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ include "app.name" . }}
+      platform.bnidp.io/app: {{ .Values.platform.app }}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-traces-system
+            app.kubernetes.io/name: collector
+      toPorts:
+        - ports:
+            - {port: "4318", protocol: TCP}
 {{- if eq .Values.workloadType "Rollout" }}
+---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
