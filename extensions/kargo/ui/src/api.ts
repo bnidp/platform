@@ -65,8 +65,8 @@ export const RANGES = ['1h', '6h', '24h', '7d'] as const;
 export type Range = (typeof RANGES)[number];
 
 // What to show of the app is decided by the bridge, from the Application. The page chooses the range, nothing else.
-export async function getAnswer<T>(app: Application, path: string, range: Range): Promise<T> {
-    return read<T>(await send(`extensions/kargo/app/${path}?range=${range}`, {headers: headersFor(app)}));
+export async function getAnswer<T>(app: Application, path: string): Promise<T> {
+    return read<T>(await send(`extensions/kargo/app/${path}`, {headers: headersFor(app)}));
 }
 
 async function post(app: Application, path: string, body: Record<string, string>): Promise<void> {

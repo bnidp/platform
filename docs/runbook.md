@@ -100,6 +100,13 @@ says. An **error** instead of a failure: VictoriaMetrics did not answer, and the
 Kargo could not finish a promotion. Argo CD, the team's application `<team>-pipelines`, or Kargo's UI: the failed step has a
 message. Mostly the check of `gitops` failed or its pull request was closed. Promote again when that is solved.
 
+### FixableVulnerability
+
+An image of the team runs in prod with a critical vulnerability for which a fix exists. When it was released it was not known,
+or had no fix. Argo CD, the application, tab **Metrics & Logs**, names the package and the version with the fix. Merge the open
+pull request of Renovate, or raise the base image or the library, and release: the alert ends when the new version runs. It
+cannot be silenced by the team; is the code not reachable, ask a platform admin.
+
 ### NodeMemoryLow
 
 Less than 8 % left. kind switches the kubelet's own protection off, so the kernel kills whoever it finds. Grafana,
@@ -147,6 +154,13 @@ delete a database. [Backups](backup.md).
 
 Nothing checks or makes backups. Logs of `deployment/keeper` in `backup-system`; does the container `bnidp-backup` run?
 `mise run lab:up` starts it.
+
+### VulnerabilityScanStale
+
+What is shown about these images is old, or they were never scanned. `kubectl -n trivy-system logs deployment/trivy` has the
+reason: mostly the registry does not answer, limits how much somebody may fetch, or sends to a host that
+`components/trivy/networkpolicy.yaml` does not name. It tries again every two hours. Which images:
+`time() - trivy_scan_timestamp_seconds > 259200 or trivy_scan_failed == 1` in Grafana, Explore.
 
 ### TargetDown
 

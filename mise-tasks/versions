@@ -24,6 +24,8 @@ running() {
     | ([.spec.containers[], .spec.initContainers[]?] | map({(.name): (.image | sub("@.*"; ""))}) | add) as $images
     | (.status.containerStatuses[]?, .status.initContainerStatuses[]?) | select(.imageID != "")
     | "\($images[.name])@\(.imageID | sub(".*@"; ""))"'
+  # An image that is only a volume: a program for the container next to it.
+  kc get pods --all-namespaces --output json | jq --raw-output '.items[].spec.volumes[]?.image.reference // empty'
   kc get deployment argocd-server --namespace argocd-system --output json | jq --raw-output '.spec.template.spec.initContainers[].env[]?
     | select(.name == "EXTENSION_URL").value | capture("https://(?<name>.+)/releases/download/v(?<tag>[^/]+)/") | "\(.name):\(.tag)"'
   kc get deployment grafana --namespace grafana-system --output json | jq --raw-output '.spec.template.spec.containers[].env[]?

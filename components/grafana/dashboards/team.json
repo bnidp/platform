@@ -1422,6 +1422,275 @@
     "w": 24,
     "h": 8
    }
+  },
+  {
+   "type": "row",
+   "title": "Vulnerabilities in the images of $env",
+   "collapsed": false,
+   "panels": [],
+   "id": 20,
+   "gridPos": {
+    "x": 0,
+    "y": 61,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "type": "table",
+   "title": "Found, by image",
+   "description": "Of the images that run now. Low ones are left out. Without a fix there is nothing to do but to wait for one. Images without an app are the platform's, and it renews them",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "max by (app,image) (trivy_image_vulnerabilities{namespace=\"$team-$env\",severity=\"CRITICAL\",fixable=\"true\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "max by (app,image) (trivy_image_vulnerabilities{namespace=\"$team-$env\",severity=\"CRITICAL\",fixable=\"false\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "max by (app,image) (trivy_image_vulnerabilities{namespace=\"$team-$env\",severity=\"HIGH\",fixable=\"true\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "max by (app,image) (trivy_image_vulnerabilities{namespace=\"$team-$env\",severity=\"HIGH\",fixable=\"false\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "E",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "max by (app,image) (trivy_scan_timestamp_seconds{namespace=\"$team-$env\"}) * 1000",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "app",
+        "image",
+        "Value #A",
+        "Value #B",
+        "Value #C",
+        "Value #D",
+        "Value #E"
+       ]
+      }
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "app": "App",
+       "image": "Image",
+       "Value #A": "Critical, fix available",
+       "Value #B": "Critical, no fix",
+       "Value #C": "High, fix available",
+       "Value #D": "High, no fix",
+       "Value #E": "Scanned"
+      },
+      "indexByName": {
+       "app": 0,
+       "image": 1,
+       "Value #A": 2,
+       "Value #B": 3,
+       "Value #C": 4,
+       "Value #D": 5,
+       "Value #E": 6
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Scanned"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "dateTimeFromNow"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Image"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 420
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 21,
+   "gridPos": {
+    "x": 0,
+    "y": 62,
+    "w": 24,
+    "h": 8
+   }
+  },
+  {
+   "type": "table",
+   "title": "Critical and high with a fix, in the team's own images",
+   "description": "The first 50 of an image. A release with the fixed version removes them",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "max by (app,image,severity,vulnerability,package,installed,fixed) (trivy_vulnerability_info{namespace=\"$team-$env\",app!=\"\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "app",
+        "image",
+        "severity",
+        "vulnerability",
+        "package",
+        "installed",
+        "fixed"
+       ]
+      }
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "app": "App",
+       "image": "Image",
+       "severity": "Severity",
+       "vulnerability": "Vulnerability",
+       "package": "Package",
+       "installed": "Installed",
+       "fixed": "Fixed in"
+      },
+      "indexByName": {
+       "app": 0,
+       "image": 1,
+       "severity": 2,
+       "vulnerability": 3,
+       "package": 4,
+       "installed": 5,
+       "fixed": 6
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Image"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 420
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 22,
+   "gridPos": {
+    "x": 0,
+    "y": 70,
+    "w": 24,
+    "h": 8
+   }
   }
  ]
 }

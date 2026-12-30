@@ -70,6 +70,15 @@ groups:
         annotations:
           summary: "The last promotion to {{ $labels.stage }} of team {{ $labels.team }} is {{ $labels.phase }}"
           runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#promotionfailed
+      - alert: FixableVulnerability
+        # What stops a release in CI too. Only the team's own images: those of the platform are not the team's to fix,
+        # and Renovate offers their new versions without an alert.
+        expr: max by (team, env, namespace, app, image) (trivy_image_vulnerabilities{severity="CRITICAL",fixable="true",app!="",env="prod"}) > 0
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.image }} runs in {{ $labels.namespace }} with {{ $value }} critical vulnerabilities that have a fix"
+          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#fixablevulnerability
   - name: node
     rules:
       - alert: NodeMemoryLow
@@ -144,6 +153,16 @@ groups:
         annotations:
           summary: "Nobody has looked at the backups for 15 minutes"
           runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#backupkeeperstopped
+      - alert: VulnerabilityScanStale
+        # Images are scanned once a day. Without this a scanner that finds nothing looks like one that does not work.
+        expr: |
+          count(time() - trivy_scan_timestamp_seconds > 3 * 86400
+            or trivy_scan_failed == 1 unless on (namespace, app, image) trivy_scan_timestamp_seconds) > 0
+        for: 6h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} images that run have not been scanned for vulnerabilities for days"
+          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#vulnerabilityscanstale
       - alert: TargetDown
         expr: up == 0
         for: 10m

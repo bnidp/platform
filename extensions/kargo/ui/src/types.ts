@@ -133,6 +133,26 @@ export interface Line {
     fields: Record<string, string>;
 }
 
+export interface ScannedImage {
+    image: string;
+    scanned: number;
+    found: Partial<Record<string, number>>;
+}
+
+export interface Vulnerability {
+    image: string;
+    id: string;
+    severity: string;
+    package: string;
+    installed: string;
+    fixed: string;
+}
+
+export interface Vulnerabilities {
+    images: ScannedImage[];
+    fixable: Vulnerability[];
+}
+
 export interface Lines {
     lines: Line[];
     limit: number;

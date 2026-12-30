@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -72,6 +73,8 @@ type period struct {
 	step   time.Duration
 }
 
+var invalidRequest = problem{http.StatusBadRequest, "invalid-request", "The request is not valid."}
+
 var periods = map[string]period{
 	"1h":  {time.Hour, 30 * time.Second},
 	"6h":  {6 * time.Hour, 3 * time.Minute},
@@ -84,7 +87,7 @@ var periods = map[string]period{
 func periodFrom(query url.Values) (period, error) {
 	chosen, found := periods[query.Get("range")]
 	if !found || len(query) != 1 || len(query["range"]) != 1 {
-		return period{}, errors.Join(problem{http.StatusBadRequest, "invalid-request", "The request is not valid."},
+		return period{}, errors.Join(invalidRequest,
 			fmt.Errorf("query %q: want only range, one of 1h, 6h, 24h, 7d", query.Encode()))
 	}
 	return chosen, nil
@@ -142,6 +145,27 @@ type chart struct {
 	Title  string   `json:"title"`
 	Unit   string   `json:"unit"`
 	Series []series `json:"series"`
+}
+
+// image is a version of the app that runs, with what Trivy found in it (components/trivy).
+type image struct {
+	Image   string         `json:"image"`
+	Scanned int64          `json:"scanned"` // Unix seconds, 0 when it never was
+	Found   map[string]int `json:"found"`   // by severity, and with the suffix -fixable what of it has a fix
+}
+
+type vulnerability struct {
+	Image     string `json:"image"`
+	ID        string `json:"id"`
+	Severity  string `json:"severity"`
+	Package   string `json:"package"`
+	Installed string `json:"installed"`
+	Fixed     string `json:"fixed"`
+}
+
+type scanned struct {
+	Images  []image         `json:"images"`
+	Fixable []vulnerability `json:"fixable"`
 }
 
 type measured struct {
@@ -242,23 +266,34 @@ func (s stores) query(ctx context.Context, team, base, path string, arguments ur
 	return nil
 }
 
+// metricsAnswer is what VictoriaMetrics says to a query: Values over a time range, Value at one time.
+type metricsAnswer struct {
+	Data struct {
+		Result []struct {
+			Metric map[string]string `json:"metric"`
+			Values [][2]any          `json:"values"`
+			Value  [2]any            `json:"value"`
+		} `json:"result"`
+	} `json:"data"`
+}
+
+func (s stores) metrics(ctx context.Context, w workload, path string, arguments url.Values) (metricsAnswer, error) {
+	// The second barrier: the store adds these to every selector, whatever the query says.
+	arguments["extra_label"] = []string{"team=" + w.team, "namespace=" + w.namespace}
+	var answer metricsAnswer
+	err := s.query(ctx, w.team, s.metricsURL, path, arguments, func(body io.Reader) error {
+		return json.NewDecoder(io.LimitReader(body, maxMetrics)).Decode(&answer)
+	})
+	return answer, err
+}
+
 func (s stores) measure(ctx context.Context, w workload, query string, start, end time.Time, step time.Duration) ([]series, error) {
-	var answer struct {
-		Data struct {
-			Result []struct {
-				Metric map[string]string `json:"metric"`
-				Values [][2]any          `json:"values"`
-			} `json:"result"`
-		} `json:"data"`
-	}
-	err := s.query(ctx, w.team, s.metricsURL, "/api/v1/query_range", url.Values{
+	answer, err := s.metrics(ctx, w, "/api/v1/query_range", url.Values{
 		"query": {query},
 		"start": {strconv.FormatInt(start.Unix(), 10)},
 		"end":   {strconv.FormatInt(end.Unix(), 10)},
 		"step":  {strconv.Itoa(int(step.Seconds()))},
-		// The second barrier: the store adds these to every selector, whatever the query says.
-		"extra_label": {"team=" + w.team, "namespace=" + w.namespace},
-	}, func(body io.Reader) error { return json.NewDecoder(io.LimitReader(body, maxMetrics)).Decode(&answer) })
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -292,6 +327,47 @@ func pointsOf(values [][2]any) ([]point, error) {
 		}
 	}
 	return points, nil
+}
+
+func (s stores) scanned(ctx context.Context, w workload) (scanned, error) {
+	answer, err := s.metrics(ctx, w, "/api/v1/query", url.Values{
+		"query": {fmt.Sprintf(`{__name__=~"trivy_image_vulnerabilities|trivy_scan_timestamp_seconds|trivy_vulnerability_info",namespace=%q,app=%q}`, w.namespace, w.app)},
+	})
+	if err != nil {
+		return scanned{}, err
+	}
+	images := map[string]*image{}
+	result := scanned{Images: []image{}, Fixable: []vulnerability{}}
+	for _, found := range answer.Data.Result {
+		points, err := pointsOf([][2]any{found.Value})
+		if err != nil || len(points) != 1 {
+			return scanned{}, fmt.Errorf("read what Trivy found, %v: %w", found, err)
+		}
+		labels, value := found.Metric, points[0].Value
+		if images[labels["image"]] == nil {
+			images[labels["image"]] = &image{Image: labels["image"], Found: map[string]int{}}
+		}
+		current := images[labels["image"]]
+		switch labels["__name__"] {
+		case "trivy_scan_timestamp_seconds":
+			current.Scanned = int64(value)
+		case "trivy_image_vulnerabilities":
+			current.Found[labels["severity"]] += int(value)
+			if labels["fixable"] == "true" {
+				current.Found[labels["severity"]+"-fixable"] = int(value)
+			}
+		case "trivy_vulnerability_info":
+			result.Fixable = append(result.Fixable, vulnerability{Image: labels["image"], ID: labels["vulnerability"], Severity: labels["severity"],
+				Package: labels["package"], Installed: labels["installed"], Fixed: labels["fixed"]})
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(images)) {
+		result.Images = append(result.Images, *images[name])
+	}
+	slices.SortFunc(result.Fixable, func(a, b vulnerability) int {
+		return cmp.Or(cmp.Compare(a.Image, b.Image), cmp.Compare(a.Severity, b.Severity), cmp.Compare(a.ID, b.ID), cmp.Compare(a.Package, b.Package))
+	})
+	return result, nil
 }
 
 // clip ends a text that is too long for a table.
@@ -354,20 +430,24 @@ func (s stores) read(ctx context.Context, w workload, query string, start, end t
 
 // observed is the workload that the caller may look into: metrics and logs are for the team and platform admins, also
 // if Argo CD showed the Application to somebody else.
-func (h handler) observed(r *http.Request, c caller, p project) (workload, period, error) {
-	chosen, err := periodFrom(r.URL.Query())
-	if err != nil {
-		return workload{}, period{}, err
-	}
+func (h handler) observed(r *http.Request, c caller, p project) (workload, error) {
 	w, err := workloadOf(c)
 	if err != nil {
-		return workload{}, period{}, err
+		return workload{}, err
 	}
-	return w, chosen, h.authorize(r.Context(), c, p)
+	return w, h.authorize(r.Context(), c, p)
+}
+
+func metricsUnavailable(err error) error {
+	return errors.Join(err, problem{http.StatusBadGateway, "metrics-unavailable", "The metrics are not available. Try again in a moment."})
 }
 
 func (h handler) appMetrics(r *http.Request, c caller, p project) (any, error) {
-	w, chosen, err := h.observed(r, c, p)
+	chosen, err := periodFrom(r.URL.Query())
+	if err != nil {
+		return nil, err
+	}
+	w, err := h.observed(r, c, p)
 	if err != nil {
 		return nil, err
 	}
@@ -378,12 +458,29 @@ func (h handler) appMetrics(r *http.Request, c caller, p project) (any, error) {
 	for _, panel := range panels {
 		found, err := h.stores.measure(r.Context(), w, panel.fill(w, chosen.step), start, end, chosen.step)
 		if err != nil {
-			return nil, errors.Join(err, problem{http.StatusBadGateway, "metrics-unavailable", "The metrics are not available. Try again in a moment."})
+			return nil, metricsUnavailable(err)
 		}
 		result.Charts = append(result.Charts, chart{ID: panel.id, Title: panel.title, Unit: panel.unit, Series: found})
 	}
 	slog.Info("metrics read", "user", c.user, "project", c.project, "application", c.application)
 	return result, nil
+}
+
+// appVulnerabilities is about the images that run now, so there is nothing to choose.
+func (h handler) appVulnerabilities(r *http.Request, c caller, p project) (any, error) {
+	if r.URL.RawQuery != "" {
+		return nil, errors.Join(invalidRequest, fmt.Errorf("query %q: want none", r.URL.RawQuery))
+	}
+	w, err := h.observed(r, c, p)
+	if err != nil {
+		return nil, err
+	}
+	found, err := h.stores.scanned(r.Context(), w)
+	if err != nil {
+		return nil, metricsUnavailable(err)
+	}
+	slog.Info("vulnerabilities read", "user", c.user, "project", c.project, "application", c.application)
+	return found, nil
 }
 
 func (h handler) appLogs(r *http.Request, c caller, p project) (any, error) {
@@ -401,7 +498,11 @@ func (h handler) appEvents(r *http.Request, c caller, p project) (any, error) {
 }
 
 func (h handler) lines(r *http.Request, c caller, p project, query func(workload) string) (any, error) {
-	w, chosen, err := h.observed(r, c, p)
+	chosen, err := periodFrom(r.URL.Query())
+	if err != nil {
+		return nil, err
+	}
+	w, err := h.observed(r, c, p)
 	if err != nil {
 		return nil, err
 	}

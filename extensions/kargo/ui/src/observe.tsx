@@ -2,8 +2,8 @@ import * as React from 'react';
 import {BridgeError, RANGES, Range, getAnswer} from './api';
 import {ChartCard} from './chart';
 import {asBridgeError} from './overview';
-import {ErrorNotice, Loading} from './parts';
-import {Application, Line, Lines, Metrics} from './types';
+import {ErrorNotice, Loading, Status, Time} from './parts';
+import {Application, Line, Lines, Metrics, ScannedImage, Vulnerabilities} from './types';
 
 const GRAFANA = 'https://grafana.lab.localhost/d/team';
 
@@ -13,7 +13,7 @@ interface Answer<T> {
 }
 
 // Asked when the tab opens, for another range, and on demand. Nothing polls: the numbers are in the stores anyway.
-function useAnswer<T>(app: Application, path: string, range: Range): Answer<T> & {reload: () => void} {
+function useAnswer<T>(app: Application, path: string): Answer<T> & {reload: () => void} {
     const [answer, setAnswer] = React.useState<Answer<T>>({value: null, error: null});
     const [attempt, setAttempt] = React.useState(0);
     const {name, namespace} = app.metadata;
@@ -25,7 +25,7 @@ function useAnswer<T>(app: Application, path: string, range: Range): Answer<T> &
                 setAnswer(result);
             }
         };
-        getAnswer<T>({metadata: {name, namespace}, spec: {project}}, path, range).then(
+        getAnswer<T>({metadata: {name, namespace}, spec: {project}}, path).then(
             value => {
                 show({value, error: null});
             },
@@ -36,7 +36,7 @@ function useAnswer<T>(app: Application, path: string, range: Range): Answer<T> &
         return () => {
             wanted = false;
         };
-    }, [name, namespace, project, path, range, attempt]);
+    }, [name, namespace, project, path, attempt]);
     return {
         ...answer,
         reload: () => {
@@ -78,7 +78,7 @@ function LineRow(props: {line: Line}) {
 }
 
 function LinesSection(props: {app: Application; path: string; range: Range; title: string; source: string}) {
-    const {value, error, reload} = useAnswer<Lines>(props.app, props.path, props.range);
+    const {value, error, reload} = useAnswer<Lines>(props.app, `${props.path}?range=${props.range}`);
     const [words, setWords] = React.useState('');
     const found = value?.lines.filter(line => matches(line, words)) ?? [];
     return (
@@ -126,7 +126,7 @@ function LinesSection(props: {app: Application; path: string; range: Range; titl
 }
 
 function MetricsSection(props: {app: Application; range: Range}) {
-    const {value, error, reload} = useAnswer<Metrics>(props.app, 'metrics', props.range);
+    const {value, error, reload} = useAnswer<Metrics>(props.app, `metrics?range=${props.range}`);
     return (
         <section className='kargo-ui__pipeline' aria-label='Metrics'>
             <div className='kargo-ui__bar'>
@@ -145,6 +145,74 @@ function MetricsSection(props: {app: Application; range: Range}) {
                     {value.charts.map(chart => (
                         <ChartCard key={chart.id} chart={chart} metrics={value} />
                     ))}
+                </div>
+            )}
+        </section>
+    );
+}
+
+// What Trivy finds in an image today that was clean when CI released it.
+function foundText(image: ScannedImage, severity: string): string {
+    const all = image.found[severity] ?? 0;
+    return all === 0 ? 'none' : `${all}, ${image.found[`${severity}-fixable`] ?? 0} with a fix`;
+}
+
+function VulnerabilitiesSection(props: {app: Application}) {
+    const {value, error, reload} = useAnswer<Vulnerabilities>(props.app, 'vulnerabilities');
+    return (
+        <section className='kargo-ui__pipeline' aria-label='Vulnerabilities'>
+            <h3>Vulnerabilities</h3>
+            {error && <ErrorNotice error={error} retry={reload} />}
+            {!value && !error && <Loading />}
+            {value?.images.length === 0 && <p className='kargo-ui__empty kargo-ui__muted'>The images that run are not scanned yet.</p>}
+            {value && value.images.length > 0 && (
+                <table className='kargo-ui__table'>
+                    <thead>
+                        <tr>
+                            <th scope='col'>Image that runs</th>
+                            <th scope='col'>Critical</th>
+                            <th scope='col'>High</th>
+                            <th scope='col'>Scanned</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {value.images.map(image => (
+                            <tr key={image.image}>
+                                <th scope='row'>{image.image}</th>
+                                <td>
+                                    <Status tone={image.found['CRITICAL-fixable'] ? 'bad' : 'idle'} text={foundText(image, 'CRITICAL')} />
+                                </td>
+                                <td>{foundText(image, 'HIGH')}</td>
+                                <td>{image.scanned === 0 ? 'never' : <Time time={new Date(image.scanned * 1000).toISOString()} />}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+            {value && value.fixable.length > 0 && (
+                <div className='kargo-ui__lines'>
+                    <table className='kargo-ui__table'>
+                        <thead>
+                            <tr>
+                                <th scope='col'>Severity</th>
+                                <th scope='col'>Vulnerability</th>
+                                <th scope='col'>Package</th>
+                                <th scope='col'>Installed</th>
+                                <th scope='col'>Fixed in</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {value.fixable.map(found => (
+                                <tr key={`${found.image} ${found.id} ${found.package} ${found.installed}`}>
+                                    <td>{found.severity.toLowerCase()}</td>
+                                    <td>{found.id}</td>
+                                    <td>{found.package}</td>
+                                    <td>{found.installed}</td>
+                                    <td>{found.fixed}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
             )}
         </section>
@@ -189,6 +257,7 @@ export function ObserveTab(props: {application: Application}) {
                 <LinesSection app={application} path='logs' range={range} title='Logs' source='Pod' />
                 <LinesSection app={application} path='events' range={range} title='Events' source='Object' />
             </React.Fragment>
+            <VulnerabilitiesSection key={round} app={application} />
         </div>
     );
 }

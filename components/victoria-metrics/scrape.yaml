@@ -88,6 +88,7 @@ scrape_configs:
           - crossplane_managed_resource_(exists|ready|synced)
           - backup_.+
           - jira_service_.+
+          - trivy_(image_vulnerabilities|scan_failed|scan_timestamp_seconds|vulnerability_info)
           # monitoring itself
           - vl_(data_size_bytes|free_disk_space_bytes|rows_dropped_total|rows_ingested_total)
           - vmalert_(alerting_rules_error|alerts_firing|iteration_missed_total|alerts_send_errors_total)
