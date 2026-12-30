@@ -119,6 +119,14 @@ jobs:
         id: merge
         run: |
           set -euo pipefail
+          # GitHub may run CI for the pull request as well. The check that it is still working on blocks the merge, although
+          # the one started here has passed.
+          for _ in {1..60}; do
+            state=$(gh pr view "$PR_URL" --json mergeStateStatus --jq .mergeStateStatus)
+            [[ "$state" == BLOCKED || "$state" == UNKNOWN ]] || break
+            sleep 10
+          done
+          echo "state of the pull request: $state"
           gh pr merge "$PR_URL" --squash --match-head-commit "$(git rev-parse HEAD)" --subject "$SUBJECT"
         env:
           GH_TOKEN: ${{ github.token }}
