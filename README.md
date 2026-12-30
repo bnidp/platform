@@ -10,12 +10,13 @@ CloudNativePG for databases and Kyverno as the fence. Everything is Helm and YAM
 | `catalog/teams/` | one file per team: members, quota, apps. The only thing onboarding changes |
 | `charts/team` | what a team gets: namespaces, quotas, network policy, Argo CD and Kargo projects, groups |
 | `charts/github` | what a team gets on GitHub: team, repositories, access. Crossplane applies it |
-| `charts/app` | the golden path for an app, derived from [chartpack](https://github.com/cotzo/chartpack) |
+| `charts/app` | the golden path for an app |
 | `components/` | the platform's own parts, one directory each |
 | `extensions/kargo` | Kargo's pipelines and promotions inside Argo CD's UI |
 | `policies/` | what admission refuses in team namespaces |
 | `clusters/lab/` | the cluster, the order the components are deployed in, and [every version](clusters/lab/versions.yaml) |
 | `docs/contracts.md` | names and interfaces; read this first |
+| `docs/production-readiness.md` | the 40 items of LearnKube's [production checklist](https://learnkube.com/production-best-practices): what is met, what proves it, what is missing |
 | `docs/backup.md` | what is backed up, and the commands to restore it |
 | `docs/onboarding.md` | how a new team or app gets on the platform |
 | `docs/kargo-ui.md` | what teams can do with Kargo inside Argo CD, and its security |
@@ -44,5 +45,3 @@ Then open https://argocd.lab.localhost and https://kargo.lab.localhost.
 [`go-app-template`](https://github.com/bnidp/go-app-template),
 [`node-app-template`](https://github.com/bnidp/node-app-template) and
 [`rust-app-template`](https://github.com/bnidp/rust-app-template) start an app here.
-
-The design follows [homelab-selfuryon](https://github.com/homelab-selfuryon), with Helm instead of CUE.

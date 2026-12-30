@@ -7,15 +7,15 @@ disagree, fix one of them in the same change.
 
 - **Flux** (Flux Operator) deploys the platform from a signed OCI artifact. **Argo CD**, with its UI,
   deploys tenant apps only. Flux installs Argo CD, so Argo CD cannot widen its own rights.
-- **Helm, not CUE.** Platform components are `HelmRelease` objects or plain YAML. Teams and apps use
-  two charts of ours: `charts/team` and `charts/app` (derived from chartpack).
+- **Helm.** Platform components are `HelmRelease` objects or plain YAML. Teams and apps use
+  two charts of ours: `charts/team` and `charts/app`.
 - **No Terraform.** Team resources are rendered from `catalog/teams/<team>.yaml`. OpenBao is
   configured by its declarative self-initialisation plus one policy templated by namespace. What is on
   GitHub is Crossplane objects, rendered from the same file by `charts/github`.
 - **Values and versions in git, not rendered YAML.** Per app and environment `gitops` holds one
   file, `staging.yaml` or `prod.yaml`: version, digest, chart commit, app commit. Argo CD runs Helm on exactly those, so
   previews, staging and prod are rendered the same way. ~~Rendered YAML in git~~: about 250 lines per
-  app and environment that nobody reviews at scale. ~~Rendered OCI artifacts~~, as in the reference:
+  app and environment that nobody reviews at scale. ~~Rendered OCI artifacts~~:
   a chart update would need a release of every app.
 - **One artifact for all components.** Every merge reconciles all of them in the order of `dependsOn`, about 20 s
   where nothing changed. ~~One artifact per component~~ (Flux's `ArtifactGenerator`): under a second for most
