@@ -26,6 +26,33 @@ tests:
       - template: hook.yaml
         equal: {path: "spec.template.spec.containers[0].env", value: *env}
 
+  - it: hands the address of the database over as a file where the values say that the app reads it
+    set:
+      database.postgres: {urlFile: true}
+      hooks.migrate: {when: before, containers: {migrate: {args: [migrate]}}}
+    asserts:
+      - template: rollout.yaml
+        equal: {path: "spec.template.spec.containers[0].env", value: [{name: DATABASE_URL_FILE, value: /run/database/url}]}
+      - template: rollout.yaml
+        contains: {path: "spec.template.spec.containers[0].volumeMounts", content: &mount {name: platform-database, mountPath: /run/database, readOnly: true}}
+      - template: rollout.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content: &volume {name: platform-database, secret: {secretName: notes-api-db-app, items: [{key: uri, path: url}]}}
+      - template: hook.yaml
+        contains: {path: "spec.template.spec.containers[0].volumeMounts", content: *mount}
+      - template: hook.yaml
+        contains: {path: spec.template.spec.volumes, content: *volume}
+
+  - it: requests as much memory for the database as its limit
+    template: database.yaml
+    documentSelector: *cluster
+    set:
+      database.postgres: {}
+    asserts:
+      - equal: {path: spec.resources.requests.memory, value: 256Mi}
+      - equal: {path: spec.resources.limits.memory, value: 256Mi}
+
   # policies/images.yaml and policies/databases.yaml accept this image only; CI compares them.
   - it: runs the PostgreSQL of the platform, without a superuser
     template: database.yaml

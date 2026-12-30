@@ -1,0 +1,60 @@
+# Who gives way when the node is full: previews first, then staging, then prod. The scheduler evicts pods of a lower
+# class to place one of a higher class.
+#
+# The teams are below zero, so that the platform, and everything that names no class, is above them without having
+# to say so. Not below -10: the cluster autoscaler ignores such pods.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: platform
+value: 0
+globalDefault: true
+description: The platform's own pods, and the default
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: prod
+value: -1
+description: Teams' pods in prod
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: staging
+value: -5
+description: Teams' pods in staging
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: preview
+value: -10
+description: Teams' pods in previews
+---
+# The class is that of the namespace, whatever the pod says: also for databases, hooks and releases with an older
+# chart. Not in charts/app, where every app would have to be released again.
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: tenant-pod-priority
+spec:
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        platform.bnidp.io/tenant: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  variables:
+    - name: env
+      expression: string(namespaceObject.metadata.labels['platform.bnidp.io/env'])
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        # The API server looks the number up before this policy runs, and not again: so it is here too.
+        expression: >-
+          [JSONPatch{op: 'add', path: '/spec/priorityClassName', value: variables.env},
+          JSONPatch{op: 'add', path: '/spec/priority', value: {'prod': -1, 'staging': -5, 'preview': -10}[variables.env]}]

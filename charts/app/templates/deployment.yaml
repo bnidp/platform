@@ -10,10 +10,10 @@ spec:
   replicas: {{ include "app.minReplicas" (dict "root" . "workload" .Values.workloads.deployment) }}
   {{- end }}
   revisionHistoryLimit: 3
-  {{- with .Values.workloads.deployment.strategy }}
+  # After ten minutes without progress the Application is Degraded; the old pods keep running.
+  progressDeadlineSeconds: 600
   strategy:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- toYaml (default (dict "type" "RollingUpdate" "rollingUpdate" (dict "maxSurge" 1 "maxUnavailable" 0)) .Values.workloads.deployment.strategy) | nindent 4 }}
   selector:
     matchLabels:
       {{- include "app.selectorLabels" . | nindent 6 }}

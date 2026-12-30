@@ -11,14 +11,24 @@ spec:
   replicas: {{ include "app.minReplicas" (dict "root" . "workload" .Values.workloads.rollout) }}
   {{- end }}
   revisionHistoryLimit: 3
+  # New pods that are not available after ten minutes abort the update: all traffic is, or stays, on the version
+  # before, and the Application is Degraded until the next one.
+  progressDeadlineSeconds: 600
+  progressDeadlineAbort: true
   selector:
     matchLabels:
       {{- include "app.selectorLabels" . | nindent 6 }}
   strategy:
     {{- if eq .Values.platform.env "preview" }}
-    canary: {steps: []}
+    # The new pod is ready before the old one stops.
+    canary: {maxSurge: 1, maxUnavailable: 0, steps: []}
     {{- else }}
     canary:
+      # Only for the first version. After that the canary's pods come on top of all stable ones, which stay until
+      # the gateway has left them.
+      maxSurge: 1
+      maxUnavailable: 0
+      scaleDownDelaySeconds: 30
       stableService: {{ $name }}-stable
       canaryService: {{ $name }}-canary
       trafficRouting:

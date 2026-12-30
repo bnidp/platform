@@ -21,6 +21,12 @@ for file in "$deploy"/values*.yaml; do
   if grep -q '^app:' "$file"; then
     echo "::warning file=$file::The top-level key app is deprecated and will be refused: move everything below it to the top level"
   fi
+  if grep -qE '^[^#]*(requests|limits):' "$file"; then
+    echo "::warning file=$file::resources.requests and resources.limits are deprecated and will be refused: set resources: {cpu, memory}; limits.memory is what counts already"
+  fi
+  if grep -qE '^[^#]*(secretKeyRef|secretRef):' "$file"; then
+    echo "::warning file=$file::Secrets as variables are deprecated and will be refused: use secretFile, and read the file that <NAME>_FILE names"
+  fi
 done
 
 for env in preview staging prod; do
@@ -37,5 +43,11 @@ for env in preview staging prod; do
   objects=$(helm template "$name" "$chart" --namespace "check-$env" "${files[@]}" ${pin[@]+"${pin[@]}"} \
     --set-literal platform.team=check --set-literal "platform.env=$env" --set-literal "platform.app=$app" \
     --set-literal "platform.version=$version" --set-literal "platform.host=$host")
+  if grep -q 'name: DATABASE_URL$' <<<"$objects"; then
+    echo "::warning file=$deploy/values.yaml::$env: DATABASE_URL as a variable is deprecated and goes away: read the file that DATABASE_URL_FILE names and set database: {postgres: {urlFile: true}}"
+  fi
+  if [[ $env == prod ]] && grep -q '^  replicas: 1$' <<<"$objects"; then
+    echo "::warning file=$deploy/values.yaml::one replica in prod: nobody answers for some seconds whenever its pod is evicted"
+  fi
   echo "$env: $(grep -c '^kind:' <<<"$objects") objects"
 done
