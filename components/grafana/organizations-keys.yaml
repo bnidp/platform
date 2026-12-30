@@ -1,0 +1,55 @@
+# Two keys, made once, in the cluster. A new cluster has new ones: nothing in the database of Grafana depends on them. To change
+# one, delete its Secret and restart organizations, and grafana or vmauth, which read them at their start.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: key
+  namespace: grafana-system
+spec:
+  length: 48
+  digits: 10
+  symbols: 0
+  noUpper: false
+  allowRepeat: true
+---
+# Signs the tokens of organizations.py. Grafana gets it as a key set, to check them.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: grafana-organizations
+  namespace: grafana-system
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: grafana-organizations
+    template:
+      data:
+        key: "{{ .password }}"
+        # Letters and digits only, so their base64 has no character that needs the variant for URLs.
+        jwks.json: '{"keys":[{"kty":"oct","use":"sig","alg":"HS256","k":"{{ .password | b64enc }}"}]}'
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: key
+---
+# From this one follows the token of every team for its alert rules, here and in components/vmauth/alert-tokens.yaml.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: grafana-alerts
+  namespace: grafana-system
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: grafana-alerts
+    template:
+      data:
+        key: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: key

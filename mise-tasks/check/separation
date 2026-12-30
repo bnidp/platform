@@ -66,9 +66,12 @@ wait_until VictoriaLogs curl --silent --fail "${logs}/health"
 
 # args_of <file>: the arguments of the container in a Deployment, one per line.
 args_of() { yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].args[]' "$1"; }
+# The tokens of alert rules; the names are those that auth.yaml asks for.
+alert_env=()
+while IFS= read -r name; do alert_env+=(--env "${name}=rules-of-${name#ALERTS_}"); done < <(grep --only-matching 'ALERTS_[a-z0-9_]*' "${components}/vmauth/auth.yaml")
 vmauth_args=()
 while IFS= read -r arg; do vmauth_args+=("${arg}"); done < <(args_of "${components}/vmauth/deployment.yaml")
-probe_start vmauth --publish 127.0.0.1::8427 --env SSL_CERT_DIR=/etc/lab-ca --volume "${files}/ca.crt:/etc/lab-ca/ca.crt:ro" \
+probe_start vmauth --publish 127.0.0.1::8427 "${alert_env[@]}" --env SSL_CERT_DIR=/etc/lab-ca --volume "${files}/ca.crt:/etc/lab-ca/ca.crt:ro" \
   --volume "${components}/vmauth/auth.yaml:/etc/vmauth/auth.yaml:ro" "$(version victoria-metrics.auth)" "${vmauth_args[@]}"
 vmauth="$(probe_url vmauth 8427)"
 
@@ -217,6 +220,23 @@ as "${admin}" "${query}" --data-urlencode "query={kubernetes.pod_namespace=\"${t
 shows "a question about the other team, as an admin," "of ${team}"
 as "${member}" "${query}" --data-urlencode "query=shared:in(${stream} | fields shared)"
 [[ "${STATUS}" == 200 && -z "${ANSWER}" ]] || fail "a question about the other team is answered: status ${STATUS}, ${ANSWER:0:300}"
+
+echo "== alert rules through vmauth"
+rules="rules-of-team_${team//-/_}"
+rule=(--header 'FromAlert: true')
+as "${rules}" /metrics/api/v1/query --data-urlencode 'query=http_requests_total' "${rule[@]}"
+shows "a rule of the own team" bcdfg
+hides "a rule of the own team"
+as "${rules}" /metrics/api/v1/query --data-urlencode "query=http_requests_total{${theirs}}" "${rule[@]}"
+hides "a rule that names the other team"
+as "${rules}" "/metrics/api/v1/query?extra_label=team=${other}" --data-urlencode 'query=http_requests_total' "${rule[@]}"
+hides "a rule with a second extra_label"
+as "rules-of-team_${other//-/_}" /metrics/api/v1/query --data-urlencode 'query=http_requests_total' "${rule[@]}"
+shows "a rule of the other team" "${MARK}"
+as "rules-of-team_${other//-/_}" /metrics/api/v1/query --data-urlencode 'query=http_requests_total'
+refused "the token of a rule without a rule"
+as "${rules}" /logs/select/logsql/query --data-urlencode 'query=*' "${rule[@]}"
+refused "logs with the token of a rule"
 
 echo "== paths and tokens at vmauth"
 for path in /metrics/api/v1/export /metrics/api/v1/export/csv /metrics/api/v1/admin/tsdb/delete_series /metrics/api/v1/import/prometheus \

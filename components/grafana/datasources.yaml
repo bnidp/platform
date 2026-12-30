@@ -1,4 +1,6 @@
-# Both go through vmauth with the access token of whoever looks, not with a password of Grafana.
+# All go through vmauth with the access token of whoever looks, not with a password of Grafana. Grafana reads this file for
+# the organization of the platform. An entry without orgId is in the organization of every team as well (organizations.py),
+# under the same uid.
 apiVersion: 1
 prune: true
 datasources:
@@ -22,9 +24,10 @@ datasources:
     editable: false
     jsonData:
       oauthPassThru: true
-  # Only administrators: vmauth refuses it to teams, who see their alerts in the dashboard Team.
+  # Only for administrators: vmauth refuses it to teams, who see these alerts in the dashboard Team.
   - name: Alertmanager
     uid: alertmanager
+    orgId: 1
     type: alertmanager
     access: proxy
     url: http://vmauth.vmauth-system.svc:8427/alertmanager

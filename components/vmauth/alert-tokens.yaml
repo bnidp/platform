@@ -1,0 +1,71 @@
+# The tokens by which vmauth knows an alert rule of a team, one per team, as environment variables for auth.yaml. They
+# follow from one key that is made in grafana-system. ServiceAccount alert-tokens may read that one Secret and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alert-tokens
+  namespace: vmauth-system
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: grafana-alerts-reader
+  namespace: grafana-system
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [grafana-alerts]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: grafana-alerts-reader
+  namespace: grafana-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: grafana-alerts-reader
+subjects:
+  - {kind: ServiceAccount, name: alert-tokens, namespace: vmauth-system}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: grafana-alerts
+  namespace: vmauth-system
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: grafana-system
+      server:
+        url: https://kubernetes.default.svc
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: alert-tokens
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: alert-tokens
+  namespace: vmauth-system
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: SecretStore
+    name: grafana-alerts
+  target:
+    name: alert-tokens
+    template:
+      # platform:pack adds an entry for every team of the catalog.
+      data: {}
+  data:
+    - secretKey: key
+      remoteRef:
+        key: grafana-alerts
+        property: key

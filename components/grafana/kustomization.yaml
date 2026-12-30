@@ -5,6 +5,8 @@ resources:
   - oauth2-client.yaml
   - database.yaml
   - deployment.yaml
+  - organizations-keys.yaml
+  - organizations.yaml
   - networkpolicy.yaml
   - httproute.yaml
 generatorOptions:
@@ -25,4 +27,13 @@ configMapGenerator:
     namespace: grafana-system
     files:
       - dashboards/platform.json
+      - dashboards/team.json
+  - name: grafana-organizations
+    namespace: grafana-system
+    files: [organizations.py]
+  - name: grafana-organizations-config
+    namespace: grafana-system
+    files:
+      # platform:pack makes it from the catalog and datasources.yaml.
+      - config.json=organizations.json
       - dashboards/team.json

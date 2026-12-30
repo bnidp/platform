@@ -93,6 +93,7 @@ there were roles. Jira always writes it. A team has at least one admin.
 | Argo CD | sees the apps and their logs, syncs previews and staging | sees the apps and their logs |
 | Kargo, and the tab Pipeline | sees everything of the team, promotes, retries, aborts, asks for new versions | sees everything of the team |
 | Tab Metrics & Logs, metrics and logs in Grafana | those of the team | the same |
+| [Grafana](#grafana-for-teams) | saves dashboards, folders and alert rules in the place of the team | looks at them |
 | GitHub | with a login: pushes to the team's repositories, approves prod | nothing beyond what everybody has. The repositories are public. A login stays in the catalog, for the day the person becomes an admin |
 | Jira | adds apps from templates and removes apps without anybody | nothing without the approval of the platform team, except a new link for the own sign-in |
 
@@ -463,7 +464,7 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 | Paths | only those that read, by name. Nobody writes, deletes or exports from there |
 | How much | 4 queries of a team at a time; more wait, so that no team takes the stores from the others. VictoriaLogs runs two at a time for all, and refuses one that needs more than 48 MB: ask for less time or fewer groups |
 | Who leaves a team | has access for an hour at most: Kanidm fixes the scopes at the sign-in, so Grafana asks for a new one every hour |
-| Dashboards | files in `components/grafana/dashboards`. What somebody makes in the UI is not kept. Everybody opens `Team`; only platform admins find and open `Platform`, because its numbers mean nothing for one team |
+| Dashboards | `Team` for everybody and `Platform` for platform admins are files in `components/grafana/dashboards`. Teams [save their own](#grafana-for-teams) |
 
 In Argo CD the tab `Metrics & Logs` shows the same for one app, or for one of its resources. It does not go through vmauth: its backend knows the
 person from Argo CD, and [adds the filters itself](kargo-ui.md#security).
@@ -503,12 +504,50 @@ another form is not caught, so an app must log none (Behaviour, Logs).
 
 **No traces.** Nothing here sends any: neither the templates nor the apps. VictoriaTraces takes OTLP and would run next
 to VictoriaLogs with about the same needs. It comes when a template sends traces, and then
-needs a filter per team, as metrics and logs have.
+needs a filter per team, as metrics and logs have: one more path in `components/vmauth/team.yaml` and in the entry `platform` of
+`auth.yaml`, and one more entry in `components/grafana/datasources.yaml`, which every team then gets.
 
 **Lost with the cluster.** `lab:down` keeps no metrics, logs, events or silences. `lab:up` starts them empty.
 
 **No operator.** The VictoriaMetrics operator and its chart would add 27 kinds with 3.4 MB of schemas to the 10 MB
 that the API server holds now, which costs it some 400 MiB: more than everything here together. The components are plain YAML.
+
+### Grafana for teams
+
+Every team has an organization of its own in Grafana, named like the team, and its members get into this one only. That is how Grafana
+keeps dashboards, folders and alert rules apart: nobody can find, open or change what is in another one. Platform admins are in all of them and in
+the first one, `Main Org.`, which has the dashboard `Platform`; they switch at the top left.
+
+| | |
+|---|---|
+| Comes from git | the datasources `metrics` and `logs`, and the dashboard `Team` in the folder "From the platform". A team cannot change them, and has more folders as it likes |
+| Admins of the team | save dashboards, folders and alert rules. They are `Editor` in Grafana, not `Admin`, who could add datasources and people |
+| Viewers | look, and ask questions of their own in Explore. They save nothing |
+| In no team | can sign in and sees nothing |
+| At most | 200 dashboards and 50 alert rules per team, each rule at most once a minute |
+| Somebody leaves | the session ends within a minute, and what they saved stays with the team |
+
+`components/grafana/organizations.py` makes these places through Grafana's API, because Grafana reads organizations from no file. A new team has its
+place a minute after the release of its entry: nobody has to do anything, and nobody is signed out, although Grafana gets a new pod for its new
+`org_mapping`. **A team that leaves the catalog loses its place, with everything in it**, like its namespaces and databases. The [backup](backup.md)
+has it for 14 days: `db:copy grafana-system/grafana` makes the database of before next to the running one.
+
+The API needs an administrator. That is no person and has no password: `organizations.py` signs a token for itself that is valid for a minute, with a
+key made in the cluster that only its pod and Grafana can read. The gateway removes such a token from every request, so it works only
+inside the cluster, where only this pod reaches Grafana.
+
+**Alert rules of a team.** Grafana evaluates them when nobody is there, so without a token of a person. They use the datasource **Metrics for alerts**,
+which has a token of the team, made in the cluster. vmauth puts the same filter on it, and accepts it for metrics only and only with the header that Grafana
+adds to the question of a rule. In a dashboard or in Explore this datasource answers nothing, so there everybody needs their own token as before. Whoever
+adds this header by hand, through Grafana's proxy for datasources, gets what they may see anyway: the metrics of their own team. A rule on the datasource Metrics
+can be saved, and then shows an error: 401, no token.
+
+~~Rules on logs~~: the store works on two queries at a time for all, and rules would take them. ~~No rules of teams~~ would be safer by one token for each team, but then
+every threshold is a pull request to the platform.
+
+**Nothing is sent.** A rule that fires is in Grafana, under Alerting, and nowhere else. The only kind of contact point that is allowed is mail, and there is no
+mail server. A webhook would let a team send requests from inside the cluster; the network policy of Grafana stops that a second time: its pod reaches vmauth,
+its database, Kanidm, DNS, and github.com for a plugin.
 
 ## Vulnerabilities
 

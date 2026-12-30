@@ -73,6 +73,7 @@ spec:
             - {name: dashboard-provider, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
             - {name: dashboards, mountPath: /etc/grafana/dashboards, readOnly: true}
             - {name: secret, mountPath: /etc/grafana/secret, readOnly: true}
+            - {name: organizations, mountPath: /etc/grafana/organizations, readOnly: true}
             - {name: database, mountPath: /etc/grafana/database, readOnly: true}
             - {name: lab-ca, mountPath: /etc/lab-ca, readOnly: true}
       volumes:
@@ -101,6 +102,12 @@ spec:
             defaultMode: 0440
             items:
               - {key: data-key, path: secret-key}
+        - name: organizations
+          secret:
+            secretName: grafana-organizations
+            defaultMode: 0440
+            items:
+              - {key: jwks.json, path: jwks.json}
         - name: database
           projected:
             defaultMode: 0440
