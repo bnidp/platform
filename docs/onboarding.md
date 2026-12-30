@@ -12,10 +12,22 @@
 4. Flux and Crossplane create the rest, and the issue gets the links: namespaces, quota, Argo CD and Kargo
    projects, sign-in group, GitHub team, repository from the template, access, code owners.
 
-Templates: `go-app-template` (standard library), `node-app-template` (TypeScript, Fastify) and `rust-app-template`
-(axum). They behave the same and have the same tasks; none needs names filled in.
-
 Someone who is not yet in the GitHub organization gets an invitation by mail and has to accept it.
+
+## Templates
+
+They behave the same and have the same tasks; none needs names filled in.
+
+| Template | Language and framework | CPU, memory it requests |
+|---|---|---|
+| [`dotnet-app-template`](https://github.com/bnidp/dotnet-app-template) | C# on .NET 10, ASP.NET Core minimal APIs | 50m, 128Mi |
+| [`go-app-template`](https://github.com/bnidp/go-app-template) | Go, standard library | 25m, 64Mi |
+| [`java-app-template`](https://github.com/bnidp/java-app-template) | Java 25, Spring Boot, virtual threads | 100m, 256Mi |
+| [`node-app-template`](https://github.com/bnidp/node-app-template) | TypeScript, Fastify | 50m, 192Mi |
+| [`python-app-template`](https://github.com/bnidp/python-app-template) | Python 3.15, FastAPI | 50m, 128Mi |
+| [`rust-app-template`](https://github.com/bnidp/rust-app-template) | Rust, axum | 25m, 64Mi |
+
+Take the language the team knows. [What each of them costs](template-benchmark.md) matters less than that.
 
 ## What still needs a person
 

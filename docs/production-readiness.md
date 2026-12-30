@@ -4,8 +4,8 @@ The platform is measured against LearnKube's
 [Kubernetes production readiness checklist](https://learnkube.com/production-best-practices) of 40 items, version of
 6 May 2026. The numbers are its order. **28 are met, 8 partly, 3 are open and 1 does not apply.**
 
-"Conformance" is `charts/app/conformance.sh`; "template" means the Go, Node.js and Rust templates. An app that does
-not come from a template has to pass the same test. "Met" means that the platform or a template does it and something
+"Conformance" is `charts/app/conformance.sh`; "template" means the C#, Go, Java, Node.js, Python and Rust
+templates. An app that does not come from a template has to pass the same test. "Met" means that the platform or a template does it and something
 proves it, not that a team cannot undo it.
 
 ## 1. The application
@@ -26,7 +26,7 @@ proves it, not that a team cannot undo it.
 | # | Item | | Who | Evidence | Missing |
 |---|---|---|---|---|---|
 | 9 | Readiness, liveness and startup probes | met | platform | `charts/app/tests` | |
-| 10 | Requests and limits | met | platform | memory requested as limited, no CPU limit: LimitRange, quota; the runtime respects the limit: conformance | |
+| 10 | Requests and limits | met | platform | memory requested as limited, no CPU limit: LimitRange, quota; the runtime respects the limit: conformance | Python has no limit for its heap: an app that needs more is killed |
 | 11 | Ephemeral storage bounded | met | platform | `charts/app/tests`; live: evicted after 53 s | |
 | 12 | Explicit rolling update | met | platform | [Rollout](contracts.md#rollout); live: no request of 100,000 lost with one replica, a version that does not start is aborted | |
 | 13 | Old and new version together | partly | team | every canary runs both; migrations are a hook that conformance runs twice | nothing checks that a migration only adds, and the old version is not tested on the new schema |

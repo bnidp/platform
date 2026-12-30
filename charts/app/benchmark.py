@@ -16,7 +16,7 @@ from typing import Any
 
 LOAD = "ghcr.io/hatoo/oha:1.17.0@sha256:9e8cd7468794d692acda410de42738aa1d2fa0268a5c56d1d58581874ee2b0eb"
 NETWORK = "app-benchmark"
-MEMORY = 192 * 1024 * 1024
+MEMORY = 256 * 1024 * 1024
 APP_CPUS, LOAD_CPUS = "0,1", "2,3"
 RATE, CONNECTIONS, WARMUP, SECONDS = 2000, 50, "10s", "30s"
 STARTS, ROUNDS = 10, 3
@@ -43,12 +43,17 @@ class DockerSocket(http.client.HTTPConnection):
 
 
 def usage(container: str) -> tuple[float, float]:
-    """CPU seconds since the start, and memory in MiB without the file cache that can be dropped."""
+    """CPU seconds since the start, and memory in MiB without the file cache.
+
+    The cache can be dropped, and counts for the container that reads a file first: the second one of a JVM has
+    70 MiB less.
+    """
     connection = DockerSocket("docker")
     connection.request("GET", f"/containers/{container}/stats?stream=false&one-shot=true")
     stats: dict[str, Any] = json.load(connection.getresponse())
-    memory = stats["memory_stats"]["usage"] - stats["memory_stats"]["stats"]["inactive_file"]
-    return stats["cpu_stats"]["cpu_usage"]["total_usage"] / 1e9, memory / 2**20
+    memory = stats["memory_stats"]
+    used = memory["usage"] - memory["stats"]["active_file"] - memory["stats"]["inactive_file"]
+    return stats["cpu_stats"]["cpu_usage"]["total_usage"] / 1e9, used / 2**20
 
 
 def create(image: str) -> str:
@@ -58,6 +63,12 @@ def create(image: str) -> str:
         "--read-only", "--tmpfs", "/tmp:size=16m", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--memory", str(MEMORY), "--memory-swap", str(MEMORY), "--cpuset-cpus", APP_CPUS, *settings, image,
     )  # fmt: skip
+
+
+def published_port(container: str) -> int | None:
+    """For a moment after the start Docker does not know it."""
+    address = docker("port", container, "8080/tcp")
+    return int(address.rsplit(":", 1)[1]) if address else None
 
 
 def is_ready(port: int) -> bool:
@@ -75,11 +86,12 @@ def start(container: str) -> float:
     """Milliseconds from `docker start` to the first 200 of /readyz, the work of Docker included."""
     begin = time.monotonic()
     docker("start", container)
-    port = int(docker("port", container, "8080/tcp").rsplit(":", 1)[1])
-    while not is_ready(port):
+    port = published_port(container)
+    while port is None or not is_ready(port):
         if time.monotonic() - begin > 30:
             raise TimeoutError(f"not ready after 30 s: {docker('logs', container)}")
         time.sleep(0.002)
+        port = port or published_port(container)
     return (time.monotonic() - begin) * 1000
 
 

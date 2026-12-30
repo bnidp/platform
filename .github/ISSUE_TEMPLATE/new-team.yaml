@@ -35,8 +35,11 @@ body:
       label: Repository
       description: Read docs/onboarding.md first when the repository exists already.
       options:
+        - New, from dotnet-app-template
         - New, from go-app-template
+        - New, from java-app-template
         - New, from node-app-template
+        - New, from python-app-template
         - New, from rust-app-template
         - Existing repository of this name
         - Folder of an existing repository
