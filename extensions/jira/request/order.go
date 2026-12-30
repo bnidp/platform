@@ -38,13 +38,13 @@ const orderContext = "bnidp catalog order v1\n"
 
 var issueKey = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,19}-[1-9][0-9]{0,9}$`)
 
-// Digest names a request on a ticket. The attempt makes a repeated one a new order.
-func Digest(issue string, r Request, attempt int) (string, error) {
+// Digest names an order. The number, which the service counts for every ticket, makes the same request again another one.
+func Digest(issue string, r Request, number int) (string, error) {
 	content, err := json.Marshal(r)
 	if err != nil {
 		return "", fmt.Errorf("encode the request of %s: %w", issue, err)
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d\n%s", issue, attempt, content))
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d\n%s", issue, number, content))
 	return hex.EncodeToString(sum[:6]), nil
 }
 
