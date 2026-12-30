@@ -1,7 +1,6 @@
-# The Gateway API version is the one Envoy Gateway 1.10.1 is built against: move them together.
-# Its chart carries these CRDs too, but only the experimental channel and never upgrades them.
+# The chart of Envoy Gateway carries these CRDs too, but only the experimental channel and never upgrades them.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml
-  - https://github.com/envoyproxy/gateway/releases/download/v1.10.1/envoy-gateway-crds.yaml
+  - https://${versions.gateway-api.crds.name}/releases/download/v${versions.gateway-api.crds.tag}/standard-install.yaml
+  - https://github.com/envoyproxy/gateway/releases/download/${versions.envoy-gateway.chart.tag}/envoy-gateway-crds.yaml

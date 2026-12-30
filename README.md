@@ -14,7 +14,7 @@ CloudNativePG for databases and Kyverno as the fence. Everything is Helm and YAM
 | `components/` | the platform's own parts, one directory each |
 | `extensions/kargo` | Kargo's pipelines and promotions inside Argo CD's UI |
 | `policies/` | what admission refuses in team namespaces |
-| `clusters/lab/` | the cluster and the order the components are deployed in |
+| `clusters/lab/` | the cluster, the order the components are deployed in, and [every version](clusters/lab/versions.yaml) |
 | `docs/contracts.md` | names and interfaces; read this first |
 | `docs/backup.md` | what is backed up, and the commands to restore it |
 | `docs/onboarding.md` | how a new team or app gets on the platform |
@@ -28,6 +28,7 @@ Needs Docker with 12 GiB, [mise](https://mise.jdx.dev) and a lab CA in `~/.confi
 mise trust && mise install
 mise run lab:up              # create or update the cluster
 mise run lab:status
+mise run versions            # what runs next to what git wants
 mise run lab:down            # back up and delete it; lab:up brings the data back
 mise run idm:reset-password  # passwords for the people in the catalog
 ```

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#MISE description="Compare clusters/lab/versions.yaml of this checkout with what the cluster runs"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/versions.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/versions.sh"
+
+# image_of <container>: what a container of Docker runs, outside the cluster.
+image_of() {
+  docker container inspect "$1" --format '{{.Config.Image}}' || die "cannot inspect container $1"
+}
+
+# running: one reference per line, <name>:<version>[@<digest>], of everything that runs.
+running() {
+  image_of "${CLUSTER}-control-plane"
+  image_of bnidp-backup
+  kc get helmreleases.helm.toolkit.fluxcd.io --all-namespaces --output json | jq --raw-output '.items[].status.history[0]
+    | select(.status == "deployed") | "chart/\(.chartName):\(.chartVersion | sub("\\+[0-9a-f]{12}$"; ""))\(if .ociDigest then "@" + .ociDigest else "" end)"'
+  kc get providers.pkg.crossplane.io,functions.pkg.crossplane.io --output json | jq --raw-output '.items[]
+    | select(any(.status.conditions[]?; .type == "Healthy" and .status == "True")) | .spec.package'
+  # The digest that runs, also where the pod names none. The status alone may leave out the tag.
+  kc get pods --all-namespaces --output json | jq --raw-output '.items[]
+    | ([.spec.containers[], .spec.initContainers[]?] | map({(.name): (.image | sub("@.*"; ""))}) | add) as $images
+    | (.status.containerStatuses[]?, .status.initContainerStatuses[]?) | select(.imageID != "")
+    | "\($images[.name])@\(.imageID | sub(".*@"; ""))"'
+  kc get deployment argocd-server --namespace argocd-system --output json | jq --raw-output '.spec.template.spec.initContainers[].env[]?
+    | select(.name == "EXTENSION_URL").value | capture("https://(?<name>.+)/releases/download/v(?<tag>[^/]+)/") | "\(.name):\(.tag)"'
+  kc get fluxinstance flux --namespace flux-system --output json | jq --raw-output '.status.lastAppliedRevision | "github.com/fluxcd/flux2:\(sub("@.*"; "") | ltrimstr("v"))"'
+  kc get crd httproutes.gateway.networking.k8s.io --output json |
+    jq --raw-output '.metadata.annotations["gateway.networking.k8s.io/bundle-version"] | "github.com/kubernetes-sigs/gateway-api:\(ltrimstr("v"))"'
+}
+
+running="$(running | sort --unique)"
+versions | jq --raw-output --arg running "${running}" '
+  ($running | split("\n") | map(capture("^(?<name>[^@]+):(?<tag>[^:/@]+)(@(?<digest>.+))?$"))) as $running
+  | ["COMPONENT", "WANTED", "RUNNING", ""], (to_entries[] | .value as $wanted
+    # A chart is known by its own name, whatever registry it came from; v1.2.3 may be 1.2.3 in the chart.
+    | (if .key | endswith(".chart") then "chart/" + ($wanted.name | split("/") | last) else $wanted.name end) as $name
+    | [$running[] | select(.name == $name)] as $found
+    | [.key, $wanted.tag, ($found | map(.tag) | unique | join(", ") | if . == "" then "-" else . end),
+       (if $found == [] then "NOT RUNNING"
+        elif any($found[]; (.tag | ltrimstr("v")) != ($wanted.tag | ltrimstr("v"))) then "DIFFERENT"
+        elif any($found[]; $wanted.digest != null and .digest != null and .digest != $wanted.digest) then "OTHER DIGEST"
+        else "" end)])
+  | @tsv' | column -t -s $'\t'
+echo
+echo "Newer versions are the open pull requests of Renovate."

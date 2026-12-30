@@ -5,9 +5,10 @@ metadata:
   namespace: argo-rollouts-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/argoproj/argo-helm/argo-rollouts
+  url: oci://${versions.argo-rollouts.chart.name}
   ref:
-    tag: 2.44.2
+    tag: ${versions.argo-rollouts.chart.tag}
+    digest: ${versions.argo-rollouts.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
@@ -37,7 +38,7 @@ spec:
         limits: {memory: 256Mi}
       initContainers:
         - name: gateway-api-plugin
-          image: ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:v0.18.0
+          image: ${versions.argo-rollouts.gateway-api-plugin}
           command: [cp, /bin/rollouts-plugin-trafficrouter-gatewayapi, /plugins/]
           resources:
             requests: {cpu: 10m, memory: 16Mi}

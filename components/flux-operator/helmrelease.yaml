@@ -5,9 +5,10 @@ metadata:
   namespace: flux-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
+  url: oci://${versions.flux-operator.chart.name}
   ref:
-    tag: 0.65.0
+    tag: ${versions.flux-operator.chart.tag}
+    digest: ${versions.flux-operator.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

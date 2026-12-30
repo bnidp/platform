@@ -5,9 +5,10 @@ metadata:
   namespace: envoy-gateway-system
 spec:
   interval: 1h
-  url: oci://docker.io/envoyproxy/gateway-helm
+  url: oci://${versions.envoy-gateway.chart.name}
   ref:
-    tag: v1.10.1
+    tag: ${versions.envoy-gateway.chart.tag}
+    digest: ${versions.envoy-gateway.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

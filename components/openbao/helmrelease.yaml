@@ -5,9 +5,10 @@ metadata:
   namespace: openbao-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/openbao/charts/openbao
+  url: oci://${versions.openbao.chart.name}
   ref:
-    tag: 0.30.9
+    tag: ${versions.openbao.chart.tag}
+    digest: ${versions.openbao.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
@@ -59,7 +60,7 @@ spec:
       # its PebbleDB storage has no other backup. The keeper restarts the pod once a day for it.
       extraInitContainers:
         - name: snapshot
-          image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+          image: ${versions.barman-cloud.sidecar}
           command: [/venv/bin/python3, -u, /snapshot/snapshot.py]
           resources:
             requests: {cpu: 10m, memory: 64Mi}

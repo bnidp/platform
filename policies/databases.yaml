@@ -16,10 +16,10 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [clusters]
   validations:
-    # Also in images.yaml. A new image is one more entry, before charts/app names it.
+    # Also in images.yaml. During a change the image of before is one more entry (docs/contracts.md).
     - expression: >-
         object.spec.?imageName.orValue('') in
-        ['ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d']
+        ['${versions.postgresql.image}']
         && !has(object.spec.imageCatalogRef)
       message: spec.imageName must be the PostgreSQL image of the platform.
     - expression: >-

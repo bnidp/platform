@@ -18,7 +18,7 @@ kind: Provider
 metadata:
   name: github
 spec:
-  package: xpkg.crossplane.io/crossplane-contrib/provider-upjet-github:v0.24.0@sha256:a782c190493f5cc929c973888f0f74c691ff7b6c456e7a9b9e7d048a72b3f179
+  package: ${versions.crossplane.provider-github}
   runtimeConfigRef:
     name: provider-github
 ---
@@ -59,7 +59,7 @@ kind: Function
 metadata:
   name: patch-and-transform
 spec:
-  package: xpkg.crossplane.io/crossplane-contrib/function-patch-and-transform:v0.11.4@sha256:ba0f9df91c4664341da5181237c023d1a236843515107595b609b7b1d8f110b8
+  package: ${versions.crossplane.function-patch-and-transform}
   runtimeConfigRef:
     name: function
 ---
@@ -69,7 +69,7 @@ kind: Function
 metadata:
   name: python
 spec:
-  package: xpkg.crossplane.io/crossplane-contrib/function-python:v0.6.0@sha256:d3fb5398756a87fb29b832eae52b9ad021797b3e021298b9b42ba3d6f3550fe0
+  package: ${versions.crossplane.function-python}
   runtimeConfigRef:
     name: function
 ---

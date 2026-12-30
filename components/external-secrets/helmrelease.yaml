@@ -5,9 +5,10 @@ metadata:
   namespace: external-secrets-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/external-secrets/charts/external-secrets
+  url: oci://${versions.external-secrets.chart.name}
   ref:
-    tag: 3.0.0
+    tag: ${versions.external-secrets.chart.tag}
+    digest: ${versions.external-secrets.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

@@ -224,6 +224,33 @@ They go in this order and in two pull requests: previews take the chart from `ma
 ApplicationSets follow a few minutes later. An app must not move before the new chart is on `main`: the older
 chart ignores values at the top level without an error.
 
+## Versions
+
+`clusters/lab/versions.yaml` has every version the cluster runs. An upgrade is a changed line there, by Renovate
+or by hand, and a merge. The components hold the settings, with `${versions.<component>.<entry>}` where a version
+belongs, or a part of it: `.name`, `.tag`, `.digest`. `platform:pack` fills them in, so the signed artifact is
+complete, `lab:up` starts from the same versions as Flux, and a component is built from what `platform:pack` made,
+not from git. It fails when an entry is missing, malformed or not used with its digest. `mise run versions` shows
+what runs next to what this checkout wants.
+
+| Not in the file | Because |
+|---|---|
+| Images a chart chooses itself | the chart is pinned by digest, and names their tags |
+| The images of the platform: the Kargo extension, the apps | their own releases pin them |
+| Tools of people and CI | `mise.toml` |
+
+**The digest decides.** Flux does not look at the tag next to it: change both.
+
+**kind and SeaweedFS** do not run in the cluster. `lab:up` moves SeaweedFS; a new node image needs `lab:down` first.
+
+**PostgreSQL** is also in `charts/app`, which Argo CD renders from git; CI compares the two. Databases go on
+running the image of before until their environment has the new chart, so admission must accept both:
+
+1. In one pull request change `postgresql.image` and `charts/app`, keep the old line as `postgresql.previous`, and
+   add `'${versions.postgresql.previous}'` to the lists in `policies/images.yaml` and `policies/databases.yaml`. CI
+   fails without them.
+2. When no database runs it any more (`mise run versions`), remove `previous` from the three files.
+
 ## Metrics
 
 What an app must expose, in any language: `GET /metrics` on the container port named `metrics`, in the
@@ -286,7 +313,7 @@ stays aborted until the next version, or until a platform admin retries it
 - The one image from elsewhere is a database: pods that the CloudNativePG operator itself makes may run its image
   the plugin that makes the backups, and the PostgreSQL of `charts/app`, by digest, and no other pod may have a label `cnpg.io/`.
 - A team's network policies are those `charts/app` renders. Policy `tenant-network-policies` refuses any wider one.
-- Every chart version is pinned; Renovate moves it. Actions are pinned by SHA.
+- Every version is in [one file](#versions) and pinned, by digest where a registry serves it. Actions are pinned by SHA.
 - Every container has requests and a memory limit, no CPU limit. The Docker VM has 12 GiB.
 - Nothing secret, no personal email and no private hostname in git: the repositories are public.
 - The cluster runs only what `platform`'s `release.yaml` signed on `main`: a change reaches it by merge.

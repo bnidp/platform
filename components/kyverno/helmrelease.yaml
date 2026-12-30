@@ -5,9 +5,10 @@ metadata:
   namespace: kyverno-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/kyverno/charts/kyverno
+  url: oci://${versions.kyverno.chart.name}
   ref:
-    tag: 3.10.0
+    tag: ${versions.kyverno.chart.tag}
+    digest: ${versions.kyverno.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
