@@ -36,6 +36,7 @@ spec:
       toPorts:
         - ports:
             - {port: "2020", protocol: TCP}
+            - {port: "2021", protocol: TCP}
   egress:
     - toEntities: [kube-apiserver]
     - toEndpoints:

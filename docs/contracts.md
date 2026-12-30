@@ -399,8 +399,16 @@ for about 2 seconds, which a [canary](#canary) does not notice.
 `components/node-agents`, which may read those files and nothing else there. JSON lines become
 fields, `message` is the text, and the time is when the line was written. **Events** of Kubernetes are next to them:
 Kubernetes itself forgets them after an hour.
-Both are kept for 7 days, or as many whole days as fit into 800 MiB: one container that writes without end shortens
-the memory of all.
+Both are kept for 7 days, or as many whole days as fit into 800 MiB, together for all.
+
+**A namespace has a budget for its logs**, so that one container that writes without end does not shorten the memory of
+all. A team's namespace may write 16 MiB at once and 8 MiB an hour after that, a namespace of the platform four times as much.
+A line counts 100 bytes more than it is long. When the budget is used up, lines of that namespace are dropped until it has filled up a
+little, whichever container wrote them; the other namespaces notice nothing. Every minute a line with `source` `budget` says for each
+container how many were dropped, `logs_dropped_lines_total` counts them per namespace, and the alert `LogsDropped` tells the
+team. That is what the collector has read: the kubelet throws files away at 50 MB per container, and what somebody writes faster than it
+reads is lost uncounted. The apps here write about 0.2 MiB an hour. 8 MiB are some 6 requests a second with a line each: an app
+with more traffic should not log every request.
 
 | Query (LogsQL) | Finds |
 |---|---|
@@ -408,6 +416,7 @@ the memory of all.
 | `{kubernetes.pod_namespace="shop-prod"} kubernetes.app:=orders` | logs of an app |
 | `{kubernetes.pod_name="orders-…"}` | of one pod, also when it is gone or was restarted |
 | `{source="events"} type:=Warning` | events only |
+| `{kubernetes.pod_namespace="shop-prod"} source:=budget` | how many lines were dropped |
 
 The names of the namespace, the pod and the container come from the node. Fields that a container prints as
 `kubernetes…`, `_…` or `source` are left out: otherwise a team could write into the logs of another.

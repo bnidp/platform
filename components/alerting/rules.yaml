@@ -70,6 +70,13 @@ groups:
         annotations:
           summary: "The last promotion to {{ $labels.stage }} of team {{ $labels.team }} is {{ $labels.phase }}"
           runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#promotionfailed
+      - alert: LogsDropped
+        expr: sum by (team, env, namespace) (increase(logs_dropped_lines_total[15m])) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.namespace }} writes more logs than its budget: {{ $value | humanize }} lines dropped in 15 minutes"
+          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#logsdropped
       - alert: FixableVulnerability
         # What stops a release in CI too. Only the team's own images: those of the platform are not the team's to fix,
         # and Renovate offers their new versions without an alert.

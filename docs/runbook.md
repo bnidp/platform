@@ -100,6 +100,13 @@ says. An **error** instead of a failure: VictoriaMetrics did not answer, and the
 Kargo could not finish a promotion. Argo CD, the team's application `<team>-pipelines`, or Kargo's UI: the failed step has a
 message. Mostly the check of `gitops` failed or its pull request was closed. Promote again when that is solved.
 
+### LogsDropped
+
+A namespace writes more logs than its [budget](contracts.md#monitoring), so lines of it are missing, of every app in it and not only of
+the loud one. `{kubernetes.pod_namespace="<namespace>"} source:=budget` in Grafana, Explore, names the containers and how
+many lines each lost. Mostly one repeats an error without a pause, or logs at `debug`. What it wrote last:
+`kubectl -n <namespace> logs <pod> --tail=20`. Stop that, or log less per request; the budget fills up again by itself.
+
 ### FixableVulnerability
 
 An image of the team runs in prod with a critical vulnerability for which a fix exists. When it was released it was not known,

@@ -39,8 +39,8 @@ scrape_configs:
         regex: proxy;envoy-gateway-system
         target_label: __metrics_path__
         replacement: /stats/prometheus
-      - source_labels: [__meta_kubernetes_pod_container_name]
-        regex: fluent-bit
+      - source_labels: [__meta_kubernetes_pod_container_name, __meta_kubernetes_pod_container_port_name]
+        regex: fluent-bit;metrics
         target_label: __metrics_path__
         replacement: /api/v2/metrics/prometheus
       - source_labels: [__meta_kubernetes_namespace]
@@ -94,6 +94,7 @@ scrape_configs:
           - vmalert_(alerting_rules_error|alerts_firing|iteration_missed_total|alerts_send_errors_total)
           - alertmanager_(alerts|notifications_failed_total)
           - fluentbit_output_(dropped_records_total|errors_total|proc_records_total)
+          - logs_dropped_lines_total
       # The object is in the namespace it is deployed to, not in Argo CD's.
       - if: argocd_app_info
         source_labels: [dest_namespace]
