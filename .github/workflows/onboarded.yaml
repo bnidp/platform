@@ -53,7 +53,7 @@ jobs:
             ! grep --quiet --line-regexp --fixed-strings "$app" <<< "$before" || continue
             [[ "$app" =~ ^[a-z][a-z0-9-]+$ ]] || { echo "::error::unexpected app name"; exit 1; }
             made=no
-            # Flux looks every minute and Crossplane repeats a failed call after ten.
+            # Flux needs about a minute, and Crossplane repeats a failed call after ten.
             for _ in {1..60}; do
               if gh api "repos/${GITHUB_REPOSITORY_OWNER}/$app/labels/preview" > /dev/null 2>&1 &&
                 gh api "repos/${GITHUB_REPOSITORY_OWNER}/$app/contents/.github/CODEOWNERS" > /dev/null 2>&1; then

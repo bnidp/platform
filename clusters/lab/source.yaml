@@ -5,7 +5,7 @@ metadata:
   name: platform
   namespace: flux-system
 spec:
-  interval: 1m
+  interval: 15s
   url: oci://ghcr.io/bnidp/platform
   ref:
     tag: latest
