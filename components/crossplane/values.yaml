@@ -1,6 +1,8 @@
 # It may grant any right to anyone. The few roles needed are written by hand instead.
 rbacManager:
   deploy: false
+metrics:
+  enabled: true
 # Its caches stay in this namespace, so it needs no right to read the Secrets of the others.
 args: [--watch-cache-namespaced]
 # Only what a ManagedResourceActivationPolicy names becomes a CRD (components/crossplane-github).

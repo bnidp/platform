@@ -1398,14 +1398,128 @@
    }
   },
   {
-   "type": "row",
-   "title": "Certificates, secrets and backups",
-   "collapsed": false,
-   "panels": [],
+   "type": "timeseries",
+   "title": "Packets refused, by reason",
+   "description": "Per second. Policy denied: a network policy does not allow the connection",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "sum by (reason) (rate(cilium_drop_count_total[5m]))",
+     "legendFormat": "{{reason}}",
+     "range": true,
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "axisSoftMax": 0.1,
+      "stacking": {
+       "mode": "none"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
    "id": 23,
    "gridPos": {
     "x": 0,
     "y": 44,
+    "w": 12,
+    "h": 7
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Reconciliations that failed, by component",
+   "description": "Per second",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "sum by (namespace) (rate(controller_runtime_reconcile_errors_total[5m])) > 0",
+     "legendFormat": "{{namespace}}",
+     "range": true,
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "axisSoftMax": 0.1,
+      "stacking": {
+       "mode": "none"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 24,
+   "gridPos": {
+    "x": 12,
+    "y": 44,
+    "w": 12,
+    "h": 7
+   }
+  },
+  {
+   "type": "row",
+   "title": "Certificates, secrets and backups",
+   "collapsed": false,
+   "panels": [],
+   "id": 25,
+   "gridPos": {
+    "x": 0,
+    "y": 51,
     "w": 24,
     "h": 1
    }
@@ -1486,10 +1600,10 @@
    "options": {
     "showHeader": true
    },
-   "id": 24,
+   "id": 26,
    "gridPos": {
     "x": 0,
-    "y": 45,
+    "y": 52,
     "w": 8,
     "h": 7
    }
@@ -1554,10 +1668,10 @@
    "options": {
     "showHeader": true
    },
-   "id": 25,
+   "id": 27,
    "gridPos": {
     "x": 8,
-    "y": 45,
+    "y": 52,
     "w": 8,
     "h": 7
    }
@@ -1635,10 +1749,10 @@
    "options": {
     "showHeader": true
    },
-   "id": 26,
+   "id": 28,
    "gridPos": {
     "x": 16,
-    "y": 45,
+    "y": 52,
     "w": 8,
     "h": 7
    }
@@ -1648,10 +1762,10 @@
    "title": "Events and logs",
    "collapsed": false,
    "panels": [],
-   "id": 27,
+   "id": 29,
    "gridPos": {
     "x": 0,
-    "y": 52,
+    "y": 59,
     "w": 24,
     "h": 1
    }
@@ -1684,10 +1798,10 @@
     "sortOrder": "Descending",
     "dedupStrategy": "none"
    },
-   "id": 28,
+   "id": 30,
    "gridPos": {
     "x": 0,
-    "y": 53,
+    "y": 60,
     "w": 12,
     "h": 10
    }
@@ -1720,10 +1834,10 @@
     "sortOrder": "Descending",
     "dedupStrategy": "none"
    },
-   "id": 29,
+   "id": 31,
    "gridPos": {
     "x": 12,
-    "y": 53,
+    "y": 60,
     "w": 12,
     "h": 10
    }
@@ -1733,10 +1847,10 @@
    "title": "Monitoring itself",
    "collapsed": false,
    "panels": [],
-   "id": 30,
+   "id": 32,
    "gridPos": {
     "x": 0,
-    "y": 63,
+    "y": 70,
     "w": 24,
     "h": 1
    }
@@ -1800,10 +1914,10 @@
      "sort": "desc"
     }
    },
-   "id": 31,
+   "id": 33,
    "gridPos": {
     "x": 0,
-    "y": 64,
+    "y": 71,
     "w": 8,
     "h": 7
    }
@@ -1867,10 +1981,10 @@
      "sort": "desc"
     }
    },
-   "id": 32,
+   "id": 34,
    "gridPos": {
     "x": 8,
-    "y": 64,
+    "y": 71,
     "w": 8,
     "h": 7
    }
@@ -1924,10 +2038,10 @@
      "sort": "desc"
     }
    },
-   "id": 33,
+   "id": 35,
    "gridPos": {
     "x": 16,
-    "y": 64,
+    "y": 71,
     "w": 8,
     "h": 7
    }
