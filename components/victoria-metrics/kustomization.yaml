@@ -3,9 +3,16 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - rbac.yaml
+  - kubelet-ca.yaml
   - victoria-metrics.yaml
   - networkpolicy.yaml
 configMapGenerator:
   - name: scrape-config
     namespace: victoria-metrics-system
     files: [scrape.yaml]
+    options:
+      # Always the same name, so that a change restarts nothing: VictoriaMetrics reads the file again.
+      disableNameSuffixHash: true
+      annotations:
+        # Flux fills in kubelet-ca.yaml only.
+        kustomize.toolkit.fluxcd.io/substitute: disabled

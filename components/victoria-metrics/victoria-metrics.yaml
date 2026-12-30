@@ -40,6 +40,8 @@ spec:
             - -storageDataPath=/storage
             - -retentionPeriod=7d
             - -promscrape.config=/etc/victoria-metrics/scrape.yaml
+            # A file it cannot read is refused, and the one before stays in use.
+            - -promscrape.configCheckInterval=30s
             # The defaults, 30s each, would hide half of a canary step: how soon a new pod is scraped,
             # and how soon a query sees a sample.
             - -promscrape.kubernetesSDCheckInterval=5s
@@ -52,7 +54,7 @@ spec:
             httpGet: {path: /health, port: http}
             initialDelaySeconds: 30
           resources:
-            requests: {cpu: 50m, memory: 128Mi}
+            requests: {cpu: 50m, memory: 192Mi}
             limits: {memory: 512Mi}
           securityContext:
             allowPrivilegeEscalation: false
@@ -62,10 +64,14 @@ spec:
           volumeMounts:
             - {name: storage, mountPath: /storage}
             - {name: config, mountPath: /etc/victoria-metrics, readOnly: true}
+            - {name: kubelet-ca, mountPath: /etc/kubelet-ca, readOnly: true}
       volumes:
         - name: config
           configMap:
             name: scrape-config
+        - name: kubelet-ca
+          configMap:
+            name: kubelet-ca
   volumeClaimTemplates:
     - metadata:
         name: storage

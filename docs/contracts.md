@@ -372,7 +372,30 @@ template; more labels and metrics are welcome. A target with more than 5000 samp
 
 VictoriaMetrics scrapes the pods of tenant namespaces every 5 seconds and keeps 7 days. It sets
 `namespace`, `pod`, `app`, `team`, `env` and `pod_template_hash`; the same label from an app becomes
-`exported_<label>`. Only the Argo Rollouts controller can query it.
+`exported_<label>`.
+
+## Monitoring
+
+| What | Where from | How often |
+|---|---|---|
+| Teams' apps | port `metrics` of their pods | 5 s |
+| The platform's components | every container port named `metrics`, `http-metrics`, `http-prom`, `metrics-port` or `prometheus` outside the teams' namespaces | 30 s |
+| State of Kubernetes objects, Rollouts and Kargo's stages | `components/kube-state-metrics` | 30 s |
+| Containers and the node | the kubelet, and `components/node-agents` | 30 s |
+| API server | its own metrics | 60 s |
+
+Of the platform only the metrics that `components/victoria-metrics/scrape.yaml` lists are kept: about 5,000 series
+of some 150,000. **A dashboard or an alert that needs another one adds its name there.** Of teams' apps everything is kept.
+
+**Labels.** Everything about a namespace of a team has `team` and `env`, whoever measured it: requests, containers,
+quotas, Rollouts, Argo CD's applications, the routes of the gateway. So `team` is the one label to filter by.
+
+**One process** scrapes and stores: a second one for the platform would cost its memory again. A change of
+`scrape.yaml` is read without a restart, within two minutes, and refused when it is wrong. A new version restarts it,
+for about 2 seconds, which a [canary](#canary) does not notice.
+
+**No operator.** The VictoriaMetrics operator and its chart would add 27 kinds with 3.4 MB of schemas to the 10 MB
+that the API server holds now, which costs it some 400 MiB: more than everything here together. The components are plain YAML.
 
 ## Canary
 

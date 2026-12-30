@@ -87,6 +87,13 @@ jobs:
           find "$RUNNER_TEMP/stage" -name kustomization.yaml -printf '%h\n' | while read -r dir; do
             mise x -- kubectl kustomize "$dir" > /dev/null || { echo "::error::$dir does not build"; exit 1; }
           done
+      # A file it cannot read would stop the store that canaries are judged by.
+      - name: Check the configuration of the monitoring
+        run: |
+          set -euo pipefail
+          image() { mise x -- yq ".$1" clusters/lab/versions.yaml; }
+          docker run --rm --volume "$RUNNER_TEMP/stage/components/victoria-metrics:/etc/check:ro" "$(image victoria-metrics.server)" \
+            -promscrape.config=/etc/check/scrape.yaml -dryRun
       # Argo CD renders charts/app from git, so platform:pack cannot fill in its image.
       - name: Admission accepts the PostgreSQL that databases run, now and before this change
         run: |
