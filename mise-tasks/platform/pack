@@ -24,6 +24,9 @@ check_catalog() {
     folders="$(yq --output-format json "${file}" |
       jq --raw-output '.apps[] | select(.path and (.path | split("/") | last) != .name) | .name')"
     [[ -z "${folders}" ]] || die "${file}: the last folder of path must be the name of the app: ${folders//$'\n'/, }"
+    # GitHub does not tell upper from lower case.
+    duplicates="$(yq '.members[].github | select(. != null) | downcase' "${file}" | sort | uniq -d)"
+    [[ -z "${duplicates}" ]] || die "${file}: GitHub login more than once: ${duplicates//$'\n'/, }"
   done
   duplicates="$(yq --no-doc '.apps[].name' "$@" | sort | uniq -d)"
   [[ -z "${duplicates}" ]] || die "app in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
@@ -33,9 +36,6 @@ check_catalog() {
   [[ -z "${duplicates}" ]] || die "repository of one app and shared in catalog/teams: ${duplicates//$'\n'/, }"
   duplicates="$(yq --no-doc '.members[].name' "$@" | sort | uniq -d)"
   [[ -z "${duplicates}" ]] || die "person in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
-  # GitHub does not tell upper from lower case.
-  duplicates="$(yq --no-doc '.members[].github | select(. != null) | downcase' "$@" | sort | uniq -d)"
-  [[ -z "${duplicates}" ]] || die "GitHub login more than once in catalog/teams: ${duplicates//$'\n'/, }"
 }
 
 # render_kargo_credential <team>...: the shared credential for gitops. Kargo gives the project of every team
