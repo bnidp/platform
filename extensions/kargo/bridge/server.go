@@ -51,6 +51,7 @@ func newHandler(token string, admins []string, c cluster, s stores) http.Handler
 	mux.Handle("GET /app/logs", h.route(h.appLogs))
 	mux.Handle("GET /app/events", h.route(h.appEvents))
 	mux.Handle("GET /app/vulnerabilities", h.route(h.appVulnerabilities))
+	mux.Handle("GET /app/overview", h.route(h.appOverview))
 	mux.Handle("POST /promotions", h.route(h.promote))
 	mux.Handle("POST /promotions/abort", h.route(h.abort))
 	mux.Handle("POST /warehouses/refresh", h.route(h.refresh))

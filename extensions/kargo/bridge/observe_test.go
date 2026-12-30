@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -18,11 +19,57 @@ var storeAnswers = map[string]string{
 		{"metric":{"__name__":"trivy_vulnerability_info","image":"shop:v1","severity":"HIGH","vulnerability":"CVE-1","package":"zlib","installed":"1","fixed":"2","title":"zlib: overflow"},"value":[1798640000,"1"]},
 		{"metric":{"__name__":"trivy_vulnerability_info","image":"shop:v1","severity":"HIGH","vulnerability":"CVE-0","package":"zlib","installed":"1"},"value":[1798640000,"1"]},
 		{"metric":{"__name__":"trivy_vulnerability_info","image":"shop:v1","severity":"CRITICAL","vulnerability":"CVE-2","package":"musl","installed":"1","title":"<b>"},"value":[1798640000,"1"]},
+		{"metric":{"__name__":"trivy_medium_vulnerability_info","image":"shop:v1","severity":"MEDIUM","vulnerability":"CVE-3","package":"zlib","installed":"1","fixed":"2","title":""},"value":[1798640000,"1"]},
+		{"metric":{"__name__":"trivy_image_secrets","image":"shop:v1"},"value":[1798640000,"1"]},
+		{"metric":{"__name__":"trivy_image_secret_info","image":"shop:v1","rule":"private-key","severity":"HIGH","file":"/app/key.pem"},"value":[1798640000,"1"]},
 		{"metric":{"__name__":"trivy_scan_failed","image":"shop:v2"},"value":[1798640000,"0"]}]}}`,
 	"/api/v1/query_range": `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"series":"2xx"},"values":[[1798640000,"1.5"],[1798640030,"NaN"]]}]}}`,
 	"/select/logsql/query": `{"_time":"2026-12-30T14:00:00Z","_msg":"<script>alert(1)</script>","_stream":"{}","kubernetes.pod_name":"shop-1","level":"INFO","status":"200"}
 {"_time":"2026-12-30T14:00:01Z","_msg":"` + strings.Repeat("ä", maxText) + `","object":"Pod/shop-1","type":"Warning"}
 `,
+}
+
+// What VictoriaMetrics says at one time depends on the question, here on a part of it. The cluster knows a pod of
+// `orders`, one of another app of the team whose name starts the same, and the database of `orders`.
+var nowAnswers = map[string]func(query string) string{
+	"kube_pod_labels": func(query string) string {
+		pattern := regexp.MustCompile(`pod=~"([^"]+)"`).FindStringSubmatch(query)[1]
+		apps := map[string]bool{}
+		for pod, app := range map[string]string{"shop-6d5c-bcdfg": "shop", "shop-migrate-bcdfg": "shop", "shop-db-1": "", "shop-api-6d5c-bcdfg": "shop-api", "shop-api-migrate-bcdfg": "shop-api"} {
+			if regexp.MustCompile("^(" + pattern + ")$").MatchString(pod) {
+				apps[app] = true
+			}
+		}
+		found := []string{}
+		for app := range apps {
+			found = append(found, `{"metric":{"label_platform_bnidp_io_app":"`+app+`"},"value":[1798640000,"1"]}`)
+		}
+		return `{"data":{"result":[` + strings.Join(found, ",") + `]}}`
+	},
+	"sort_desc": func(string) string {
+		found := []string{}
+		for _, letter := range strings.Split("lkjihgfedcba", "") {
+			found = append(found, `{"metric":{"pod":"shop-6d5c-0000`+letter+`"},"value":[1798640000,"1"]}`)
+		}
+		return `{"data":{"result":[` + strings.Join(found, ",") + `]}}`
+	},
+	"kube_resourcequota": func(string) string {
+		return `{"data":{"result":[{"metric":{"resource":"pods","type":"hard"},"value":[1798640000,"30"]},{"metric":{"resource":"pods","type":"used"},"value":[1798640000,"4"]}]}}`
+	},
+	"ALERTS{": func(string) string {
+		return `{"data":{"result":[{"metric":{"alertname":"LogsDropped","alertstate":"pending","severity":"warning","env":"staging","namespace":"team-a-staging"},"value":[1798640000,"1"]},
+			{"metric":{"alertname":"AppDown","alertstate":"firing","severity":"critical","env":"prod","name":"shop","namespace":"team-a-prod"},"value":[1798640000,"1"]}]}}`
+	},
+}
+
+func answerOf(r *http.Request) (string, bool) {
+	for part, answer := range nowAnswers {
+		if query := r.URL.Query().Get("query"); r.URL.Path == "/api/v1/query" && strings.Contains(query, part) {
+			return answer(query), true
+		}
+	}
+	answer, found := storeAnswers[r.URL.Path]
+	return answer, found
 }
 
 const appPaths = "/app/metrics /app/logs /app/events"
@@ -51,6 +98,8 @@ func TestAppIsForItsTeamOnly(t *testing.T) {
 		"a query of its own":                    {"?range=1h&query=up", as(member), 400},
 		"a team of its own":                     {"?range=1h&extra_label=team%3Dteam-b", as(member), 400},
 		"two ranges":                            {"?range=1h&range=6h", as(member), 400},
+		"a part of the query that is no query":  {"?range=1h&extra_label=team%3Dteam-b;", as(member), 400},
+		"a kind without a name":                 {"?range=1h&kind=Pod", as(member), 400},
 	} {
 		for path := range strings.FieldsSeq(appPaths) {
 			t.Run(name+" "+path, func(t *testing.T) {
@@ -94,24 +143,29 @@ func TestQueriesStayInTheNamespace(t *testing.T) {
 			if want.app == "" {
 				return
 			}
-			if len(f.queries) != len(panels)+2 {
-				t.Fatalf("got %d queries, want %d", len(f.queries), len(panels)+2)
+			// One before the charts asks which pods there are.
+			if len(f.queries) != len(panels)+3 {
+				t.Fatalf("got %d queries, want %d", len(f.queries), len(panels)+3)
 			}
-			for _, query := range f.queries[:len(panels)] {
+			if got := f.queries[0].Get("query"); !strings.Contains(got, `{namespace="`+want.namespace+`",pod=~"`+want.pods+`"}`) {
+				t.Errorf("got pods by %s", got)
+			}
+			for _, query := range f.queries[1 : len(panels)+1] {
 				if !slices.Equal(query["extra_label"], []string{"team=team-a", "namespace=" + want.namespace}) {
 					t.Errorf("got filters %v", query["extra_label"])
 				}
 				text := query.Get("query")
-				if strings.Count(text, "{") != strings.Count(text, `namespace="`+want.namespace+`",pod=~"`+want.pods)+strings.Count(text, "{5}")+strings.Count(text, "${1}") {
+				drawn := `namespace="` + want.namespace + `",pod=~"shop-6d5c-0000c|`
+				if strings.Count(text, "{") != strings.Count(text, `namespace="`+want.namespace+`",pod=~"`+want.pods)+strings.Count(text, drawn)+strings.Count(text, "{5}")+strings.Count(text, "${1}") {
 					t.Errorf("a selector without its namespace and pods: %s", text)
 				}
-				for _, placeholder := range []string{"REQUESTS", "PODS", "WINDOW", "STEP", "COST"} {
+				for _, placeholder := range []string{"REQUESTS", "DRAWN", "WINDOW", "STEP", "COST"} {
 					if strings.Contains(text, placeholder) {
 						t.Errorf("%s is not filled in: %s", placeholder, text)
 					}
 				}
 			}
-			for _, query := range f.queries[len(panels):] {
+			for _, query := range f.queries[len(panels)+1:] {
 				if got := query.Get("extra_stream_filters"); got != `{kubernetes.pod_namespace="`+want.namespace+`"}` {
 					t.Errorf("got filter %s", got)
 				}
@@ -179,10 +233,12 @@ func TestVulnerabilities(t *testing.T) {
 				}
 				return
 			}
-			want := `{"images":[{"image":"shop:v1","scanned":1798630000,"found":{"HIGH":5,"HIGH-fixable":2}},{"image":"shop:v2","scanned":0,"found":{}}],` +
+			want := `{"images":[{"image":"shop:v1","scanned":1798630000,"found":{"HIGH":5,"HIGH-fixable":2},"secrets":1},{"image":"shop:v2","scanned":0,"found":{},"secrets":0}],` +
 				`"listed":[{"image":"shop:v1","id":"CVE-2","severity":"CRITICAL","package":"musl","installed":"1","fixed":"","title":"\u003cb\u003e"},` +
 				`{"image":"shop:v1","id":"CVE-1","severity":"HIGH","package":"zlib","installed":"1","fixed":"2","title":"zlib: overflow"},` +
-				`{"image":"shop:v1","id":"CVE-0","severity":"HIGH","package":"zlib","installed":"1","fixed":"","title":""}]}`
+				`{"image":"shop:v1","id":"CVE-0","severity":"HIGH","package":"zlib","installed":"1","fixed":"","title":""},` +
+				`{"image":"shop:v1","id":"CVE-3","severity":"MEDIUM","package":"zlib","installed":"1","fixed":"2","title":""}],` +
+				`"secrets":[{"image":"shop:v1","rule":"private-key","severity":"HIGH","file":"/app/key.pem"}]}`
 			if strings.TrimSpace(body) != want {
 				t.Errorf("got %s", body)
 			}

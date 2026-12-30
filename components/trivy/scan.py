@@ -4,7 +4,8 @@ CI scans an image when it is released. What is found about it later nobody sees 
 that is what this is for. The results are metrics with the namespace, so a team sees its own like all of its metrics.
 
 It asks the API server which pods run and reads nothing else there. The images come from their registries, without a
-login. What was found is kept in CACHE, so a restart of the container scans nothing twice.
+login. The images of the teams' apps are also searched for secrets. What was found is kept in CACHE, so a
+restart of the container scans nothing twice.
 """
 
 import http.server
@@ -29,13 +30,16 @@ SCAN_TIMEOUT = 15 * 60
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM")
 # Every one is a time series, and an image can bring as many as it likes. The counts are always complete.
 MAX_LISTED = 50
+# Of medium ones and of secrets, for the images of the teams' apps only.
+MAX_MEDIUM = 40
+MAX_SECRETS = 20
 MAX_TITLE = 120
 CACHE = Path("/cache")
 TEMPORARY = Path(os.environ["TMPDIR"])
 RESULTS = CACHE / "results"
 ACCOUNT = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 TRIVY = [
-    "/trivy/trivy", "image", "--image-src", "remote", "--scanners", "vuln", "--format", "json",
+    "/trivy/trivy", "image", "--image-src", "remote", "--format", "json",
     "--cache-dir", str(CACHE / "trivy"), "--timeout", f"{SCAN_TIMEOUT}s", "--quiet", "--no-progress",
     # Both databases from one registry. The one for Java is what finds a library inside a JAR.
     "--db-repository", "ghcr.io/aquasecurity/trivy-db:2", "--java-db-repository", "ghcr.io/aquasecurity/trivy-java-db:1",
@@ -130,32 +134,45 @@ def summary(report: Object) -> Object:
         if v["Severity"] in SEVERITIES
     }
     counts = Counter((v["Severity"], "FixedVersion" in v) for v in vulnerabilities.values())
-    listed = sorted(
+    everything = sorted(
         ([v["Severity"], v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), title_of(v)]
-         for v in vulnerabilities.values() if v["Severity"] != "MEDIUM"),
+         for v in vulnerabilities.values()),
         key=urgency,
     )
+    listed = [v for v in everything if v[0] != "MEDIUM"]
+    # The report has the lines around a secret too. Nothing of them leaves this function.
+    secrets = sorted({
+        # Trivy names the image itself for what is in its environment or history.
+        (secret["RuleID"], secret["Severity"], "configuration of the image" if part["Target"] == report["ArtifactName"] else part["Target"])
+        for part in report.get("Results", [])
+        for secret in part.get("Secrets", [])
+    })
     return {
         "counts": [[s, fixed, counts[(s, fixed)]] for s in SEVERITIES for fixed in (True, False)],
         "listed": [v for v in listed if v[4]][:MAX_LISTED] + [v for v in listed if not v[4]][:MAX_LISTED],
+        "medium": [v for v in everything if v[0] == "MEDIUM"][:MAX_MEDIUM],
+        "secrets": len(secrets),
+        "secrets_listed": secrets[:MAX_SECRETS],
     }
 
 
-def scan(reference: str) -> None:
+UNKNOWN: Object = {"scanned": 0, "counts": [], "listed": [], "medium": [], "secrets": 0, "secrets_listed": []}
+
+
+def scan(reference: str, scanners: str) -> None:
     before = read_result(reference)
     # As failed first: a scan that takes the container down with it is not started again at once, and for ever.
-    known = {key: before[key] for key in ("scanned", "counts", "listed")} if before else {"scanned": 0, "counts": [], "listed": []}
-    write_result(reference, {**known, "tried": time.time(), "failed": True})
+    write_result(reference, {**(before or UNKNOWN), "tried": time.time(), "failed": True})
     # What a scan that was killed has left.
     shutil.rmtree(TEMPORARY, ignore_errors=True)
     TEMPORARY.mkdir()
-    done = subprocess.run([*TRIVY, reference], capture_output=True, text=True, timeout=SCAN_TIMEOUT + 60, check=False)
+    done = subprocess.run([*TRIVY, "--scanners", scanners, reference], capture_output=True, text=True, timeout=SCAN_TIMEOUT + 60, check=False)
     if done.returncode != 0:
         print(f"{reference}: not scanned: {done.stderr.strip()[-1000:]}", flush=True)
         return
     found = summary(json.loads(done.stdout))
     write_result(reference, {**found, "scanned": time.time(), "tried": time.time(), "failed": False})
-    print(f"{reference}: scanned: {found['counts']}", flush=True)
+    print(f"{reference}: scanned: {found['counts']}, secrets: {found['secrets']}", flush=True)
 
 
 def line(name: str, labels: dict[str, str], value: int) -> str:
@@ -183,8 +200,15 @@ def metrics_of(images: set[Running]) -> str:
         # What has no fix is listed for the images of the teams' apps only: of the others nobody here can change it, and
         # each one is a time series.
         listed = sorted((v for v in result["listed"] if v[4] or running.app), key=urgency)
-        for severity, vulnerability, package, installed, fix, title in listed[:MAX_LISTED]:
-            lines.append(line("trivy_vulnerability_info", {
+        named = [("trivy_vulnerability_info", v) for v in listed[:MAX_LISTED]]
+        if running.app:
+            # A name of its own, so that nobody gets them who asks for the urgent ones.
+            named += [("trivy_medium_vulnerability_info", v) for v in result["medium"]]
+            lines.append(line("trivy_image_secrets", labels, result["secrets"]))
+            for rule, severity, file in result["secrets_listed"]:
+                lines.append(line("trivy_image_secret_info", {**labels, "rule": rule, "severity": severity, "file": file}, 1))
+        for name, (severity, vulnerability, package, installed, fix, title) in named:
+            lines.append(line(name, {
                 **labels, "severity": severity, "vulnerability": vulnerability, "package": package,
                 "installed": installed, "fixed": fix, "title": title}, 1))
     return "\n".join(lines) + "\n"
@@ -206,8 +230,10 @@ class Scanner:
         # What was never scanned first, then the oldest.
         results = {reference: read_result(reference) for reference in wanted}
         due = [reference for reference, result in results.items() if is_due(result, time.time())]
+        # Only the teams can do something about a secret in an image, and a search for them takes more memory.
+        ours = {running.reference for running in self.images if running.app}
         for reference in sorted(due, key=lambda r: (results[r] or {"tried": 0})["tried"]):
-            scan(reference)
+            scan(reference, "vuln,secret" if reference in ours else "vuln")
             self.look()
 
     def metrics(self) -> str:

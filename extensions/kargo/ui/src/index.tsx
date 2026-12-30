@@ -1,14 +1,27 @@
 import * as React from 'react';
 import {BridgeError, listApplications} from './api';
 import {summarize} from './model';
-import {ObserveTab, hasWorkload} from './observe';
+import {ObserveTab, ResourceTab, hasWorkload} from './observe';
 import {asBridgeError, useOverview} from './overview';
 import {Boundary, ErrorNotice, Loading, Status} from './parts';
 import {PipelineSection} from './pipeline';
 import styles from './styles.css';
-import {Application, Overview} from './types';
+import {Application, Overview, Resource} from './types';
 
 const TITLE = 'Pipeline';
+const OBSERVE_TITLE = 'Metrics & Logs';
+const OBSERVE_ICON = 'fa-chart-area';
+// What has pods, by API group. The bridge knows the same kinds (resource.go).
+const OBSERVED: [string, string][] = [
+    ['', 'Pod'],
+    ['apps', 'Deployment'],
+    ['apps', 'ReplicaSet'],
+    ['apps', 'StatefulSet'],
+    ['argoproj.io', 'Rollout'],
+    ['batch', 'CronJob'],
+    ['batch', 'Job'],
+    ['postgresql.cnpg.io', 'Cluster']
+];
 
 type AppComponent = React.ComponentType<{application: Application}>;
 
@@ -17,6 +30,7 @@ declare global {
     interface Window {
         extensionsAPI: {
             registerAppViewExtension: (component: AppComponent, title: string, icon: string, shouldDisplay: (app: Application) => boolean) => void;
+            registerResourceExtension: (component: React.ComponentType<{application: Application; resource: Resource}>, group: string, kind: string, title: string, options: {icon: string}) => void;
             registerStatusPanelExtension: (
                 component: React.ComponentType<{application: Application; openFlyout: () => void}>,
                 title: string,
@@ -202,6 +216,10 @@ document.head.appendChild(style);
 
 const Tab = guarded(PipelineTab);
 window.extensionsAPI.registerAppViewExtension(Tab, TITLE, 'fa-route', app => app.spec.project !== 'default');
-window.extensionsAPI.registerAppViewExtension(guarded(ObserveTab), 'Metrics & Logs', 'fa-chart-area', hasWorkload);
+window.extensionsAPI.registerAppViewExtension(guarded(ObserveTab), OBSERVE_TITLE, OBSERVE_ICON, hasWorkload);
+const GuardedResourceTab = guarded(ResourceTab);
+OBSERVED.forEach(([group, kind]) => {
+    window.extensionsAPI.registerResourceExtension(GuardedResourceTab, group, kind, OBSERVE_TITLE, {icon: `fa ${OBSERVE_ICON}`});
+});
 window.extensionsAPI.registerStatusPanelExtension(guarded(StatusItem), 'Promotion', 'kargo', Tab);
 window.extensionsAPI.registerSystemLevelExtension(guarded(PipelinesPage), 'Pipelines', '/pipelines', 'fa-route');

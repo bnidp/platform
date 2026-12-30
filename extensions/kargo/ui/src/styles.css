@@ -12,6 +12,10 @@
     --kargo-series-2: #eb6834;
     --kargo-series-3: #1baf7a;
     --kargo-series-4: #eda100;
+    --kargo-series-5: #e87ba4;
+    --kargo-series-6: #008300;
+    --kargo-series-7: #6250d6;
+    --kargo-series-8: #e34948;
     --kargo-series-bad: #d03b3b;
     color: var(--kargo-text);
 }
@@ -28,6 +32,10 @@
     --kargo-series-2: #d95926;
     --kargo-series-3: #199e70;
     --kargo-series-4: #c98500;
+    --kargo-series-5: #d55181;
+    --kargo-series-6: #0ca30c;
+    --kargo-series-7: #9085e9;
+    --kargo-series-8: #e66767;
 }
 .kargo-ui:not(.application-status-panel__item) {
     padding: 18px;
@@ -62,7 +70,7 @@
 .kargo-ui__link:hover {
     text-decoration: underline;
 }
-.kargo-ui :is(a, button):focus-visible,
+.kargo-ui :is(a, button, input, select, [tabindex]):focus-visible,
 .kargo-ui__dialog :is(a, button):focus-visible {
     outline: 2px solid var(--kargo-link);
     outline-offset: 2px;
@@ -337,6 +345,43 @@
 }
 .kargo-ui__bar .argo-field {
     width: 220px;
+    color: var(--kargo-text);
+    background: var(--kargo-surface);
+}
+.kargo-ui__bar select.argo-field {
+    width: auto;
+}
+.kargo-ui__choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.kargo-ui fieldset {
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+.kargo-ui label.kargo-ui__check {
+    margin-right: 12px;
+    color: var(--kargo-text);
+    cursor: pointer;
+}
+.kargo-ui__quota {
+    width: 40%;
+}
+.kargo-ui__track {
+    height: 8px;
+    margin-top: 7px;
+    overflow: hidden;
+    background: var(--kargo-border);
+    border-radius: 4px;
+}
+.kargo-ui__fill {
+    height: 100%;
+    background: var(--kargo-series-1);
+}
+.kargo-ui__fill--tight {
+    background: var(--kargo-series-bad);
 }
 .kargo-ui__charts {
     display: grid;
@@ -395,6 +440,7 @@
     fill: none;
     stroke: var(--series);
     stroke-width: 2;
+    stroke-dasharray: var(--dash, none);
     stroke-linecap: round;
     stroke-linejoin: round;
 }
@@ -410,6 +456,29 @@
 .kargo-ui__series--4 {
     --series: var(--kargo-series-4);
 }
+.kargo-ui__series--5 {
+    --series: var(--kargo-series-5);
+}
+.kargo-ui__series--6 {
+    --series: var(--kargo-series-6);
+}
+.kargo-ui__series--7 {
+    --series: var(--kargo-series-7);
+}
+.kargo-ui__series--8 {
+    --series: var(--kargo-series-8);
+}
+/* More colours cannot be told apart, so two of them come again with a dashed line. */
+.kargo-ui__series--9 {
+    --series: var(--kargo-series-1);
+    --dash: 2 6;
+    --gap: var(--kargo-surface) 4px 8px;
+}
+.kargo-ui__series--10 {
+    --series: var(--kargo-series-2);
+    --dash: 2 6;
+    --gap: var(--kargo-surface) 4px 8px;
+}
 .kargo-ui__series--bad {
     --series: var(--kargo-series-bad);
 }
@@ -422,7 +491,7 @@
     height: 3px;
     margin-right: 6px;
     vertical-align: middle;
-    background: var(--series);
+    background: linear-gradient(90deg, var(--series) 4px, var(--gap, var(--series) 4px 8px), var(--series) 8px);
     border-radius: 2px;
 }
 .kargo-ui__times {
@@ -467,6 +536,7 @@
 }
 .kargo-ui__legend th:first-child {
     text-align: left;
+    overflow-wrap: anywhere;
 }
 .kargo-ui__lines {
     max-height: 420px;
@@ -491,6 +561,10 @@
     color: var(--kargo-error);
     border: 1px solid var(--kargo-error);
     border-radius: 10px;
+}
+.kargo-ui__severity:is(.kargo-ui__severity--medium, .kargo-ui__severity--low) {
+    color: var(--kargo-text);
+    border-color: var(--kargo-muted);
 }
 .kargo-ui__severity--critical {
     color: var(--kargo-surface);

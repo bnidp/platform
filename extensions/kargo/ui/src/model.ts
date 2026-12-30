@@ -152,6 +152,11 @@ export function advisoryUrl(id: string): string | undefined {
     return /^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/.test(id) ? `https://github.com/advisories/${id}` : undefined;
 }
 
+// Every alert has a section of its name, which CI checks. A name of another form leads nowhere.
+export function runbookUrl(alert: string): string | undefined {
+    return /^[A-Za-z]+$/.test(alert) ? `https://github.com/bnidp/platform/blob/main/docs/runbook.md#${alert.toLowerCase()}` : undefined;
+}
+
 const LINK_HOSTS = ['github.com', 'ghcr.io'];
 
 // Links come from Kargo and are not trusted: https to the two hosts we know, or no link at all.
