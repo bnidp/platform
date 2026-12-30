@@ -436,7 +436,9 @@ check "fewer than $MAX_SAMPLES samples" test "$samples" -lt "$MAX_SAMPLES"
 
 echo "SIGTERM"
 check "delay $delay s and request timeout $request_timeout s fit in the grace period of $grace s" test $((delay + request_timeout)) -lt "$grace"
-check "a connection that was idle meanwhile still works" equals "$(ask 3)" "HTTP/1.1 200 OK"
+# HTTP allows a server to leave out the reason phrase, as Tomcat does.
+is_200_line() { [[ $1 == "HTTP/1.1 200 "* ]] || { note "got '${1:-no answer}'"; return 1; }; }
+check "a connection that was idle meanwhile still works" is_200_line "$(ask 3)"
 
 # A request in flight: the second half of its body follows after the listener is closed.
 half=$((${#body} / 2))
