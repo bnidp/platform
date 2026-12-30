@@ -126,6 +126,7 @@ func (v *visit) newLink(ctx context.Context, member request.Member) error {
 	}
 	if err := v.tickets.rewrite(ctx, v.ticket.Key, id,
 		jira.Paragraph(jira.Mention(member.JiraAccount), jira.Text(" this link sets up your sign-in to the platform as "+member.Name+": "), jira.Link(v.kanidm.signInURL, link)),
+		jira.Paragraph(jira.Text("Choose Add Passkey, or set a password and then Add TOTP, which is a code from an authenticator app. A password alone cannot be saved. Then choose Save Changes.")),
 		jira.Paragraph(jira.Text("It works once, and until "+expires.UTC().Format("15:04 on 2 January 2006")+" UTC. Give it to nobody: whoever opens it becomes you. "+
 			"If it is too late, write "+verbResetLogin+" here."))); err != nil {
 		return err
