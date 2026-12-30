@@ -116,8 +116,7 @@ spec:
             valueFiles:
               - $values/{{ $deploy }}/values.yaml
               - $values/{{ $deploy }}/values-{{ $env }}.yaml
-            # Applied after the team files. Only `platform` counts; `app` repeats it for releases that name a
-            # chart commit before charts/app 1.0.0 (docs/contracts.md, "Moving off `app:`").
+            # Applied after the team files.
             values: |
               platform:
                 team: {{ $team }}
@@ -126,26 +125,6 @@ spec:
                 version: {{ `{{ .version | toJson }}` }}
                 digest: {{ `{{ .digest | toJson }}` }}
                 host: {{ `{{ .values.app }}` }}{{ if eq $env "staging" }}-staging{{ end }}.lab.localhost
-              app:
-                fullnameOverride: {{ `{{ .values.app }}` }}
-                containers: {app: {image: {repository: ghcr.io/bnidp/{{ `{{ .values.app }}` }}, tag: {{ `{{ printf "%s@%s" .version .digest | toJson }}` }}}}}
-                global:
-                  labels:
-                    platform.bnidp.io/team: {{ $team }}
-                    platform.bnidp.io/env: {{ $env }}
-                    platform.bnidp.io/app: {{ `{{ .values.app }}` }}
-                podSettings:
-                  labels:
-                    platform.bnidp.io/team: {{ $team }}
-                    platform.bnidp.io/env: {{ $env }}
-                    platform.bnidp.io/app: {{ `{{ .values.app }}` }}
-                workloads:
-                  rollout:
-                    strategy:
-                      canary:
-                        stableService: {{ `{{ .values.app }}` }}-stable
-                        canaryService: {{ `{{ .values.app }}` }}-canary
-                        trafficRouting: {plugins: {argoproj-labs/gatewayAPI: {httpRoute: {{ `{{ .values.app }}` }}}}}
         - repoURL: 'https://github.com/bnidp/{{ $repository }}.git'
           targetRevision: {{ `'{{ .appCommit }}'` }}
           ref: values
@@ -219,8 +198,7 @@ spec:
             valueFiles:
               - $values/{{ $deploy }}/values.yaml
               - $values/{{ $deploy }}/values-preview.yaml
-            # Applied after the team files. Only `platform` counts; `app` repeats it for releases that name a
-            # chart commit before charts/app 1.0.0 (docs/contracts.md, "Moving off `app:`").
+            # Applied after the team files.
             values: |
               platform:
                 team: {{ $team }}
@@ -228,23 +206,6 @@ spec:
                 app: {{ `{{ .values.app }}` }}
                 version: pr-{{ `{{ .number }}` }}-{{ `{{ .head_sha }}` }}
                 host: {{ `{{ .values.app }}` }}-pr-{{ `{{ .number }}` }}.lab.localhost
-              app:
-                fullnameOverride: {{ `{{ .values.app }}` }}-pr-{{ `{{ .number }}` }}
-                containers: {app: {image: {repository: ghcr.io/bnidp/{{ `{{ .values.app }}` }}, tag: pr-{{ `{{ .number }}` }}-{{ `{{ .head_sha }}` }}}}}
-                global:
-                  labels:
-                    platform.bnidp.io/team: {{ $team }}
-                    platform.bnidp.io/env: preview
-                    platform.bnidp.io/app: {{ `{{ .values.app }}` }}
-                podSettings:
-                  labels:
-                    platform.bnidp.io/team: {{ $team }}
-                    platform.bnidp.io/env: preview
-                    platform.bnidp.io/app: {{ `{{ .values.app }}` }}
-                workloads:
-                  rollout:
-                    replicaCount: 1
-                    strategy: {canary: {steps: [], analysis: null}}
         - repoURL: 'https://github.com/bnidp/{{ $repository }}.git'
           targetRevision: {{ `'{{ .head_sha }}'` }}
           ref: values
