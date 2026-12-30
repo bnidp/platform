@@ -26,6 +26,8 @@ An empty database never replaces one with data unnoticed:
   than a minute; Argo CD tries again.
 - When the last archive has no complete base backup, the database is **not** made: going back further would lose
   data without a word. `mise run lab:status` says so, and a person chooses a time with `db:restore`.
+- The keeper prepares an archive for every app in staging and prod, whether it has a database or not. When the app leaves the
+  catalog, it removes that `ObjectStore` only if there is no database and no backup of that name; everything else stays.
 
 ## Restore a database to a point in time
 

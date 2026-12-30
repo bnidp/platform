@@ -366,6 +366,14 @@ class Keeper:
         self.check_database(namespace, cluster, generation)
         self.forget_old_archives(namespace, name, generation)
 
+    def remove_unused(self, namespace: str, store: Object) -> None:
+        """The app left the catalog and never had a database here. Where there is an archive everything stays."""
+        name = store["metadata"]["name"]
+        if store["metadata"].get("annotations", {}).get(ARCHIVE) != "free" or self.storage.generations(namespace, name):
+            return
+        self.kubernetes.request("DELETE", f"{BARMAN}/namespaces/{namespace}/objectstores/{name}", None)
+        print(f"{namespace}/{name}: its app is gone and never had a database, removed", flush=True)
+
     def tenant(self, namespace: Object) -> None:
         name = namespace["metadata"]["name"]
         env = namespace["metadata"]["labels"]["platform.bnidp.io/env"]
@@ -377,6 +385,10 @@ class Keeper:
         for app in filter(None, apps.split(",")):
             database = f"{app}-db"
             self.guard(f"{name}/{database}", self.database, name, env, database, clusters.get(database))
+        for store in self.kubernetes.items(f"{BARMAN}/namespaces/{name}/objectstores"):
+            database = store["metadata"]["name"]
+            if database.removesuffix("-db") not in apps.split(",") and database not in clusters:
+                self.guard(f"{name}/{database}", self.remove_unused, name, store)
 
     # --- OpenBao and Kanidm
 

@@ -41,7 +41,7 @@ rules:
     verbs: [get, patch]
   - apiGroups: [barmancloud.cnpg.io]
     resources: [objectstores]
-    verbs: [get, create, patch, delete]
+    verbs: [get, list, create, patch, delete]
   - apiGroups: [postgresql.cnpg.io]
     resources: [clusters]
     verbs: [list]
