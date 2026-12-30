@@ -117,7 +117,7 @@ func fromOurPage(header http.Header) error {
 }
 
 func (h handler) overview(r *http.Request, c caller, p project) (any, error) {
-	members, err := p.members(r.Context())
+	team, err := p.members(r.Context())
 	if err != nil {
 		return nil, notAProject(err)
 	}
@@ -125,7 +125,7 @@ func (h handler) overview(r *http.Request, c caller, p project) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return overviewFor(c, mayAct(c, members, h.admins), s), nil
+	return overviewFor(c, maySee(c, team, h.admins), mayAct(c, team, h.admins), s), nil
 }
 
 // notAProject: without a Kargo project there is no ServiceAccount `team`, and the API server says forbidden.
@@ -136,14 +136,26 @@ func notAProject(err error) error {
 	return err
 }
 
-// authorize lets only members of the project's team and platform admins change something, or read metrics and logs.
+// authorize lets only members of the project's team and platform admins read metrics and logs.
 func (h handler) authorize(ctx context.Context, c caller, p project) error {
-	members, err := p.members(ctx)
+	team, err := p.members(ctx)
 	if err != nil {
 		return notAProject(err)
 	}
-	if !mayAct(c, members, h.admins) {
-		return problem{http.StatusForbidden, "not-a-member", "Only members of the team may do this."}
+	if !maySee(c, team, h.admins) {
+		return problem{http.StatusForbidden, "not-a-member", "Only members of the team may see this."}
+	}
+	return nil
+}
+
+// authorizeChange lets only admins of the project's team and platform admins change something.
+func (h handler) authorizeChange(ctx context.Context, c caller, p project) error {
+	team, err := p.members(ctx)
+	if err != nil {
+		return notAProject(err)
+	}
+	if !mayAct(c, team, h.admins) {
+		return problem{http.StatusForbidden, "not-an-admin", "Only admins of the team may do this."}
 	}
 	return nil
 }
@@ -157,7 +169,7 @@ func (h handler) promote(r *http.Request, c caller, p project) (any, error) {
 	if err := decode(r, &body, &body.Stage, &body.Freight); err != nil {
 		return nil, err
 	}
-	if err := h.authorize(ctx, c, p); err != nil {
+	if err := h.authorizeChange(ctx, c, p); err != nil {
 		return nil, err
 	}
 	var stage kargo.Stage
@@ -196,7 +208,7 @@ func (h handler) abort(r *http.Request, c caller, p project) (any, error) {
 	if err := decode(r, &body, &body.Promotion); err != nil {
 		return nil, err
 	}
-	if err := h.authorize(ctx, c, p); err != nil {
+	if err := h.authorizeChange(ctx, c, p); err != nil {
 		return nil, err
 	}
 	var promotion kargo.Promotion
@@ -221,7 +233,7 @@ func (h handler) refresh(r *http.Request, c caller, p project) (any, error) {
 	if err := decode(r, &body, &body.Warehouse); err != nil {
 		return nil, err
 	}
-	if err := h.authorize(ctx, c, p); err != nil {
+	if err := h.authorizeChange(ctx, c, p); err != nil {
 		return nil, err
 	}
 	// As the team: proves that the Warehouse is in this project before the bridge uses its own token.

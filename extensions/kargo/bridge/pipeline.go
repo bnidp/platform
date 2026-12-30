@@ -138,9 +138,9 @@ func appOf(application string, warehouses []kargo.Warehouse) string {
 
 // overviewFor builds the answer for one caller. Someone outside the team was only allowed to see one
 // Application, so gets the pipeline of that app and not its neighbours.
-func overviewFor(c caller, member bool, s state) overview {
+func overviewFor(c caller, member, admin bool, s state) overview {
 	app := appOf(c.application, s.warehouses.Items)
-	result := overview{Project: c.project, App: app, MayAct: member, Pipelines: []pipeline{}}
+	result := overview{Project: c.project, App: app, MayAct: admin, Pipelines: []pipeline{}}
 	for _, warehouse := range s.warehouses.Items {
 		if member || app == warehouse.Name {
 			result.Pipelines = append(result.Pipelines, pipelineOf(warehouse, s))

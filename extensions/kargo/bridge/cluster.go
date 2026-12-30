@@ -24,7 +24,9 @@ import (
 
 const (
 	serviceAccountPrefix = "system:serviceaccount:"
-	teamAccount          = "team"
+	// The ServiceAccounts Kargo maps the admins and the viewers of a team to (charts/team).
+	teamAccount   = "team"
+	viewerAccount = "viewer"
 
 	// The person behind a change. Kargo's own create-actor can only name the ServiceAccount.
 	annotationRequestedBy = "platform.bnidp.io/requested-by"
@@ -86,12 +88,28 @@ func (p project) list(ctx context.Context, resource string, into runtime.Object)
 	return p.kargo.Get().Namespace(p.name).Resource(resource).Do(ctx).Into(into)
 }
 
-func (p project) members(ctx context.Context) ([]string, error) {
+func (p project) members(ctx context.Context) (members, error) {
+	admins, err := p.groups(ctx, teamAccount)
+	if err != nil {
+		return members{}, err
+	}
+	viewers, err := p.groups(ctx, viewerAccount)
+	if err != nil {
+		return members{}, err
+	}
+	return members{admins: admins, viewers: viewers}, nil
+}
+
+func (p project) groups(ctx context.Context, name string) ([]string, error) {
 	var account corev1.ServiceAccount
-	if err := p.get(ctx, p.core, "serviceaccounts", teamAccount, &account); err != nil {
+	if err := p.get(ctx, p.core, "serviceaccounts", name, &account); err != nil {
 		return nil, err
 	}
-	return memberGroups(account.Annotations)
+	groups, err := groupsOf(account.Annotations)
+	if err != nil {
+		return nil, fmt.Errorf("ServiceAccount %s/%s: %w", p.name, name, err)
+	}
+	return groups, nil
 }
 
 // state is everything the UI shows of a project.

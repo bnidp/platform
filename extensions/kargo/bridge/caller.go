@@ -100,19 +100,32 @@ func groupsFrom(header http.Header) []string {
 	return slices.DeleteFunc(strings.Split(values[0], ","), func(group string) bool { return group == "" })
 }
 
-// memberGroups reads the groups Kargo itself maps to the team's ServiceAccount.
-func memberGroups(annotations map[string]string) ([]string, error) {
+// members are the groups of a team, by the role of who is in them.
+type members struct {
+	admins  []string
+	viewers []string
+}
+
+// groupsOf reads the groups Kargo itself maps to a ServiceAccount.
+func groupsOf(annotations map[string]string) ([]string, error) {
 	var claims map[string][]string
 	if err := json.Unmarshal([]byte(annotations[annotationClaims]), &claims); err != nil {
-		return nil, fmt.Errorf("annotation %s of ServiceAccount %s: %w", annotationClaims, teamAccount, err)
+		return nil, fmt.Errorf("annotation %s: %w", annotationClaims, err)
 	}
 	return claims["groups"], nil
 }
 
-// mayAct tells whether the caller may change something in the project: its members, and platform admins.
-// Everyone else that Argo CD lets through may only look.
-func mayAct(c caller, members, admins []string) bool {
-	return slices.ContainsFunc(c.groups, func(group string) bool {
-		return slices.Contains(members, group) || slices.Contains(admins, group)
-	})
+func (c caller) inOneOf(groups []string) bool {
+	return slices.ContainsFunc(c.groups, func(group string) bool { return slices.Contains(groups, group) })
+}
+
+// mayAct tells whether the caller may change something in the project: admins of the team, and platform admins.
+func mayAct(c caller, team members, platformAdmins []string) bool {
+	return c.inOneOf(team.admins) || c.inOneOf(platformAdmins)
+}
+
+// maySee tells whether the caller may see everything of the project: who may change it, and viewers of the team.
+// Everyone else that Argo CD lets through sees the pipeline of one Application.
+func maySee(c caller, team members, platformAdmins []string) bool {
+	return mayAct(c, team, platformAdmins) || c.inOneOf(team.viewers)
 }

@@ -66,29 +66,33 @@ func TestCallerFrom(t *testing.T) {
 	}
 }
 
-func TestMayAct(t *testing.T) {
-	members, admins := []string{"team-a@idm"}, []string{"platform@idm"}
+func TestRoles(t *testing.T) {
+	team, admins := members{admins: []string{"team-a@idm"}, viewers: []string{"team-a-viewers@idm"}}, []string{"platform@idm"}
 	for name, test := range map[string]struct {
-		groups []string
-		want   bool
+		groups   []string
+		act, see bool
 	}{
-		"member":          {[]string{"everyone@idm", "team-a@idm"}, true},
-		"platform admin":  {[]string{"platform@idm"}, true},
-		"other team":      {[]string{"team-b@idm"}, false},
-		"similar name":    {[]string{"team-a", "team-a@idm.example", "xteam-a@idm"}, false},
-		"no group":        {nil, false},
-		"an empty string": {[]string{""}, false},
+		"admin":                       {[]string{"everyone@idm", "team-a@idm"}, true, true},
+		"viewer":                      {[]string{"everyone@idm", "team-a-viewers@idm"}, false, true},
+		"platform admin":              {[]string{"platform@idm"}, true, true},
+		"other team":                  {[]string{"team-b@idm"}, false, false},
+		"viewer of the other team":    {[]string{"team-b-viewers@idm"}, false, false},
+		"viewer who is admin as well": {[]string{"team-a-viewers@idm", "team-a@idm"}, true, true},
+		"similar name":                {[]string{"team-a", "team-a@idm.example", "xteam-a@idm", "team-a-viewers"}, false, false},
+		"no group":                    {nil, false, false},
+		"an empty string":             {[]string{""}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := mayAct(caller{groups: test.groups}, members, admins); got != test.want {
-				t.Errorf("got %v, want %v", got, test.want)
+			c := caller{groups: test.groups}
+			if act, see := mayAct(c, team, admins), maySee(c, team, admins); act != test.act || see != test.see {
+				t.Errorf("may act %v and see %v, want %v and %v", act, see, test.act, test.see)
 			}
 		})
 	}
 }
 
-func TestMemberGroups(t *testing.T) {
-	members, err := memberGroups(map[string]string{annotationClaims: `{"groups":["team-a@idm"]}`})
+func TestGroupsOf(t *testing.T) {
+	members, err := groupsOf(map[string]string{annotationClaims: `{"groups":["team-a@idm"]}`})
 	if err != nil || !slices.Equal(members, []string{"team-a@idm"}) {
 		t.Errorf("got %v, %v", members, err)
 	}
@@ -96,7 +100,7 @@ func TestMemberGroups(t *testing.T) {
 		"missing": nil, "not JSON": {annotationClaims: "team-a@idm"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if members, err := memberGroups(annotations); err == nil {
+			if members, err := groupsOf(annotations); err == nil {
 				t.Errorf("accepted as %v", members)
 			}
 		})

@@ -40,7 +40,8 @@ spec:
     repository: gitops
     permission: push
 {{- range .Values.members }}
-{{- if .github }}
+{{- /* The team may push, so a viewer is not in it. Whoever may only look needs nothing: the repositories are public. */}}
+{{- if and .github (ne .role "viewer") }}
 ---
 # Someone outside the organization gets an invitation by mail and is a member after accepting it.
 apiVersion: team.github.m.upbound.io/v1alpha1

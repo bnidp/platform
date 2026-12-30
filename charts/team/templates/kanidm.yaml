@@ -13,8 +13,25 @@ spec:
   # exact list: removing a person from the catalog removes them from the group
   members:
     {{- range .Values.members }}
+    {{- if ne .role "viewer" }}
     - {{ .name }}
     {{- end }}
+    {{- end }}
+---
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmGroup
+metadata:
+  name: {{ .Values.team }}-viewers
+  namespace: kanidm-system
+spec:
+  kanidmRef:
+    name: idm
+  description: {{ printf "%s, viewers" .Values.description | quote }}
+  {{- $viewers := list }}
+  {{- range .Values.members }}
+  {{- if eq .role "viewer" }}{{ $viewers = append $viewers .name }}{{ end }}
+  {{- end }}
+  members: {{ toJson $viewers }}
 {{- range .Values.members }}
 ---
 apiVersion: kaniop.rs/v1beta1

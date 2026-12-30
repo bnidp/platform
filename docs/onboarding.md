@@ -39,7 +39,7 @@ Take the language the team knows. [What each of them costs](template-benchmark.m
 
 Clone the repository, push a branch, open a pull request, label it `preview`: the preview is
 `https://<app>-pr-<n>.lab.localhost` (label `preview-<app>` where apps share a repository). After merging, release-please opens a release pull request; merging
-that deploys to staging. Promote to prod in Kargo, then a member of the team approves the pull request in
+that deploys to staging. Promote to prod in Kargo, then an admin of the team approves the pull request in
 `gitops`. Commits follow [Conventional Commits](https://www.conventionalcommits.org/): only `feat` and `fix`
 make a release.
 
