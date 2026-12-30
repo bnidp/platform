@@ -1,0 +1,14 @@
+# Only the service. `setup` and `change` run from source, on a laptop and in the workflow.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
+ARG TARGETOS TARGETARCH
+WORKDIR /src
+COPY go.mod ./
+COPY request/ request/
+COPY jira/ jira/
+COPY service/ service/
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /jira-service ./service
+
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+COPY --from=build /jira-service /jira-service
+USER 65532:65532
+ENTRYPOINT ["/jira-service"]
