@@ -36,7 +36,8 @@ change it, so moving a ticket approves nothing.
 
 ## The link for a sign-in
 
-A password is never in Jira. The link opens Kanidm, where the person sets their own password or passkey. It works once
+A password is never in Jira. The link opens Kanidm, where the person adds a passkey, or a password with a
+code from an authenticator app (TOTP): Kanidm accepts no password alone. It works once
 and for an hour. The service takes it off the ticket when it was used or its time is over, by editing the comment: Jira
 keeps the text of a **deleted** comment in the history of the ticket. A comment that is edited sends no mail, and the
 link is only ever edited in, so no mail has it.
