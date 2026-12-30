@@ -43,3 +43,12 @@ spec:
           - op: add
             path: /spec/template/spec/containers/0/args/-
             value: --feature-gates=CancelHealthCheckOnNewRevision=true
+      # How often a component looks whether those before it are ready. With the default of 10s, waiting for the next
+      # look was most of a rollout.
+      - target:
+          kind: Deployment
+          name: (kustomize|helm)-controller
+        patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --requeue-dependency=2s

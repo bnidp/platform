@@ -80,7 +80,9 @@ apply_secret_inputs() {
   # Public: components that call Kanidm or OpenBao trust it.
   kc --namespace flux-system create configmap lab-root-ca \
     --from-literal "LAB_ROOT_CA=$(base64 <"${CA_DIR}/root_ca.crt" | tr -d '\n')" \
-    --dry-run=client --output yaml | kc "${apply[@]}"
+    --dry-run=client --output yaml |
+    # Flux applies a new certificate at once, not within the hour.
+    kubectl label --local --filename - reconcile.fluxcd.io/watch=Enabled --output yaml | kc "${apply[@]}"
 }
 
 clusters="$(kind get clusters)"

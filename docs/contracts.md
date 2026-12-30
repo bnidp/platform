@@ -17,6 +17,10 @@ disagree, fix one of them in the same change.
   previews, staging and prod are rendered the same way. ~~Rendered YAML in git~~: about 250 lines per
   app and environment that nobody reviews at scale. ~~Rendered OCI artifacts~~, as in the reference:
   a chart update would need a release of every app.
+- **One artifact for all components.** Every merge reconciles all of them in the order of `dependsOn`, about 20 s
+  where nothing changed. ~~One artifact per component~~ (Flux's `ArtifactGenerator`): under a second for most
+  changes, but `dependsOn` then only asks whether the other component is healthy, not whether it has this merge. A
+  new version of an operator could start before the policy that admits its image.
 
 ## Repositories
 
