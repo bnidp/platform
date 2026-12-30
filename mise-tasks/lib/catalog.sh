@@ -5,3 +5,11 @@
 catalog_style() {
   yq '... style = "" | (.members[], .quota, .apps[]) style = "flow"' "$1"
 }
+
+# catalog_json <directory>: every entry in it, as one JSON array.
+catalog_json() {
+  local file
+  for file in "$1"/*.yaml; do
+    [[ ! -e "${file}" ]] || yq --output-format json "${file}"
+  done | jq --slurp --compact-output .
+}

@@ -36,6 +36,9 @@ check_catalog() {
   [[ -z "${duplicates}" ]] || die "repository of one app and shared in catalog/teams: ${duplicates//$'\n'/, }"
   duplicates="$(yq --no-doc '.members[].name' "$@" | sort | uniq -d)"
   [[ -z "${duplicates}" ]] || die "person in more than one team of catalog/teams: ${duplicates//$'\n'/, }"
+  # Who asks in Jira must be one person.
+  duplicates="$(yq --no-doc '.members[].jira | select(. != null)' "$@" | sort | uniq -d)"
+  [[ -z "${duplicates}" ]] || die "Jira account of more than one person in catalog/teams: ${duplicates//$'\n'/, }"
 }
 
 # render_kargo_credential <team>...: the shared credential for gitops. Kargo gives the project of every team

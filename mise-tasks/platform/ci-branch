@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="In a workflow: run CI on the commit that is checked out and pushed, and report it as the status check: platform:ci-branch <branch>"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+[[ $# -eq 1 ]] || die "usage: platform:ci-branch <branch>"
+branch="$1"
+: "${GITHUB_REPOSITORY:?}" "${GITHUB_SERVER_URL:?}" "${GH_TOKEN:?}"
+
+sha="$(git rev-parse HEAD)"
+gh workflow run ci.yaml --ref "${branch}"
+run=""
+for _ in {1..24}; do
+  run="$(gh run list --workflow ci.yaml --event workflow_dispatch --commit "${sha}" --json databaseId --jq '.[0].databaseId // empty')"
+  [[ -z "${run}" ]] || break
+  sleep 5
+done
+[[ -n "${run}" ]] || die "CI did not start for ${sha}"
+url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run}"
+gh run watch "${run}" --exit-status --interval 10 >/dev/null || die "CI failed: ${url}"
+[[ "$(gh run view "${run}" --json headSha,conclusion --jq '.headSha + " " + .conclusion')" == "${sha} success" ]] ||
+  die "CI ran on another commit"
+gh api "repos/${GITHUB_REPOSITORY}/statuses/${sha}" -f state=success -f context=check \
+  -f description="CI passed" -f target_url="${url}" >/dev/null

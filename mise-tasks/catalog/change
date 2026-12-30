@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+#MISE description="Apply an order of the Jira service, from the environment, to catalog/teams, and print it: catalog:change"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/catalog.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/catalog.sh"
+[[ $# -eq 0 ]] || die "usage: ORDER=... SIGNATURE=... JIRA_PUBLIC_KEY=... catalog:change"
+cd "${ROOT}"
+
+# Everything in the order comes from a ticket. extensions/jira/request has matched every value before it gets here.
+order="$(catalog_json catalog/teams | (cd extensions/jira && mise x -- go run ./change))"
+request="$(jq --compact-output '.request' <<<"${order}")"
+action="$(jq --raw-output '.action' <<<"${request}")"
+file="catalog/teams/$(jq --raw-output '.team' <<<"${request}").yaml"
+
+# edit <expression>: change the file with yq, which sees the request as strenv(request).
+edit() {
+  request="${request}" yq --inplace "$1" "${file}"
+}
+
+case "${action}" in
+  new-team)
+    jq '{team, description, members, quota: {cpu: "2", memory: "4Gi", pods: 30}, apps: ([.app] - [null])}' <<<"${request}" |
+      yq --input-format json --output-format yaml >"${file}"
+    ;;
+  remove-team) rm "${file}" ;;
+  add-app) edit '.apps += [strenv(request) | from_json | .app]' ;;
+  add-person) edit '.members += (strenv(request) | from_json | .members)' ;;
+  remove-app) edit 'del(.apps[] | select(.name == (strenv(request) | from_json | .name)))' ;;
+  remove-person) edit 'del(.members[] | select(.name == (strenv(request) | from_json | .name)))' ;;
+  *) die "unknown action" ;;
+esac
+if [[ -f "${file}" ]]; then
+  styled="$(catalog_style "${file}")"
+  printf '%s\n' "${styled}" >"${file}"
+fi
+printf '%s\n' "${order}"
