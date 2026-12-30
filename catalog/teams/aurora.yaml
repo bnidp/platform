@@ -4,5 +4,4 @@ githubTeamId: 21103029
 members:
   - {name: bob, displayName: Bob}
 quota: {cpu: "2", memory: 4Gi, pods: 30}
-apps:
-  - {name: aurora-web, template: go-app-template}
+apps: []
