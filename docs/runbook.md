@@ -18,6 +18,7 @@ Commands need `--context kind-bnidp`, left out here.
 
 | | |
 |---|---|
+| How an app is doing, with its last logs and events | Argo CD, the application, tab **Metrics & Logs** |
 | Logs of a pod, also one that is gone | Grafana, Team, **Logs**; or Explore with `{kubernetes.pod_name="<pod>"}`. 7 days, all restarts together |
 | Logs of the container before the last restart | `kubectl -n <namespace> logs <pod> --previous` |
 | What Kubernetes did | Grafana, Team, **Events**; or `{source="events",kubernetes.pod_namespace="<namespace>"}` |

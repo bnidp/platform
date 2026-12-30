@@ -13,7 +13,7 @@ Terraform.
 | `charts/github` | what a team gets on GitHub: team, repositories, access. Crossplane applies it |
 | `charts/app` | the golden path for an app |
 | `components/` | the platform's own parts, one directory each |
-| `extensions/kargo` | Kargo's pipelines and promotions inside Argo CD's UI |
+| `extensions/kargo` | Kargo's pipelines and promotions, and the metrics and logs of an app, inside Argo CD's UI |
 | `extensions/jira` | the service that turns tickets of Jira into changes of the catalog |
 | `policies/` | what admission refuses in team namespaces |
 | `clusters/lab/` | the cluster, the order the components are deployed in, and [every version](clusters/lab/versions.yaml) |
@@ -23,7 +23,7 @@ Terraform.
 | `docs/runbook.md` | what to do when something does not work, alert by alert |
 | `docs/onboarding.md` | how a new team or app gets on the platform |
 | `docs/jira.md` | requests through Jira: how they go, how to set up your own, its security |
-| `docs/kargo-ui.md` | what teams can do with Kargo inside Argo CD, and its security |
+| `docs/kargo-ui.md` | what teams can see and do inside Argo CD, and its security |
 
 ## Run it
 

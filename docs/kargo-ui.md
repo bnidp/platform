@@ -2,11 +2,12 @@
 
 A team works in one UI. Argo CD shows the pipeline of an app, compares staging with prod, and promotes,
 retries and aborts. The sources are in `extensions/kargo`: `ui/` is an Argo CD UI extension, `bridge/` is
-`kargo-bridge`, the backend behind Argo CD's proxy extension `kargo`.
+`kargo-bridge`, the backend behind Argo CD's proxy extension `kargo`. It also shows how an app is doing.
 
 | Where | What |
 |---|---|
 | Application, tab `Pipeline` | versions, stages, the running promotion with its steps, errors, differences, history |
+| Application, tab `Metrics & Logs` | requests, errors, duration, CPU, memory, restarts, logs and events of this app in this environment, for 1 hour to 7 days |
 | Application, header | one line about the promotion state; a click opens the pipeline |
 | Sidebar, `Pipelines` | every app of the team, also one that was never promoted |
 | Application `<team>-pipelines` | deploys nothing. Argo CD admits a request to a backend only for an Application the user may see, and this one exists from the first day (`charts/team/templates/pipelines.yaml`) |
@@ -20,7 +21,7 @@ runs and logs stay in Kargo's own UI.
 |---|---|---|
 | Member of the team | every pipeline of the team | yes |
 | Platform admin | every pipeline | yes |
-| Someone else who may see an Application | the pipeline of that app | no |
+| Someone else who may see an Application | the pipeline of that app, not its metrics and logs | no |
 
 ## Security
 
@@ -38,6 +39,24 @@ runs and logs stay in Kargo's own UI.
    As itself the bridge can only read Warehouses. It needs that for `Check now`, a call to Kargo's API, which
    refreshes a Warehouse for everyone who may read it.
 
+**Metrics and logs** are in the same extension and bridge, not in a service of their own: who asks, for which
+Application, and who is in the team is the same question here, and it is answered in one place. The stores know no
+users, so what the bridge asks decides what is seen:
+
+- Team, environment and app come from the name of the Application, which Argo CD has checked and no team can choose
+  (`charts/team` makes them). The caller must be in the team, or be a platform admin.
+- The queries are fixed, in `bridge/observe.go`. The browser sends one of four time ranges. A request with anything
+  else in it is refused, not cleaned.
+- The filter of the namespace is in every selector, and a second time as `extra_label` and `extra_stream_filters`,
+  which the stores put on every part of a query.
+- A team has 4 queries at a time, the number of `components/vmauth`; more wait for 10 seconds.
+- The answer has at most 200 lines, each cut at 2000 characters, and the page shows them as text.
+- Every look is logged with the person. An event has no label of the app, so the events of an app whose name
+  continues that of another one (`shop`, `shop-api`) show in both; they are of the same team.
+
+The tab loads when it is opened and on `Reload`, and polls nothing. Grafana has everything else: queries of one's own,
+canary against stable, single pods.
+
 **Changes from another site.** Argo CD's cookie is `SameSite=Lax`. That does not protect against the teams' apps:
 they are on the same site, `lab.localhost`. Argo CD's check of the content type covers `/api/` only, not extensions.
 What protects is that the required headers and `application/json` need a CORS preflight, which nothing answers,
@@ -53,7 +72,7 @@ The name is the claim `email`, so each person has the address `<name>@idm.lab.lo
 The damage ends at what a team may do in Kargo, and prod still needs the approval on GitHub.
 
 **What the browser gets.** Errors have a short text and a reference; the reason is in the log of the bridge under that
-reference. Text from Kargo is never HTML, and links lead only to `https://github.com` and `https://ghcr.io`.
+reference. Text from Kargo and from logs is never HTML, and links lead only to `https://github.com` and `https://ghcr.io`.
 
 ## Release
 
@@ -66,9 +85,11 @@ stays with the artifact. Argo CD's server mounts the UI from the image (an image
 
 | Change | Breaks | Shows as |
 |---|---|---|
-| Argo CD changes `extensionsAPI`, its CSS classes or React | the tab, the header item or the page. Argo CD itself keeps working: errors stay in the extension | nothing, or "The Kargo view failed" |
+| Argo CD changes `extensionsAPI`, its CSS classes or React | the tab, the header item or the page. Argo CD itself keeps working: errors stay in the extension | nothing, or "This view failed" |
 | Argo CD changes the proxy extension, which is alpha | every request | "Argo CD did not allow this" or "does not know the Kargo extension" |
 | Kargo changes the CRDs `v1alpha1`, the names of its steps or `/v1beta1/.../refresh` | data, pull requests or `Check now` | missing parts, or "Kargo did not answer as expected" |
+
+A renamed metric or log field empties a chart or the list: the names are those of `docs/contracts.md`, Monitoring.
 
 Raise the version of `github.com/akuity/kargo/api` in `bridge/go.mod` together with Kargo. Kargo has no tags for that
 module, so it is the commit of the release: `go get github.com/akuity/kargo/api@<commit>`.

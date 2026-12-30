@@ -39,13 +39,17 @@ type handler struct {
 	token   string
 	admins  []string
 	cluster cluster
+	stores  stores
 }
 
-func newHandler(token string, admins []string, c cluster) http.Handler {
-	h := handler{token: token, admins: admins, cluster: c}
+func newHandler(token string, admins []string, c cluster, s stores) http.Handler {
+	h := handler{token: token, admins: admins, cluster: c, stores: s}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.Handle("GET /pipelines", h.route(h.overview))
+	mux.Handle("GET /app/metrics", h.route(h.appMetrics))
+	mux.Handle("GET /app/logs", h.route(h.appLogs))
+	mux.Handle("GET /app/events", h.route(h.appEvents))
 	mux.Handle("POST /promotions", h.route(h.promote))
 	mux.Handle("POST /promotions/abort", h.route(h.abort))
 	mux.Handle("POST /warehouses/refresh", h.route(h.refresh))
@@ -130,7 +134,7 @@ func notAProject(err error) error {
 	return err
 }
 
-// authorize lets only members of the project's team and platform admins change something.
+// authorize lets only members of the project's team and platform admins change something, or read metrics and logs.
 func (h handler) authorize(ctx context.Context, c caller, p project) error {
 	members, err := p.members(ctx)
 	if err != nil {

@@ -26,7 +26,7 @@ function argocdError(status: number): BridgeError {
         case 404:
             return new BridgeError('not-installed', 'Argo CD does not know the Kargo extension. Please tell the platform team.', '');
         default:
-            return new BridgeError('unavailable', 'The connection to Kargo is not available. Try again in a moment.', `HTTP ${status}`);
+            return new BridgeError('unavailable', 'The backend of this view is not available. Try again in a moment.', `HTTP ${status}`);
     }
 }
 
@@ -59,6 +59,14 @@ function headersFor(app: Application): Record<string, string> {
 
 export async function getOverview(app: Application): Promise<Overview> {
     return read<Overview>(await send('extensions/kargo/pipelines', {headers: headersFor(app)}));
+}
+
+export const RANGES = ['1h', '6h', '24h', '7d'] as const;
+export type Range = (typeof RANGES)[number];
+
+// What to show of the app is decided by the bridge, from the Application. The page chooses the range, nothing else.
+export async function getAnswer<T>(app: Application, path: string, range: Range): Promise<T> {
+    return read<T>(await send(`extensions/kargo/app/${path}?range=${range}`, {headers: headersFor(app)}));
 }
 
 async function post(app: Application, path: string, body: Record<string, string>): Promise<void> {

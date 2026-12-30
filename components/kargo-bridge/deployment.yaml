@@ -1,4 +1,4 @@
-# The backend of the pipelines in Argo CD's UI (extensions/kargo). It runs next to Argo CD because they share
+# The backend of the pipelines, metrics and logs in Argo CD's UI (extensions/kargo). It runs next to Argo CD because they share
 # the token of components/argocd/kargo-bridge-token.yaml.
 apiVersion: apps/v1
 kind: Deployment
@@ -29,6 +29,8 @@ spec:
             - {name: ARGOCD_TOKEN_FILE, value: /etc/kargo-bridge/token}
             - {name: KARGO_API_URL, value: http://kargo-api.kargo-system.svc}
             - {name: ADMIN_GROUPS, value: platform@idm.lab.localhost}
+            - {name: METRICS_URL, value: "http://victoria-metrics.victoria-metrics-system.svc:8428"}
+            - {name: LOGS_URL, value: "http://victoria-logs.victoria-logs-system.svc:9428"}
           ports:
             - {name: http, containerPort: 8080}
           readinessProbe:

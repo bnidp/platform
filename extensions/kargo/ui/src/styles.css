@@ -8,6 +8,11 @@
     --kargo-border: #ccd6dd;
     --kargo-link: #006f8a;
     --kargo-error: #b3323b;
+    --kargo-series-1: #2a78d6;
+    --kargo-series-2: #eb6834;
+    --kargo-series-3: #1baf7a;
+    --kargo-series-4: #eda100;
+    --kargo-series-bad: #d03b3b;
     color: var(--kargo-text);
 }
 .theme-dark .kargo-ui {
@@ -19,6 +24,10 @@
     --kargo-border: #495763;
     --kargo-link: #1fbdd0;
     --kargo-error: #ff9aa1;
+    --kargo-series-1: #3987e5;
+    --kargo-series-2: #d95926;
+    --kargo-series-3: #199e70;
+    --kargo-series-4: #c98500;
 }
 .kargo-ui:not(.application-status-panel__item) {
     padding: 18px;
@@ -310,6 +319,165 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+}
+.kargo-ui__bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+.kargo-ui > .kargo-ui__bar {
+    margin-bottom: 18px;
+}
+.kargo-ui__bar .argo-field {
+    width: 220px;
+}
+.kargo-ui__charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 24px;
+}
+.kargo-ui__chart {
+    min-width: 0;
+}
+.kargo-ui__plot {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0 6px;
+}
+.kargo-ui__axis {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 58px;
+    height: 146px;
+    margin: -8px 0;
+    font-size: 11px;
+    line-height: 16px;
+    text-align: right;
+    color: var(--kargo-muted);
+}
+.kargo-ui__canvas {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+.kargo-ui__canvas svg {
+    display: block;
+    width: 100%;
+    height: 130px;
+    overflow: visible;
+}
+.kargo-ui__canvas svg:focus-visible {
+    outline: 2px solid var(--kargo-link);
+    outline-offset: 2px;
+}
+.kargo-ui__canvas :is(line, path) {
+    vector-effect: non-scaling-stroke;
+}
+.kargo-ui__grid {
+    stroke: var(--kargo-border);
+    stroke-width: 1;
+    opacity: 0.6;
+}
+.kargo-ui__crosshair {
+    stroke: var(--kargo-muted);
+    stroke-width: 1;
+}
+.kargo-ui__line {
+    fill: none;
+    stroke: var(--series);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.kargo-ui__series--1 {
+    --series: var(--kargo-series-1);
+}
+.kargo-ui__series--2 {
+    --series: var(--kargo-series-2);
+}
+.kargo-ui__series--3 {
+    --series: var(--kargo-series-3);
+}
+.kargo-ui__series--4 {
+    --series: var(--kargo-series-4);
+}
+.kargo-ui__series--bad {
+    --series: var(--kargo-series-bad);
+}
+.kargo-ui__series--limit {
+    --series: var(--kargo-muted);
+}
+.kargo-ui__key {
+    display: inline-block;
+    width: 12px;
+    height: 3px;
+    margin-right: 6px;
+    vertical-align: middle;
+    background: var(--series);
+    border-radius: 2px;
+}
+.kargo-ui__times {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--kargo-muted);
+}
+.kargo-ui__tooltip {
+    position: absolute;
+    top: 0;
+    z-index: 1;
+    padding: 6px 10px;
+    margin-left: 10px;
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+    background: var(--kargo-surface);
+    border: 1px solid var(--kargo-border);
+    border-radius: 4px;
+}
+.kargo-ui__tooltip--left {
+    margin-left: -10px;
+    transform: translateX(-100%);
+}
+.kargo-ui__legend {
+    width: 100%;
+    margin: 0;
+    font-size: 12px;
+}
+.kargo-ui__legend :is(thead, tbody, tr, th, td) {
+    padding: 1px 0;
+    font-weight: 400;
+    text-align: right;
+    color: var(--kargo-text);
+    background: none;
+    border: 0;
+}
+.kargo-ui__legend thead th {
+    color: var(--kargo-muted);
+}
+.kargo-ui__legend th:first-child {
+    text-align: left;
+}
+.kargo-ui__lines {
+    max-height: 420px;
+    overflow: auto;
+    font-size: 12px;
+}
+.kargo-ui__lines td:first-child {
+    white-space: nowrap;
+}
+.kargo-ui__text {
+    font-family: monospace;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.kargo-ui__field {
+    margin-left: 10px;
+    color: var(--kargo-muted);
 }
 @media (prefers-reduced-motion: reduce) {
     .kargo-ui .fa-spin {

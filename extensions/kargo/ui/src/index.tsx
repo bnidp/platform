@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {BridgeError, listApplications} from './api';
 import {summarize} from './model';
+import {ObserveTab, hasWorkload} from './observe';
 import {asBridgeError, useOverview} from './overview';
 import {Boundary, ErrorNotice, Loading, Status} from './parts';
 import {PipelineSection} from './pipeline';
@@ -201,5 +202,6 @@ document.head.appendChild(style);
 
 const Tab = guarded(PipelineTab);
 window.extensionsAPI.registerAppViewExtension(Tab, TITLE, 'fa-route', app => app.spec.project !== 'default');
+window.extensionsAPI.registerAppViewExtension(guarded(ObserveTab), 'Metrics & Logs', 'fa-chart-area', hasWorkload);
 window.extensionsAPI.registerStatusPanelExtension(guarded(StatusItem), 'Promotion', 'kargo', Tab);
 window.extensionsAPI.registerSystemLevelExtension(guarded(PipelinesPage), 'Pipelines', '/pipelines', 'fa-route');

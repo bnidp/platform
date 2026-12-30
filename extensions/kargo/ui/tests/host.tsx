@@ -8,19 +8,21 @@ const application = {metadata: {name: 'shop-staging', namespace: 'argocd-system'
 const root = document.createElement('div');
 root.className = 'theme-light';
 document.body.appendChild(root);
-const mounted: React.ReactNode[] = [];
-const mount = (Extension: Component) => {
-    mounted.push(<Extension key={mounted.length} application={application} openFlyout={() => undefined} />);
+const mounted: {view: string; node: React.ReactNode}[] = [];
+const mount = (Extension: Component, view: string) => {
+    mounted.push({view, node: <Extension key={mounted.length} application={application} openFlyout={() => undefined} />});
 };
 
 Object.assign(window, {
     React,
     extensionsAPI: {
         registerAppViewExtension: mount,
-        registerStatusPanelExtension: mount,
+        registerStatusPanelExtension: (Extension: Component) => {
+            mount(Extension, 'Pipeline');
+        },
         registerSystemLevelExtension: () => undefined
     },
-    showExtensions: () => {
-        createRoot(root).render(mounted);
+    showExtensions: (view: string) => {
+        createRoot(root).render(mounted.filter(extension => extension.view === view).map(extension => extension.node));
     }
 });
