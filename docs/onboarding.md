@@ -12,6 +12,9 @@
 4. Flux and Crossplane create the rest, and the issue gets the links: namespaces, quota, Argo CD and Kargo
    projects, sign-in group, GitHub team, repository from the template, access, code owners.
 
+Templates: `go-app-template` (standard library), `node-app-template` (TypeScript, Fastify) and `rust-app-template`
+(axum). They behave the same and have the same tasks; none needs names filled in.
+
 Someone who is not yet in the GitHub organization gets an invitation by mail and has to accept it.
 
 ## What still needs a person
@@ -56,7 +59,7 @@ organization, and its name is the name of the app. Before the request, it needs
 - `deploy/values.yaml` and `values-{preview,staging,prod}.yaml`; [charts/app](../charts/app/README.md)
   lists what they can set and `charts/app/check-values.sh <app> deploy` checks them,
 - the workflows `preview`, `release` and `release-please` of
-  [rust-app-template](https://github.com/bnidp/rust-app-template), pinned as they are there: images that another
+  one of the templates, pinned as they are there: images that another
   workflow signed are refused in staging and prod,
 - tags `v<major>.<minor>.<patch>` on `main`.
 

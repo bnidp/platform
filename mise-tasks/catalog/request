@@ -67,7 +67,9 @@ app() {
   name="$(matching 'App name' "${APP}")"
   source="$(field 'Repository')"
   case "${source}" in
-    "New, from rust-app-template") jq --null-input --compact-output --arg name "${name}" '{name: $name, template: "rust-app-template"}' ;;
+    "New, from go-app-template" | "New, from node-app-template" | "New, from rust-app-template")
+      jq --null-input --compact-output --arg name "${name}" --arg template "${source#New, from }" '{name: $name, template: $template}'
+      ;;
     "Existing repository of this name") jq --null-input --compact-output --arg name "${name}" '{name: $name}' ;;
     *) die "'Repository' must be one of the offered answers" ;;
   esac

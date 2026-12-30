@@ -35,6 +35,7 @@ body:
       label: Repository
       description: Read docs/onboarding.md first when the repository exists already.
       options:
+        - New, from go-app-template
+        - New, from node-app-template
         - New, from rust-app-template
         - Existing repository of this name
-      default: 0

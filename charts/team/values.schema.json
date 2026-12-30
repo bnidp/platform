@@ -51,10 +51,10 @@
           "name": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$",
-            "not": {"pattern": "^(platform|gitops|rust-app-template)$"},
+            "not": {"pattern": "^(platform|gitops|[a-z]+-app-template)$"},
             "description": "app name must match ^[a-z][a-z0-9-]{1,38}[a-z0-9]$ and not be a repository of the platform"
           },
-          "template": {"enum": ["rust-app-template"], "description": "create the repository from this template; without it the repository exists already"}
+          "template": {"enum": ["go-app-template", "node-app-template", "rust-app-template"], "description": "create the repository from this template; without it the repository exists already"}
         }
       }
     }
