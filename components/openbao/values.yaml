@@ -1,0 +1,173 @@
+injector:
+  enabled: false
+server:
+  # The chart's OnDelete would leave an upgraded StatefulSet running the old pod.
+  updateStrategyType: RollingUpdate
+  affinity: ""
+  dataStorage:
+    size: 1Gi
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  statefulSet:
+    securityContext:
+      pod:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      container:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+  # Copies the data to the backup storage, or fills an empty volume from there, while OpenBao is down:
+  # its PebbleDB storage has no other backup. The keeper restarts the pod once a day for it.
+  extraInitContainers:
+    - name: snapshot
+      image: ${versions.barman-cloud.sidecar}
+      command: [/venv/bin/python3, -u, /snapshot/snapshot.py]
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {memory: 256Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - {name: data, mountPath: /data}
+        - {name: tmp, mountPath: /tmp}
+        - {name: snapshot, mountPath: /snapshot, readOnly: true}
+        - {name: backup-storage, mountPath: /etc/backup-storage, readOnly: true}
+  volumes:
+    # Created by lab:up from ~/.config/bnidp/openbao-unseal.key.
+    - name: unseal
+      secret:
+        secretName: openbao-unseal
+    - name: tmp
+      emptyDir: {}
+    - name: snapshot
+      configMap:
+        name: backup-snapshot
+    # Made by the keeper (components/backup).
+    - name: backup-storage
+      secret:
+        secretName: backup-storage
+        defaultMode: 0440
+  volumeMounts:
+    - {name: unseal, mountPath: /openbao/unseal, readOnly: true}
+    - {name: tmp, mountPath: /tmp}
+  standalone:
+    enabled: true
+    # `initialize` runs once, on empty storage, and then revokes the root token: a change to it
+    # needs a new cluster without the old snapshots (docs/backup.md).
+    config: |
+      ui = false
+
+      # Plain HTTP inside the one-node lab: charts/team points the SecretStores here.
+      listener "tcp" {
+        address     = "[::]:8200"
+        tls_disable = true
+      }
+
+      storage "pebbledb" {
+        path = "/openbao/data/pebbledb"
+      }
+
+      seal "static" {
+        current_key_id = "lab-1"
+        current_key    = "file:///openbao/unseal/key"
+      }
+
+      audit "file" "stdout" {
+        options {
+          file_path = "stdout"
+        }
+      }
+
+      initialize "platform" {
+        request "kv" {
+          operation = "update"
+          path      = "sys/mounts/kv"
+          data      = { type = "kv", options = { version = "2" } }
+        }
+
+        request "kubernetes-auth" {
+          operation = "update"
+          path      = "sys/auth/kubernetes"
+          data      = { type = "kubernetes" }
+        }
+
+        request "kubernetes-config" {
+          operation = "update"
+          path      = "auth/kubernetes/config"
+          data      = { kubernetes_host = "https://kubernetes.default.svc" }
+        }
+
+        # The policy names the mount by its accessor, which is random.
+        request "kubernetes-accessor" {
+          operation = "read"
+          path      = "sys/auth/kubernetes"
+        }
+
+        # The one policy for tenants: a namespace reads kv/<its own name>/ and nothing else. OpenBao
+        # replaces the double braces at request time; they are split because the chart runs this
+        # text through Helm.
+        request "tenant-policy" {
+          operation = "update"
+          path      = "sys/policies/acl/tenant"
+          data = {
+            policy = {
+              eval_type   = "string"
+              eval_source = "cel"
+              variables = [{
+                name       = "ns"
+                expression = <<-EOT
+                  "{" + "{identity.entity.aliases." + responses.platform["kubernetes-accessor"].data.accessor
+                  + ".metadata.service_account_namespace}" + "}"
+                EOT
+              }]
+              expression = <<-EOT
+                'path "kv/data/' + ns + '/*" { capabilities = ["read"] }\n'
+                + 'path "kv/metadata/' + ns + '/*" { capabilities = ["read", "list"] }'
+              EOT
+            }
+          }
+        }
+
+        # Only the ServiceAccount External Secrets uses, only in tenant namespaces.
+        request "tenant-role" {
+          operation = "update"
+          path      = "auth/kubernetes/role/tenant"
+          data = {
+            bound_service_account_names              = ["eso"]
+            bound_service_account_namespace_selector = "{\"matchLabels\": {\"platform.bnidp.io/tenant\": \"true\"}}"
+            token_policies                           = ["tenant"]
+            token_ttl                                = "10m"
+          }
+        }
+
+        # The root token is gone after this, so someone must be able to write: whoever may create a
+        # token for ServiceAccount openbao-system/kv-admin.
+        request "kv-admin-policy" {
+          operation = "update"
+          path      = "sys/policies/acl/kv-admin"
+          data = {
+            policy = "path \"kv/*\" { capabilities = [\"create\", \"read\", \"update\", \"patch\", \"delete\", \"list\"] }"
+          }
+        }
+
+        request "kv-admin-role" {
+          operation = "update"
+          path      = "auth/kubernetes/role/kv-admin"
+          data = {
+            bound_service_account_names      = ["kv-admin"]
+            bound_service_account_namespaces = ["openbao-system"]
+            token_policies                   = ["kv-admin"]
+            token_ttl                        = "10m"
+          }
+        }
+      }

@@ -7,3 +7,9 @@ resources:
   - kargo-bridge-token.yaml
   - helmrelease.yaml
   - httproute.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: argocd-values
+    namespace: argocd-system
+    files: [values.yaml]

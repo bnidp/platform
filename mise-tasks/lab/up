@@ -54,9 +54,8 @@ install_release() {
       --version "$(yq 'select(.kind == "HelmRelease") | .spec.chart.spec.version' "${file}")"
       --repo "$(yq 'select(.kind == "HelmRepository") | .spec.url' "${file}")")
   fi
-  yq 'select(.kind == "HelmRelease") | .spec.values | explode(.)' "${file}" |
-    helm upgrade --install "${name}" "${chart[@]}" --kube-context "${CONTEXT}" \
-      --namespace "${namespace}" --create-namespace --values - --wait --timeout 10m
+  helm upgrade --install "${name}" "${chart[@]}" --kube-context "${CONTEXT}" \
+    --namespace "${namespace}" --create-namespace --values "${stage}/components/$1/values.yaml" --wait --timeout 10m
 }
 
 # apply_secret_inputs: what must not be in git. Server-side apply leaves no copy of a key in an annotation.

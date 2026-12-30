@@ -3,3 +3,9 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - helmrelease.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: cert-manager-values
+    namespace: cert-manager-system
+    files: [values.yaml]

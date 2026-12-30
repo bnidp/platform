@@ -31,9 +31,6 @@ spec:
     strategy:
       name: RetryOnFailure
   # lab:up installs this release with the same values before Flux exists; Flux then takes it over.
-  values:
-    web:
-      enabled: false
-    resources:
-      requests: {cpu: 20m, memory: 64Mi}
-      limits: {cpu: null, memory: 256Mi}
+  valuesFrom:
+    - kind: ConfigMap
+      name: flux-operator-values

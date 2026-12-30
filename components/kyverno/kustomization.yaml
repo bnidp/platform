@@ -3,3 +3,9 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - helmrelease.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: kyverno-values
+    namespace: kyverno-system
+    files: [values.yaml]

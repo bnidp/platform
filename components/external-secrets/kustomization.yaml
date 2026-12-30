@@ -3,3 +3,9 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - helmrelease.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: external-secrets-values
+    namespace: external-secrets-system
+    files: [values.yaml]

@@ -41,8 +41,7 @@ jobs:
               mise x -- yq 'select(.kind == "AppProject") | .spec.namespaceResourceWhitelist[].kind' | sort -u)
           # and Argo CD reads all of them
           diff /dev/null <(comm -23 <(sed -n 's/^kind: //p' charts/app/templates/*.yaml | sort -u) \
-            <(mise x -- yq 'select(.kind == "HelmRelease") | .spec.values.configs.cm."resource.inclusions"' \
-              components/argocd/helmrelease.yaml | mise x -- yq '.[].kinds[]' | sort -u))
+            <(mise x -- yq '.configs.cm."resource.inclusions"' components/argocd/values.yaml | mise x -- yq '.[].kinds[]' | sort -u))
       - name: Check the Kargo extension
         working-directory: extensions/kargo
         run: |

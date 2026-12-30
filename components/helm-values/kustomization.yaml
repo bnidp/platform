@@ -1,0 +1,9 @@
+# For every component with a values.yaml: the ConfigMap that is made from it has a hash of its content in its name,
+# and this writes that name into the HelmRelease. So new values are a change of the HelmRelease, which Flux applies
+# at once and together with a new chart version.
+# ~~A fixed name and the label reconcile.fluxcd.io/watch~~: as fast, but Flux then upgrades for the new values
+# before it has the new chart. Measured: up to every upgrade that changed both ran the old chart with the new values.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+configurations:
+  - names.yaml

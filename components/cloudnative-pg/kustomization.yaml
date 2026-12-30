@@ -4,3 +4,12 @@ resources:
   - namespace.yaml
   - barman-cloud.yaml
   - helmrelease.yaml
+components:
+  - ../helm-values
+configMapGenerator:
+  - name: barman-cloud-values
+    namespace: cloudnative-pg-system
+    files: [values.yaml=barman-cloud-values.yaml]
+  - name: cloudnative-pg-values
+    namespace: cloudnative-pg-system
+    files: [values.yaml]
