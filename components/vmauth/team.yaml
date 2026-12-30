@@ -1,0 +1,18 @@
+# The entry of one team in auth.yaml. The arguments in url_prefix win over those of the caller.
+- name: TEAM
+  jwt:
+    oidc:
+      issuer: https://idm.lab.localhost/oauth2/openid/grafana
+    match_claims:
+      aud: ^grafana$
+      scope: ^(.+ )?SCOPE( .+)?$
+    default_vm_access_claim: {}
+  url_map:
+    - src_paths: ["/metrics/api/v1/(query|query_range|series|labels|label/[^/]+/values)"]
+      drop_src_path_prefix_parts: 1
+      url_prefix: http://victoria-metrics.victoria-metrics-system.svc:8428/?extra_label=team=TEAM
+    - src_paths: ["/logs/select/logsql/(query|hits|facets|field_names|field_values|streams|stream_ids|stream_field_names|stream_field_values|stats_query|stats_query_range|tail)"]
+      drop_src_path_prefix_parts: 1
+      # Its three environments, and its Kargo project. The whole name has to match. Without a space: vmauth does not
+      # encode this for a caller that sends no arguments of its own, and the request would be malformed.
+      url_prefix: http://victoria-logs.victoria-logs-system.svc:9428/?extra_stream_filters={kubernetes.pod_namespace=~"TEAM(-(staging|prod|preview))?"}

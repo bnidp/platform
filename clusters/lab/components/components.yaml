@@ -180,6 +180,42 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
+  name: vmauth
+  namespace: flux-system
+spec:
+  path: ./components/vmauth
+  dependsOn:
+    # It asks Kanidm for the keys of the client `grafana` when it starts, and again only after minutes.
+    - name: grafana
+  # The lab root certificate, base64: public, but particular to this machine (lab:up creates it).
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: lab-root-ca
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: grafana
+  namespace: flux-system
+spec:
+  path: ./components/grafana
+  dependsOn:
+    - name: kanidm
+    - name: external-secrets
+  # The lab root certificate, base64: public, but particular to this machine (lab:up creates it).
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: lab-root-ca
+  healthCheckExprs:
+    - apiVersion: kaniop.rs/v1beta1
+      kind: KanidmOAuth2Client
+      current: has(status.ready) && status.ready
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
   name: metrics-server
   namespace: flux-system
 spec:

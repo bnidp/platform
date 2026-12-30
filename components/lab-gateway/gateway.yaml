@@ -63,6 +63,17 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: kargo-system
+    - name: grafana
+      port: 443
+      protocol: HTTPS
+      hostname: grafana.lab.localhost
+      tls: *tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: grafana-system
     # Kanidm terminates TLS itself, so Envoy never sees a login.
     - name: idm
       port: 443

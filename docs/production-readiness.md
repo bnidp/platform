@@ -57,7 +57,7 @@ proves it, not that a team cannot undo it.
 | 28 | Scales horizontally | met | platform | [Autoscaling](contracts.md#autoscaling) | by CPU only |
 | 29 | Explicit bounds and scale-down | met | platform | `charts/app/tests`: no autoscaler without a minimum and a maximum; one pod a minute goes | |
 | 30 | Vertical scaling as an option | met | platform | decided: apps scale horizontally, a database gets fixed memory, nothing resizes pods by itself | |
-| 31 | Requests from real usage | partly | team | the templates were [measured](template-benchmark.md) under a short load | no usage over days to look at |
+| 31 | Requests from real usage | partly | team | the templates were [measured](template-benchmark.md) under a short load | the highest use of 7 days is next to the request in Grafana; no app has been sized by it yet |
 | 32 | Priority classes | met | platform | `policies/priorities.yaml`; live: a staging pod took the place of a preview | |
 | 33 | Scale-down drains | met | template | live: 4 to 2 pods under load, nothing lost | |
 | 34 | Scaling under load tested | met | platform | live: 2 to 4 pods in 15 s with a canary meanwhile, 1.77 million requests, none lost | with a template; an app has to be tested by its team |
@@ -66,7 +66,7 @@ proves it, not that a team cannot undo it.
 
 | # | Item | | Who | Evidence | Missing |
 |---|---|---|---|---|---|
-| 35 | Health is visible | partly | platform | state and pipeline in Argo CD; requests, errors and duration of every app are measured | logs outlive the pod by 7 days, but nobody can look at them without a port-forward; no dashboards, alerts or traces |
+| 35 | Health is visible | partly | platform | state and pipeline in Argo CD; requests, errors, duration, logs and events of every app [in Grafana](contracts.md#monitoring), for its team | no alerts, no traces |
 | 36 | Events collected | met | platform | [kept for 7 days](contracts.md#monitoring) next to the logs | those of the last hour are there twice after a restart of the collector |
 | 37 | Rollback or roll forward decided | met | platform | a canary goes back by itself when [errors rise](contracts.md#canary); an older version is promoted again in Kargo; a database only goes forward | the way back through Kargo has not been tried here |
 | 38 | Known what happens when a pod or node dies | partly | platform | live: a pod evicted under load, with one replica and with two; [backups](backup.md) restored | the loss of a node: this lab has one |

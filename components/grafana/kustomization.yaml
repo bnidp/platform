@@ -1,0 +1,29 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - lab-root-ca.yaml
+  - oauth2-client.yaml
+  - secret-key.yaml
+  - deployment.yaml
+  - networkpolicy.yaml
+  - httproute.yaml
+generatorOptions:
+  annotations:
+    # Flux fills in lab-root-ca.yaml only: a dashboard has variables of its own.
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+configMapGenerator:
+  - name: grafana-config
+    namespace: grafana-system
+    files: [grafana.ini]
+  - name: grafana-datasources
+    namespace: grafana-system
+    files: [datasources.yaml]
+  - name: grafana-dashboard-provider
+    namespace: grafana-system
+    files: [dashboards.yaml]
+  - name: grafana-dashboards
+    namespace: grafana-system
+    files:
+      - dashboards/platform.json
+      - dashboards/team.json

@@ -1,0 +1,24 @@
+# A public client: PKCE instead of a secret. Everyone may sign in; vmauth decides by group what they see, which is
+# nothing without an entry in components/vmauth.
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmOAuth2Client
+metadata:
+  name: grafana
+  namespace: grafana-system
+spec:
+  kanidmRef:
+    name: idm
+    namespace: kanidm-system
+  displayname: Grafana
+  origin: https://grafana.lab.localhost
+  redirectUrl:
+    - https://grafana.lab.localhost/login/generic_oauth
+  public: true
+  scopeMap:
+    - group: idm_all_persons
+      scopes: [openid, profile, email, groups_spn]
+  # In the access token of its members, without being asked for: by these vmauth knows them. platform:pack adds
+  # team_<team> for every team of the catalog.
+  supScopeMap:
+    - group: platform
+      scopes: [platform]
