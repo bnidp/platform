@@ -2,7 +2,7 @@
 
 The platform is measured against LearnKube's
 [Kubernetes production readiness checklist](https://learnkube.com/production-best-practices) of 40 items, version of
-6 May 2026. The numbers are its order. **28 are met, 8 partly, 3 are open and 1 does not apply.**
+6 May 2026. The numbers are its order. **29 are met, 8 partly, 2 are open and 1 does not apply.**
 
 "Conformance" is `charts/app/conformance.sh`; "template" means the C#, Go, Java, Node.js, Python and Rust
 templates. An app that does not come from a template has to pass the same test. "Met" means that the platform or a template does it and something
@@ -66,8 +66,8 @@ proves it, not that a team cannot undo it.
 
 | # | Item | | Who | Evidence | Missing |
 |---|---|---|---|---|---|
-| 35 | Health is visible | partly | platform | state and pipeline in Argo CD; requests, errors and duration of every app are measured | logs go with the pod; no dashboards, alerts or traces |
-| 36 | Events collected | open | platform | | they are gone after an hour |
+| 35 | Health is visible | partly | platform | state and pipeline in Argo CD; requests, errors and duration of every app are measured | logs outlive the pod by 7 days, but nobody can look at them without a port-forward; no dashboards, alerts or traces |
+| 36 | Events collected | met | platform | [kept for 7 days](contracts.md#monitoring) next to the logs | those of the last hour are there twice after a restart of the collector |
 | 37 | Rollback or roll forward decided | met | platform | a canary goes back by itself when [errors rise](contracts.md#canary); an older version is promoted again in Kargo; a database only goes forward | the way back through Kargo has not been tried here |
 | 38 | Known what happens when a pod or node dies | partly | platform | live: a pod evicted under load, with one replica and with two; [backups](backup.md) restored | the loss of a node: this lab has one |
 | 39 | Runbook | open | platform | | |

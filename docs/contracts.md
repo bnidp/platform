@@ -394,6 +394,35 @@ quotas, Rollouts, Argo CD's applications, the routes of the gateway. So `team` i
 `scrape.yaml` is read without a restart, within two minutes, and refused when it is wrong. A new version restarts it,
 for about 2 seconds, which a [canary](#canary) does not notice.
 
+**Logs** of every container are in VictoriaLogs (`components/victoria-logs`), read from the files of the node by
+`components/node-agents`, which may read those files and nothing else there. JSON lines become
+fields, `message` is the text, and the time is when the line was written. **Events** of Kubernetes are next to them:
+Kubernetes itself forgets them after an hour.
+Both are kept for 7 days, or as many whole days as fit into 800 MiB: one container that writes without end shortens
+the memory of all.
+
+| Query (LogsQL) | Finds |
+|---|---|
+| `{kubernetes.pod_namespace="shop-prod"}` | logs and events of a namespace |
+| `{kubernetes.pod_namespace="shop-prod"} kubernetes.app:=orders` | logs of an app |
+| `{kubernetes.pod_name="orders-…"}` | of one pod, also when it is gone or was restarted |
+| `{source="events"} type:=Warning` | events only |
+
+The names of the namespace, the pod and the container come from the node. Fields that a container prints as
+`kubernetes…`, `_…` or `source` are left out: otherwise a team could write into the logs of another.
+
+**Secrets in logs.** Kaniop writes a link into an event, `TokenCreated` of a `KanidmPersonAccount`, with which anybody
+who has it sets the password of that person. The collector drops these events, so they are not in VictoriaLogs; for an
+hour they are in Kubernetes, for whoever may read events in `kanidm-system`. In every other event and log line
+what follows `token=` is replaced by `REDACTED`. That is a net for accidents: a program that logs a secret in
+another form is not caught, so an app must log none (Behaviour, Logs).
+
+**No traces.** Nothing here sends any: neither the templates nor the apps. VictoriaTraces takes OTLP and would run next
+to VictoriaLogs with about the same needs. It comes when a template sends traces, and then
+needs a filter per team, as metrics and logs have.
+
+**Lost with the cluster.** `lab:down` keeps no metrics, logs, events or silences. `lab:up` starts them empty.
+
 **No operator.** The VictoriaMetrics operator and its chart would add 27 kinds with 3.4 MB of schemas to the 10 MB
 that the API server holds now, which costs it some 400 MiB: more than everything here together. The components are plain YAML.
 

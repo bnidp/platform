@@ -3,4 +3,9 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - node-exporter.yaml
+  - fluent-bit.yaml
   - networkpolicy.yaml
+configMapGenerator:
+  - name: logs-config
+    namespace: node-agents-system
+    files: [logs.yaml]

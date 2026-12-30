@@ -39,6 +39,10 @@ scrape_configs:
         regex: proxy;envoy-gateway-system
         target_label: __metrics_path__
         replacement: /stats/prometheus
+      - source_labels: [__meta_kubernetes_pod_container_name]
+        regex: fluent-bit
+        target_label: __metrics_path__
+        replacement: /api/v2/metrics/prometheus
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
       - source_labels: [__meta_kubernetes_pod_name]
