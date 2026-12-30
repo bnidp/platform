@@ -34,6 +34,12 @@
       "automerge": false
     },
     {
+      "description": "The Kargo extension is compiled against the Kargo that runs, and that one names its Kubernetes modules: move them by hand with kargo.chart.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/akuity/kargo/**", "k8s.io/**", "sigs.k8s.io/**"],
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "The operator carries the manifests of Flux, and the command line should match.",
       "matchPackageNames": ["fluxcd/flux2", "ghcr.io/controlplaneio-fluxcd/charts/flux-operator"],
       "groupName": "flux"
