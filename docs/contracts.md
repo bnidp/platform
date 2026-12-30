@@ -51,7 +51,7 @@ A component with a Helm chart has its settings in `components/<name>/values.yaml
 | Applications namespace | `argocd-system`; Application `<app>-<env>`, AppProject `<team>`. Application `<team>-pipelines` deploys nothing: [it shows the team's pipelines](kargo-ui.md) |
 | App repo / image | `bnidp/<app>` / `ghcr.io/bnidp/<app>`, tag `v<semver>`, preview `pr-<n>-<full head sha>`. [Several apps in one repository](#shared-repositories): git tag `<app>-v<semver>`, the image is the same |
 | Hosts | prod `<app>.lab.localhost`, staging `<app>-staging.lab.localhost`, preview `<app>-pr-<n>.lab.localhost` |
-| Platform UIs | `argocd.lab.localhost`, `kargo.lab.localhost`, `idm.lab.localhost` |
+| Platform UIs | `argocd.lab.localhost`, `kargo.lab.localhost`, `grafana.lab.localhost`, `idm.lab.localhost` |
 | Gateway | `lab` in `envoy-gateway-system`, listener `https`, wildcard `*.lab.localhost` certificate; `idm.lab.localhost` is TLS passthrough |
 | Issuer | ClusterIssuer `lab-ca` (existing name-constrained intermediate) |
 | Groups | Kanidm group `<team>`, OIDC group claim `<team>@idm.lab.localhost`; admins `platform@idm.lab.localhost` |
@@ -410,6 +410,27 @@ the memory of all.
 
 The names of the namespace, the pod and the container come from the node. Fields that a container prints as
 `kubernetes…`, `_…` or `source` are left out: otherwise a team could write into the logs of another.
+
+**Who sees what.** People look at https://grafana.lab.localhost, signed in through Kanidm. A team sees the metrics,
+logs and events of its own three namespaces and Kargo project, platform admins see all, anybody else nothing. Not
+Grafana decides that but `components/vmauth`, through which every query goes: Grafana sends the token of whoever looks,
+and vmauth adds the filter of the team to the query, whatever the query says, or refuses it.
+
+| | |
+|---|---|
+| Which team | a scope in the token, `team_<team>`, that Kanidm gives to the members of the group. `platform:pack` writes scope and filter for every team of the catalog |
+| Metrics | `extra_label=team=<team>` |
+| Logs and events | `extra_stream_filters={kubernetes.pod_namespace=~"<team>(-(staging\|prod\|preview))?"}` |
+| Paths | only those that read, by name. Nobody writes, deletes or exports from there |
+| Who leaves a team | has access for an hour at most: Kanidm fixes the scopes at the sign-in, so Grafana asks for a new one every hour |
+| Dashboards | files in `components/grafana/dashboards`. What somebody makes in the UI is not kept |
+
+The stores have no login of their own. Whoever reaches their port reads everything and can delete it, so their
+network policies name each caller.
+
+**For other programs.** Prometheus' API is `http://victoria-metrics.victoria-metrics-system.svc:8428`, LogsQL is
+`http://victoria-logs.victoria-logs-system.svc:9428`. A new caller needs a line in the network policy of the store.
+If it answers teams it has to add the filters above itself, from an identity that it has checked.
 
 **Secrets in logs.** Kaniop writes a link into an event, `TokenCreated` of a `KanidmPersonAccount`, with which anybody
 who has it sets the password of that person. The collector drops these events, so they are not in VictoriaLogs; for an

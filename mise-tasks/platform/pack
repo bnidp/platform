@@ -67,6 +67,21 @@ watch_tenants() {
     "${stage}/components/cloudnative-pg/barman-cloud-values.yaml"
 }
 
+# admit_readers <team>...: a scope for the members of every team in the tokens for Grafana, and an entry in the
+# configuration of vmauth that lets this scope read the data of the team. Kanidm wants no hyphen in a scope, and a
+# team has no underscore in its name.
+admit_readers() {
+  local team scope vmauth="${stage}/components/vmauth"
+  for team in "$@"; do
+    scope="team_${team//-/_}"
+    team="${team}" scope="${scope}" yq --inplace \
+      '.spec.supScopeMap += [{"group": strenv(team), "scopes": [strenv(scope)]}]' "${stage}/components/grafana/oauth2-client.yaml"
+    entry="$(sed "s/TEAM/${team}/g; s/SCOPE/${scope}/g" "${vmauth}/team.yaml")" \
+      yq --inplace '.users += (strenv(entry) | from_yaml)' "${vmauth}/auth.yaml"
+  done
+  rm "${vmauth}/team.yaml"
+}
+
 # render_tenants: one file per catalog entry, and a ConfigMap that lists them. The ConfigMap also keeps
 # the directory valid for Kustomize while the catalog is empty. What a team has on GitHub is a directory
 # of its own: when GitHub or Crossplane is broken, the cluster side of a team must still be deployed.
@@ -94,6 +109,7 @@ render_tenants() {
   fi
   # Who is in which team, for the service that takes requests from Jira.
   catalog_json catalog/teams >"${stage}/components/jira-service/catalog.json"
+  admit_readers ${teams[@]+"${teams[@]}"}
   kubectl create configmap tenants --namespace flux-system \
     --from-literal "teams=${teams[*]-}" --dry-run=client --output yaml >"${stage}/tenants/tenants.yaml"
   echo "rendered teams: ${teams[*]-none}"

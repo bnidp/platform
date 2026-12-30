@@ -16,6 +16,9 @@ spec:
         - matchLabels:
             app.kubernetes.io/name: events
         - matchLabels:
+            k8s:io.kubernetes.pod.namespace: vmauth-system
+            app.kubernetes.io/name: vmauth
+        - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: victoria-metrics
       toPorts:

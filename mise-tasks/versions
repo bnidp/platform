@@ -26,6 +26,8 @@ running() {
     | "\($images[.name])@\(.imageID | sub(".*@"; ""))"'
   kc get deployment argocd-server --namespace argocd-system --output json | jq --raw-output '.spec.template.spec.initContainers[].env[]?
     | select(.name == "EXTENSION_URL").value | capture("https://(?<name>.+)/releases/download/v(?<tag>[^/]+)/") | "\(.name):\(.tag)"'
+  kc get deployment grafana --namespace grafana-system --output json | jq --raw-output '.spec.template.spec.containers[].env[]?
+    | select(.name == "GF_PLUGINS_PREINSTALL_SYNC").value | capture("https://(?<name>.+)/releases/download/v(?<tag>[^/]+)/") | "\(.name):\(.tag)"'
   kc get fluxinstance flux --namespace flux-system --output json | jq --raw-output '.status.lastAppliedRevision | "github.com/fluxcd/flux2:\(sub("@.*"; "") | ltrimstr("v"))"'
   kc get crd httproutes.gateway.networking.k8s.io --output json |
     jq --raw-output '.metadata.annotations["gateway.networking.k8s.io/bundle-version"] | "github.com/kubernetes-sigs/gateway-api:\(ltrimstr("v"))"'

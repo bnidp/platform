@@ -96,6 +96,8 @@ jobs:
             -promscrape.config=/etc/check/scrape.yaml -dryRun
           docker run --rm --volume "$RUNNER_TEMP/stage/components/victoria-logs:/etc/check:ro" "$(image fluent-bit.server)" \
             --config=/etc/check/fluent-bit.yaml --dry-run
+          docker run --rm --volume "$RUNNER_TEMP/stage/components/vmauth:/etc/check:ro" "$(image victoria-metrics.auth)" \
+            -auth.config=/etc/check/auth.yaml -dryRun
       # Argo CD renders charts/app from git, so platform:pack cannot fill in its image.
       - name: Admission accepts the PostgreSQL that databases run, now and before this change
         run: |

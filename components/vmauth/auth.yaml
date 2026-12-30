@@ -1,0 +1,28 @@
+# Who reads what. A person is known by the access token that Kanidm made for Grafana, which Grafana sends with each
+# query. The token names no groups, but the scopes that components/grafana/oauth2-client.yaml gives to a group.
+# This is where a team is held to its own data: what Grafana shows or hides does not matter. platform:pack adds an
+# entry for every team of the catalog, made from team.yaml.
+#
+# ~~The ID token, which has the groups~~: Grafana sends it without the word Bearer, and vmauth wants that.
+#
+# Paths that are not listed are refused, so nobody writes, deletes or exports from here. A list of names in full: a new
+# version of a store may add a path that does not know the filter.
+users:
+  - name: platform
+    jwt:
+      oidc:
+        issuer: https://idm.lab.localhost/oauth2/openid/grafana
+      match_claims:
+        aud: ^grafana$
+        # Its third claim makes this entry win for somebody who is in a team as well.
+        iss: .+
+        scope: ^(.+ )?platform( .+)?$
+      # Kanidm's tokens have no claim vm_access, and vmauth refuses a token without one unless this is here.
+      default_vm_access_claim: {}
+    url_map:
+      - src_paths: ["/metrics/api/v1/(query|query_range|series|labels|label/[^/]+/values|metadata|status/buildinfo|status/tsdb)"]
+        drop_src_path_prefix_parts: 1
+        url_prefix: http://victoria-metrics.victoria-metrics-system.svc:8428/
+      - src_paths: ["/logs/select/logsql/(query|hits|facets|field_names|field_values|streams|stream_ids|stream_field_names|stream_field_values|stats_query|stats_query_range|tail)"]
+        drop_src_path_prefix_parts: 1
+        url_prefix: http://victoria-logs.victoria-logs-system.svc:9428/

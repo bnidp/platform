@@ -13,6 +13,9 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: argo-rollouts-system
             app.kubernetes.io/name: argo-rollouts
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: vmauth-system
+            app.kubernetes.io/name: vmauth
       toPorts:
         - ports:
             - {port: "8428", protocol: TCP}

@@ -1,0 +1,24 @@
+# Both go through vmauth with the access token of whoever looks, not with a password of Grafana.
+apiVersion: 1
+prune: true
+datasources:
+  - name: Metrics
+    uid: metrics
+    type: prometheus
+    access: proxy
+    url: http://vmauth.vmauth-system.svc:8427/metrics
+    isDefault: true
+    editable: false
+    jsonData:
+      oauthPassThru: true
+      httpMethod: POST
+      prometheusType: Prometheus
+      timeInterval: 30s
+  - name: Logs
+    uid: logs
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://vmauth.vmauth-system.svc:8427/logs
+    editable: false
+    jsonData:
+      oauthPassThru: true
