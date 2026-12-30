@@ -73,8 +73,8 @@ const overview: TeamOverview = {
 const logs: Lines = {
     limit: 200,
     lines: [
-        {time: '2026-12-30T14:00:01Z', source: 'shop-6d5c-abcde', level: 'ERROR', message: HOSTILE, fields: {link: 'javascript:alert(1)', [HOSTILE]: HOSTILE}},
-        {time: '2026-12-30T14:00:00Z', source: 'shop-6d5c-abcde', level: 'INFO', message: 'request', fields: {status: '200'}}
+        {time: '2026-12-30T14:00:01Z', source: 'shop-6d5c-abcde', level: 'ERROR', message: HOSTILE, fields: {link: 'javascript:alert(1)', trace_id: `"}${HOSTILE}`, [HOSTILE]: HOSTILE}},
+        {time: '2026-12-30T14:00:00Z', source: 'shop-6d5c-abcde', level: 'INFO', message: 'request', fields: {status: '200', trace_id: '5b8aa5a2d2c872e8321cf37308d69df2'}}
     ]
 };
 
@@ -157,7 +157,9 @@ test('shows what a program logs as text, and searches in the store', async ({pag
     const section = page.getByRole('region', {name: 'Logs', exact: true});
     await expect(section).toContainText(HOSTILE);
     await expect(page.locator('.kargo-ui img, .kargo-ui script')).toHaveCount(0);
-    await expect(section.getByRole('link')).toHaveCount(0);
+    // To a trace, and only from an ID that is one.
+    await expect(section.getByRole('link')).toHaveCount(1);
+    await expect(section.getByRole('link')).toHaveAttribute('href', /^https:\/\/grafana\.lab\.localhost\/explore\?.*5b8aa5a2d2c872e8321cf37308d69df2/);
 
     await section.getByRole('searchbox').fill(' a "b" | c&range=7d ');
     await section.getByRole('searchbox').press('Enter');

@@ -16,6 +16,12 @@
       # Its three environments, and its Kargo project. The whole name has to match. Without a space: vmauth does not
       # encode this for a caller that sends no arguments of its own, and the request would be malformed.
       url_prefix: http://victoria-logs.victoria-logs-system.svc:9428/?extra_stream_filters={kubernetes.pod_namespace=~"TEAM(-(staging|prod|preview))?"}
+    # The API of Jaeger, for the view of a trace, knows no filter. So the team has a tenant of its own, and this sets which one,
+    # whatever the caller says. A version of the store may know other headers for it: check:separation tries them.
+    - src_paths: ["/traces/api/(services|services/[^/]+/operations|traces|traces/[0-9a-f]+|dependencies)"]
+      drop_src_path_prefix_parts: 1
+      headers: ["AccountID: ACCOUNT", "ProjectID: 0"]
+      url_prefix: http://victoria-traces.victoria-traces-system.svc:10428/select/jaeger/
 # Its alert rules, which Grafana evaluates without a person: metrics only, with the same filter. Grafana puts the header on
 # what a rule asks for. A dashboard and Explore do not have it, so there a person needs their own token.
 - name: TEAM/alerts

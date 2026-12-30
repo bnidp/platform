@@ -44,6 +44,14 @@ configs:
         icon.class: fa fa-chart-line
         if: app.spec.project != "default" && app.spec.sources != nil
         url: https://grafana.lab.localhost/d/team?var-team={{ .app.spec.project }}&var-env={{ .app.spec.destination.namespace | trimPrefix (printf "%s-" .app.spec.project) }}&var-app={{ regexReplaceAll "-(staging|prod|preview-[0-9]+)$" .app.metadata.name "" }}
+      - title: Traces of the app
+        description: Grafana, the requests of this app in this environment in the last hour, call by call
+        icon.class: fa fa-stream
+        if: app.spec.project != "default" && app.spec.sources != nil
+        url: >-
+          {{- $service := regexReplaceAll "-preview-[0-9]+$" .app.metadata.name "-preview" -}}
+          https://grafana.lab.localhost/explore?schemaVersion=1&panes={{ dict "a" (dict "datasource" "traces" "queries" (list (dict
+          "refId" "A" "datasource" (dict "uid" "traces") "queryType" "search" "service" $service)) "range" (dict "from" "now-1h" "to" "now")) | toJson | urlquery }}
       - title: Source in Git
         description: The settings of the app at the commit that is deployed here
         icon.class: fa fa-code-branch

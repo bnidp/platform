@@ -170,6 +170,16 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
+  name: victoria-traces
+  namespace: flux-system
+spec:
+  path: ./components/victoria-traces
+  dependsOn:
+    - name: cilium
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
   name: node-agents
   namespace: flux-system
 spec:

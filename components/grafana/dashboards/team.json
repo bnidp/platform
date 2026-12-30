@@ -1425,13 +1425,108 @@
   },
   {
    "type": "row",
+   "title": "Traces: where a request of $app spent its time",
+   "collapsed": false,
+   "panels": [],
+   "id": 26,
+   "gridPos": {
+    "x": 0,
+    "y": 61,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "type": "table",
+   "title": "Failed requests",
+   "description": "Up to 20 of the time range. Click one to see its calls. Those of other teams are not in it, but the call to them is. A trace is there about a minute after its request, and for 3 days",
+   "datasource": {
+    "type": "jaeger",
+    "uid": "traces"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "jaeger",
+      "uid": "traces"
+     },
+     "queryType": "search",
+     "service": "$app-$env",
+     "limit": 20,
+     "tags": "error=true"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 27,
+   "gridPos": {
+    "x": 0,
+    "y": 62,
+    "w": 12,
+    "h": 8
+   }
+  },
+  {
+   "type": "table",
+   "title": "Requests with something that took a second or longer",
+   "description": "Up to 20 of the time range",
+   "datasource": {
+    "type": "jaeger",
+    "uid": "traces"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "jaeger",
+      "uid": "traces"
+     },
+     "queryType": "search",
+     "service": "$app-$env",
+     "limit": 20,
+     "minDuration": "1s"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 28,
+   "gridPos": {
+    "x": 12,
+    "y": 62,
+    "w": 12,
+    "h": 8
+   }
+  },
+  {
+   "type": "row",
    "title": "Vulnerabilities in the images of $env",
    "collapsed": false,
    "panels": [],
    "id": 20,
    "gridPos": {
     "x": 0,
-    "y": 61,
+    "y": 70,
     "w": 24,
     "h": 1
    }
@@ -1591,7 +1686,7 @@
    "id": 21,
    "gridPos": {
     "x": 0,
-    "y": 62,
+    "y": 71,
     "w": 24,
     "h": 8
    }
@@ -1712,7 +1807,7 @@
    "id": 22,
    "gridPos": {
     "x": 0,
-    "y": 70,
+    "y": 79,
     "w": 24,
     "h": 8
    }
@@ -1725,7 +1820,7 @@
    "id": 23,
    "gridPos": {
     "x": 0,
-    "y": 78,
+    "y": 87,
     "w": 24,
     "h": 1
    }
@@ -1941,7 +2036,7 @@
    "id": 24,
    "gridPos": {
     "x": 0,
-    "y": 79,
+    "y": 88,
     "w": 16,
     "h": 9
    }
@@ -1996,7 +2091,7 @@
    "id": 25,
    "gridPos": {
     "x": 16,
-    "y": 79,
+    "y": 88,
     "w": 8,
     "h": 9
    }

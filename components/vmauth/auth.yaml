@@ -26,6 +26,11 @@ users:
       - src_paths: ["/logs/select/logsql/(query|hits|facets|field_names|field_values|streams|stream_ids|stream_field_names|stream_field_values|stats_query|stats_query_range|tail)"]
         drop_src_path_prefix_parts: 1
         url_prefix: http://victoria-logs.victoria-logs-system.svc:9428/
+      # Tenant 1 has the traces of all teams (components/victoria-traces).
+      - src_paths: ["/traces/api/(services|services/[^/]+/operations|traces|traces/[0-9a-f]+|dependencies)"]
+        drop_src_path_prefix_parts: 1
+        headers: ["AccountID: 1", "ProjectID: 0"]
+        url_prefix: http://victoria-traces.victoria-traces-system.svc:10428/select/jaeger/
       # Alertmanager knows no teams, so this is for administrators, who may also silence an alert.
       - src_paths: ["/alertmanager/api/v2/.+"]
         drop_src_path_prefix_parts: 1

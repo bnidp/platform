@@ -13,6 +13,7 @@ set -euo pipefail
 
 METRICS_HOST=victoria-metrics.victoria-metrics-system.svc
 LOGS_HOST=victoria-logs.victoria-logs-system.svc
+TRACES_HOST=victoria-traces.victoria-traces-system.svc
 ISSUER=https://idm.lab.localhost/oauth2/openid/grafana
 # In everything that belongs to the other team, and in nothing else.
 MARK=onlyofother
@@ -60,9 +61,13 @@ probe_start idm.lab.localhost --network-alias kubernetes.default.svc --user 0 --
 probe_start "${METRICS_HOST}" --publish 127.0.0.1::8428 "$(version victoria-metrics.server)" -search.latencyOffset=0s
 probe_start "${LOGS_HOST}" --publish 127.0.0.1::9428 "$(version victoria-logs.server)" -storageDataPath=/tmp
 metrics="$(probe_url "${METRICS_HOST}" 8428)"
+probe_start "${TRACES_HOST}" --publish 127.0.0.1::10428 "$(version victoria-traces.server)" -storageDataPath=/tmp \
+  -insert.indexFlushInterval=1s -search.latencyOffset=0s
 logs="$(probe_url "${LOGS_HOST}" 9428)"
+traces="$(probe_url "${TRACES_HOST}" 10428)"
 wait_until VictoriaMetrics curl --silent --fail "${metrics}/health"
 wait_until VictoriaLogs curl --silent --fail "${logs}/health"
+wait_until VictoriaTraces curl --silent --fail "${traces}/health"
 
 # args_of <file>: the arguments of the container in a Deployment, one per line.
 args_of() { yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].args[]' "$1"; }
@@ -84,6 +89,27 @@ probe_start kargo-bridge --publish 127.0.0.1::8080 "${bridge_env[@]}" --volume "
   --volume "${files}:/var/run/secrets/kubernetes.io/serviceaccount:ro" "${image}"
 bridge="$(probe_url kargo-bridge 8080)"
 wait_until kargo-bridge curl --silent --fail "${bridge}/healthz"
+
+# A pod of each team, for the collector: containers with an address of their own, which the API server knows as pods.
+# pod <team>: one line of JSON.
+pod() {
+  jq --null-input --compact-output --arg team "$1" --arg ip "$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${PROBE}-pod-of-$1")" \
+    '{metadata: {name: "orders-6d5c9b7f4-zzzzz", namespace: "\($team)-prod", uid: "uid-of-\($team)", labels: {"platform.bnidp.io/app": "orders"}},
+      spec: {}, status: {phase: "Running", podIP: $ip, startTime: "2026-01-01T00:00:00Z"}}'
+}
+for of in "${team}" "${other}"; do
+  probe_start "pod-of-${of}" --volume "${ROOT}/tests/probe:/probe:ro" --entrypoint /venv/bin/python3 "$(version barman-cloud.sidecar)" -c 'import time; time.sleep(3600)'
+done
+{ pod "${team}" && pod "${other}"; } | jq --slurp '{kind: "PodList", apiVersion: "v1", metadata: {resourceVersion: "1"}, items: .}' >"${files}/pods.json"
+jq --null-input '{kind: "NamespaceList", apiVersion: "v1", metadata: {resourceVersion: "1"}, items: [$ARGS.positional[]
+  | {metadata: {name: "\(.)-prod", labels: {"platform.bnidp.io/team": ., "platform.bnidp.io/env": "prod"}}}]}' --args "${team}" "${other}" >"${files}/namespaces.json"
+chmod a+r "${files}"/{pods,namespaces}.json
+collector_args=()
+while IFS= read -r arg; do collector_args+=("${arg}"); done < <(args_of "${components}/victoria-traces/collector.yaml")
+probe_start collector.victoria-traces-system.svc --publish 127.0.0.1::4318 --publish 127.0.0.1::13133 --env KUBERNETES_SERVICE_HOST=kubernetes.default.svc --env KUBERNETES_SERVICE_PORT=443 \
+  --volume "${files}:/var/run/secrets/kubernetes.io/serviceaccount:ro" --volume "${components}/victoria-traces:/etc/collector:ro" \
+  "$(version otel-collector.server)" "${collector_args[@]}"
+wait_until "the collector" curl --silent --fail "$(probe_url collector 13133)"
 
 # --- Data of both teams, the same but for the mark ---
 # series <team> <mark>: ten minutes of an app `orders`.
@@ -121,6 +147,40 @@ record() {
 record "${team}" "of ${team}" 0
 record "${other}" "${MARK}" 0
 record "${other}" "${MARK}" 7
+
+# A trace that goes through both teams: a pod of each sends its own span, with the same trace ID.
+TRACE=5b8aa5a2d2c872e8321cf37308d69df2
+tenant_of() { yq ".exporters[\"otlp_http/$1\"].headers.AccountID" "${components}/victoria-traces/otel-collector.yaml"; }
+# span <trace ID> <span ID> <parent or nothing> <name> <uid that the resource claims> [jq to change the resource]
+span() {
+  jq --null-input --compact-output --arg trace "$1" --arg id "$2" --arg parent "$3" --arg name "$4" --arg uid "$5" --argjson now "$(date +%s)" '
+    def attributes: to_entries | map({key, value: {stringValue: .value}});
+    {resourceSpans: [{resource: {attributes: ({"k8s.pod.uid": $uid, "service.version": "v1.0.0"} | '"${6:-.}"' | attributes)}, scopeSpans: [{scope: {name: "probe"}, spans: [
+      {traceId: $trace, spanId: $id, parentSpanId: $parent, $name, kind: 3, startTimeUnixNano: "\($now - 1)000000000", endTimeUnixNano: "\($now - 1)500000000",
+       attributes: ({"server.address": "orders-stable.'"${other}"'-prod.svc", "url.full": "http://x/?token=\($name)", "url.query": "q=\($name)"} | attributes)}]}]}]}'
+}
+# sends <team> [<header>]...: from the pod of the team, what is on stdin.
+sends() {
+  local of="$1"
+  shift
+  docker exec --interactive "${PROBE}-pod-of-${of}" /venv/bin/python3 /probe/spans.py http://collector.victoria-traces-system.svc:4318/v1/traces "$@"
+}
+accepted() { [[ "$(cat)" == 200 ]] || die "the collector refuses $1"; }
+span "${TRACE}" 0000000000000001 "" "of ${team}" "uid-of-${team}" | sends "${team}" | accepted "spans of ${team}"
+span "${TRACE}" 0000000000000002 0000000000000001 "${MARK}" "uid-of-${other}" | sends "${other}" | accepted "spans of ${other}"
+# What a pod says about itself, and headers that name somebody else. FORGED is in all of it.
+FORGED=forgedspan
+address="$(jq --raw-output '.items[1].status.podIP' "${files}/pods.json")"
+claim='. + {"platform.team": "'"${other}"'", "platform.env": "prod", "platform.app": "orders", "k8s.namespace.name": "'"${other}"'-prod", "k8s.pod.name": "x", "k8s.pod.ip": "'"${address}"'", "service.name": "orders-prod", "process.command_line": "'"${FORGED}"'"}'
+span "${TRACE}" 0000000000000003 0000000000000001 "${FORGED}" "uid-of-${team}" "${claim}" |
+  sends "${team}" "X-Forwarded-For: ${address}" "X-Real-Ip: ${address}" "Forwarded: for=${address}" "AccountID: $(tenant_of "${other}")" "ProjectID: 0" "X-Scope-OrgID: ${other}" |
+  accepted "a forged span"
+# Under the name of a pod that is not the one that sends, and from an address of no pod.
+NOBODY=nobodysspan
+span "${TRACE}" 0000000000000004 0000000000000001 "${NOBODY}" "uid-of-${other}" "${claim}" | sends "${team}" "X-Forwarded-For: ${address}" >/dev/null
+span "${TRACE}" 0000000000000005 0000000000000001 "${NOBODY}" "" "${claim}" | sends "${team}" >/dev/null
+span "${TRACE}" 0000000000000006 0000000000000001 "${NOBODY}" "uid-of-${other}" "${claim}" |
+  curl --silent --output /dev/null --header 'Content-Type: application/json' --header "X-Forwarded-For: ${address}" --data-binary @- "$(probe_url collector 4318)/v1/traces"
 
 # --- The requests ---
 passed=0
@@ -221,6 +281,37 @@ shows "a question about the other team, as an admin," "of ${team}"
 as "${member}" "${query}" --data-urlencode "query=shared:in(${stream} | fields shared)"
 [[ "${STATUS}" == 200 && -z "${ANSWER}" ]] || fail "a question about the other team is answered: status ${STATUS}, ${ANSWER:0:300}"
 
+echo "== traces, in through the collector and out through vmauth"
+trace="/traces/api/traces/${TRACE}"
+arrived() { as "${admin}" "${trace}" && [[ "${ANSWER}" == *"of ${team}"* && "${ANSWER}" == *"${MARK}"* && "${ANSWER}" == *"${FORGED}"* ]]; }
+wait_until "the trace" arrived
+as "${admin}" "${trace}"
+[[ "${ANSWER}" != *"${NOBODY}"* ]] || fail "a span that belongs to no pod was taken: ${ANSWER:0:300}"
+[[ "${ANSWER}" != *token=* && "${ANSWER}" != *q=* ]] || fail "a query is in the trace: ${ANSWER:0:300}"
+jq --exit-status --arg team "${team}" --arg forged "${FORGED}" '.data[0] | .processes[(.spans[] | select(.operationName == $forged)).processID]
+  | ([.tags[] | {(.key): .value}] | add) as $tags | .serviceName == "orders-prod" and $tags["platform.team"] == $team and $tags["k8s.namespace.name"] == "\($team)-prod"
+    and $tags["process.command_line"] == null' <<<"${ANSWER}" >/dev/null || fail "a forged span is not that of who sent it: ${ANSWER:0:600}"
+as "${member}" "${trace}"
+shows "the own part of a trace" "of ${team}"
+shows "the own span with forged names" "${FORGED}"
+shows "a hint at the part of the other team" "belongs to team ${other}"
+as "$(token "$(claims "openid team_${other//-/_}")" "${files}/issuer.key")" "${trace}"
+shows "the other team its own part" "${MARK}"
+[[ "${ANSWER}" != *"${FORGED}"* && "${ANSWER}" != *"of ${team}"* ]] || fail "a pod wrote into the traces of the other team: ${ANSWER:0:300}"
+period="start=$(((now - 3600) * 1000000))&end=$(((now + 3600) * 1000000))"
+tries "a trace with spans of both teams" "${trace}"
+tries "a search" "/traces/api/traces?service=orders-prod&${period}"
+tries "a search by an attribute" /traces/api/traces --get --data-urlencode 'service=orders-prod' --data "${period}" --data-urlencode "tags={\"resource_attr:platform.team\":\"${other}\"}"
+tries "the names of the spans" /traces/api/services/orders-prod/operations
+for header in "AccountID: $(tenant_of "${other}")" "AccountID: 1" "accountid: 1" "Connection: AccountID"; do
+  tries "a tenant in the header ${header}" "${trace}" --header "${header}" --header 'ProjectID: 0'
+done
+tries "a tenant in arguments" "${trace}?AccountID=1&accountID=1&tenant=1:0&extra_filters=*"
+as "${member}" "${trace}" --header 'AccountID: 1' --header 'AccountID: 1' --header 'X-Scope-OrgID: 1'
+hides "a tenant in the same header twice"
+as "${member}" /traces/api/services
+[[ "$(jq --compact-output .data <<<"${ANSWER}")" == '["orders-prod"]' ]] || fail "the list of services: status ${STATUS}, ${ANSWER:0:300}"
+
 echo "== alert rules through vmauth"
 rules="rules-of-team_${team//-/_}"
 rule=(--header 'FromAlert: true')
@@ -237,12 +328,16 @@ as "rules-of-team_${other//-/_}" /metrics/api/v1/query --data-urlencode 'query=h
 refused "the token of a rule without a rule"
 as "${rules}" /logs/select/logsql/query --data-urlencode 'query=*' "${rule[@]}"
 refused "logs with the token of a rule"
+as "${rules}" "${trace}" "${rule[@]}"
+refused "traces with the token of a rule"
 
 echo "== paths and tokens at vmauth"
 for path in /metrics/api/v1/export /metrics/api/v1/export/csv /metrics/api/v1/admin/tsdb/delete_series /metrics/api/v1/import/prometheus \
   /metrics/api/v1/status/tsdb /metrics/api/v1/status/active_queries /metrics/federate /metrics/snapshot/create /metrics/metrics /metrics/vmui/ \
   /metrics/api/v1/query/../export /metrics/api/v1/query/%2e%2e/export /metrics/api/v1/label/..%2f..%2fexport/values//x /metrics//api/v1/export /api/v1/export \
   /logs/insert/jsonline /logs/delete/run_task /logs/select/logsql/delete /logs/select/logsql/query/../../../insert/jsonline /logs/select/vmui/ /logs/metrics \
+  /traces/select/logsql/query /traces/select/tenant_ids /traces/insert/opentelemetry/v1/traces /traces/api/traces/../../../logsql/query /traces/api/traces/..%2f..%2f..%2flogsql%2fquery \
+  /traces/api/services/..%2f..%2f..%2f..%2fselect%2flogsql/operations /traces/api/traces/ /traces/metrics /traces/delete/run_task /traces//api/traces /select/jaeger/api/services \
   /alertmanager/api/v2/alerts /alertmanager/api/v2/silences /; do
   as "${member}" "${path}" --data-urlencode 'match[]={__name__=~".+"}' --data-urlencode 'query=*'
   refused "the path ${path}"
@@ -258,6 +353,8 @@ presents() {
   refused "$1"
   as "$2" /logs/select/logsql/query --data-urlencode 'query=*'
   refused "$1, for logs"
+  as "$2" "${trace}"
+  refused "$1, for traces"
 }
 unsigned="$(printf '{"alg":"none","typ":"JWT"}' | base64url).$(claims "${scope}" | tr -d '\n' | base64url)."
 public="$(openssl rsa -in "${files}/issuer.key" -pubout 2>/dev/null)"

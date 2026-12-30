@@ -67,6 +67,14 @@ watch_databases() {
     "${stage}/components/cloudnative-pg/barman-cloud-values.yaml"
 }
 
+# traces_tenant <team>: its number in VictoriaTraces. Made from the name, so that it stays the same whoever comes or goes;
+# below 100 are none, because 0 is for nobody and 1 for the platform admins.
+traces_tenant() {
+  local digest
+  digest="$(printf '%s' "$1" | openssl dgst -sha256 -r)"
+  echo $((16#${digest:0:7} + 100))
+}
+
 # admit_readers <team>...: a scope for the members of every team in the tokens for Grafana, and an entry in the
 # configuration of vmauth that lets this scope read the data of the team. Kanidm wants no hyphen in a scope, and a
 # team has no underscore in its name. The token of its alert rules is derived as in components/grafana/organizations.py.
@@ -80,10 +88,26 @@ admit_readers() {
       "${stage}/components/grafana/oauth2-client.yaml"
     key="ALERTS_${scope}" value="{{ printf \"%s/${team}\" .key | sha256sum }}" yq --inplace \
       '(select(.kind == "ExternalSecret") | .spec.target.template.data[strenv(key)]) = strenv(value)' "${vmauth}/alert-tokens.yaml"
-    entry="$(sed "s/TEAM/${team}/g; s/SCOPE/${scope}/g" "${vmauth}/team.yaml")" \
+    entry="$(sed "s/TEAM/${team}/g; s/SCOPE/${scope}/g; s/ACCOUNT/$(traces_tenant "${team}")/g" "${vmauth}/team.yaml")" \
       yq --inplace '.users += (strenv(entry) | from_yaml)' "${vmauth}/auth.yaml"
   done
   rm "${vmauth}/team.yaml"
+}
+
+# separate_traces <team>...: a way for the spans of every team, with its budgets, through the collector to its own tenant.
+separate_traces() {
+  local team tenant seen=" " traces="${stage}/components/victoria-traces"
+  for team in "$@"; do
+    tenant="$(traces_tenant "${team}")"
+    [[ "${seen}" != *" ${tenant} "* ]] || die "${team}: another team has the same number in VictoriaTraces, take another name"
+    seen+="${tenant} "
+    # Without its anchors, which would be there once for every team.
+    team="$(sed "s/TEAM/${team}/g; s/ACCOUNT/${tenant}/g" "${traces}/team.yaml" | yq 'explode(.)')" \
+      yq --inplace '. *+ (strenv(team) | from_yaml)' "${traces}/otel-collector.yaml"
+  done
+  # The exporters differ in their tenant only.
+  yq --inplace '.exporters["otlp_http/all"] as $all | .exporters[] |= $all * .' "${traces}/otel-collector.yaml"
+  rm "${traces}/team.yaml"
 }
 
 # give_places <team>...: who gets into which organization of Grafana, and what organizations.py needs to make them.
@@ -95,7 +119,8 @@ give_places() {
   sed "s/^org_mapping = platform@.*/&${mapping}/" components/grafana/grafana.ini >"${grafana}/grafana.ini"
   jq --null-input --argjson catalog "$(catalog_json catalog/teams)" \
     --argjson admins "$(yq --output-format json 'select(.kind == "KanidmGroup") | .spec.members' components/kanidm/platform-admins.yaml)" \
-    --argjson datasources "$(yq --output-format json '[.datasources[] | select(.orgId == null)]' components/grafana/datasources.yaml)" \
+    --argjson datasources "$(yq --output-format json '[.datasources[] | select(.orgId == null)]' components/grafana/datasources.yaml |
+      jq 'walk(if type == "string" then gsub("\\$\\$"; "$") else . end)')" \
     '{teams: [$catalog[].team], people: ([$catalog[].members[].name] + $admins | map(. + "@idm.lab.localhost")), $datasources}' >"${grafana}/organizations.json"
 }
 
@@ -125,6 +150,7 @@ render_tenants() {
   # Who is in which team, for the service that takes requests from Jira.
   catalog_json catalog/teams >"${stage}/components/jira-service/catalog.json"
   admit_readers ${teams[@]+"${teams[@]}"}
+  separate_traces ${teams[@]+"${teams[@]}"}
   give_places ${teams[@]+"${teams[@]}"}
   kubectl create configmap tenants --namespace flux-system \
     --from-literal "teams=${teams[*]-}" --dry-run=client --output yaml >"${stage}/tenants/tenants.yaml"

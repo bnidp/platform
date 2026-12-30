@@ -22,7 +22,7 @@ runs and logs stay in Kargo's own UI.
 |---|---|
 | Overview | alerts of the team that fire or are pending, in all environments, each with its section of the [runbook](runbook.md), and the quota of the team in this environment |
 | Metrics | requests, errors, duration and [cost](contracts.md#cost), and a line per pod for CPU, memory, restarts and network. A pod has the same colour in every chart. Of more than 10 pods those with the most CPU are drawn, and the page says how many are not |
-| Logs, Events | the newest 200 lines. The search looks through the whole time range, in the text and in all fields, and does not tell capitals from small letters |
+| Logs, Events | the newest 200 lines. A `trace_id` leads to the [trace](contracts.md#traces) in Grafana. The search looks through the whole time range, in the text and in all fields, and does not tell capitals from small letters |
 | Vulnerabilities | what is found in the images that run, by severity, and files in them that [look like a secret](contracts.md#vulnerabilities) |
 
 Metrics, logs and events are for 1 hour to 7 days. A view asks when it is opened and on `Reload`, and polls nothing. Grafana has
@@ -44,7 +44,7 @@ Both are in `components/argocd/values.yaml`.
 | On | Links to |
 |---|---|
 | every page | how to get a new app, and the [documentation for teams](https://github.com/bnidp/docs) |
-| Application, `Details` | the dashboard `Team` for this app and environment, its settings in Git at the deployed commit, the [runbook](runbook.md), the documentation |
+| Application, `Details` | the dashboard `Team` for this app and environment, its traces of the last hour, its settings in Git at the deployed commit, the [runbook](runbook.md), the documentation |
 | resource with pods, `Summary` | logs and CPU of the same pods in Grafana, Explore, for the last hour |
 
 A link only opens a page: what somebody sees in Grafana is decided there, by the token.
@@ -112,7 +112,8 @@ The name is the claim `email`, so each person has the address `<name>@idm.lab.lo
 The damage ends at what a team may do in Kargo, and prod still needs the approval on GitHub.
 
 **What the browser gets.** Errors have a short text and a reference; the reason is in the log of the bridge under that
-reference. Text from Kargo, logs and scans is never HTML, and links lead only to `https://github.com` and `https://ghcr.io`. The ID of a
+reference. Text from Kargo, logs and scans is never HTML, and links lead only to `https://github.com`, `https://ghcr.io` and our Grafana: there only
+from a `trace_id` of 32 hexadecimal digits. The ID of a
 vulnerability is a link only if it has the form of a CVE (to `https://nvd.nist.gov`) or a GHSA (to `https://github.com`).
 
 ## Release

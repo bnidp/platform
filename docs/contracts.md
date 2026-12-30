@@ -245,7 +245,8 @@ is `mise run conformance`. Who checks the rest: [production-readiness.md](produc
 | Idle connections | stay open longer than the gateway keeps them, which is an hour: who closes first can lose a request |
 | Requests | a body that is too large gets 413, one that is wrong 4xx. No answer tells language, versions or stack |
 | Memory | stays under the limit of `deploy/values.yaml` under load. A runtime with a heap must be told the limit |
-| Logs | JSON lines on stdout or stderr, also the last one before a crash, with `timestamp` (RFC 3339), `level` and `message`. Lines about a request have `request_id`, from the header `x-request-id` or made up. No secret, no query |
+| Logs | JSON lines on stdout or stderr, also the last one before a crash, with `timestamp` (RFC 3339), `level` and `message`. Lines about a request have `request_id`, from the header `x-request-id` or made up, and `trace_id` when it is [traced](#traces). No secret, no query |
+| Traces | if it sends any: only with `OTEL_EXPORTER_OTLP_ENDPOINT`, never a reason to fail, to start later or to end more than a second later. No secret, query, body or personal data in a span: the route template, not the path |
 
 ### Database
 
@@ -298,6 +299,9 @@ replica. The price: the canary is judged by the traffic of the Gateway alone. An
 has an idle canary, which passes [untested](#canary).
 
 The network decides who can connect. It does not tell the called app who is calling.
+
+An app hands on the header `traceparent` with every call to another app, so that both are in one [trace](#traces). What comes from
+outside with such a header loses it at the gateway: a trace starts there.
 
 ### Internet
 
@@ -461,6 +465,7 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 | Which team | a scope in the token, `team_<team>`, that Kanidm gives to admins and viewers of the team. `platform:pack` writes scope and filter for every team of the catalog |
 | Metrics | `extra_label=team=<team>` |
 | Logs and events | `extra_stream_filters={kubernetes.pod_namespace=~"<team>(-(staging\|prod\|preview))?"}` |
+| Traces | a tenant of their own in the store: `AccountID`, set by vmauth |
 | Paths | only those that read, by name. Nobody writes, deletes or exports from there |
 | How much | 4 queries of a team at a time; more wait, so that no team takes the stores from the others. VictoriaLogs runs two at a time for all, and refuses one that needs more than 48 MB: ask for less time or fewer groups |
 | Who leaves a team | has access for an hour at most: Kanidm fixes the scopes at the sign-in, so Grafana asks for a new one every hour |
@@ -478,7 +483,7 @@ The stores have no login of their own. Whoever reaches their port reads everythi
 network policies name each caller.
 
 **For other programs.** Prometheus' API is `http://victoria-metrics.victoria-metrics-system.svc:8428`, LogsQL is
-`http://victoria-logs.victoria-logs-system.svc:9428`. A new caller needs a line in the network policy of the store.
+`http://victoria-logs.victoria-logs-system.svc:9428`, Jaeger's API for traces `http://victoria-traces.victoria-traces-system.svc:10428/select/jaeger`. A new caller needs a line in the network policy of the store.
 If it answers teams it has to add the filters above itself, from an identity that it has checked.
 
 **Checks that can be run again.** The first three run in CI too, with containers of their own and the configuration of this repository, and
@@ -486,7 +491,7 @@ touch no cluster. The others only read the lab. `mise run check:<name>`:
 
 | | Checks |
 |---|---|
-| `separation` | A member of one team gets nothing of another through vmauth and `kargo-bridge`: queries, subqueries, arguments and headers that try, paths that are not listed, and tokens that are expired, unsigned, signed by somebody else, for another audience or without a team. Most requests are made as an admin as well, who must get the data by them. **Whoever changes the filters, or what the bridge asks, adds what it could give away** |
+| `separation` | A pod of one team cannot write into the traces of another, whatever it says about itself. A member of one team gets nothing of another through vmauth and `kargo-bridge`: queries, subqueries, arguments and headers that try, paths that are not listed, and tokens that are expired, unsigned, signed by somebody else, for another audience or without a team. Most requests are made as an admin as well, who must get the data by them. **Whoever changes the filters, or what the bridge asks, adds what it could give away** |
 | `alert-route` | A real rule fires and arrives at a receiver, through vmalert and Alertmanager with their real rules and route. Only the waiting times and the address of the receiver are the test's |
 | `metrics-kept` | `scrape.yaml` keeps every metric that a dashboard, an alert or the tab in Argo CD asks for |
 | `metrics` | All of them, and those of the canary, are in the store. The script lists the few that are there only when something is wrong |
@@ -502,12 +507,7 @@ Kubernetes stores the event, so nobody can read the link there, and the collecto
 what follows `token=` is replaced by `REDACTED`. That is a net for accidents: a program that logs a secret in
 another form is not caught, so an app must log none (Behaviour, Logs).
 
-**No traces.** Nothing here sends any: neither the templates nor the apps. VictoriaTraces takes OTLP and would run next
-to VictoriaLogs with about the same needs. It comes when a template sends traces, and then
-needs a filter per team, as metrics and logs have: one more path in `components/vmauth/team.yaml` and in the entry `platform` of
-`auth.yaml`, and one more entry in `components/grafana/datasources.yaml`, which every team then gets.
-
-**Lost with the cluster.** `lab:down` keeps no metrics, logs, events or silences. `lab:up` starts them empty.
+**Lost with the cluster.** `lab:down` keeps no metrics, logs, traces, events or silences. `lab:up` starts them empty.
 
 **No operator.** The VictoriaMetrics operator and its chart would add 27 kinds with 3.4 MB of schemas to the 10 MB
 that the API server holds now, which costs it some 400 MiB: more than everything here together. The components are plain YAML.
@@ -520,7 +520,7 @@ the first one, `Main Org.`, which has the dashboard `Platform`; they switch at t
 
 | | |
 |---|---|
-| Comes from git | the datasources `metrics` and `logs`, and the dashboard `Team` in the folder "From the platform". A team cannot change them, and has more folders as it likes |
+| Comes from git | the datasources `metrics`, `logs` and `traces`, and the dashboard `Team` in the folder "From the platform". A team cannot change them, and has more folders as it likes |
 | Admins of the team | save dashboards, folders and alert rules. They are `Editor` in Grafana, not `Admin`, who could add datasources and people |
 | Viewers | look, and ask questions of their own in Explore. They save nothing |
 | In no team | can sign in and sees nothing |
@@ -548,6 +548,68 @@ every threshold is a pull request to the platform.
 **Nothing is sent.** A rule that fires is in Grafana, under Alerting, and nowhere else. The only kind of contact point that is allowed is mail, and there is no
 mail server. A webhook would let a team send requests from inside the cluster; the network policy of Grafana stops that a second time: its pod reaches vmauth,
 its database, Kanidm, DNS, and github.com for a plugin.
+
+## Traces
+
+A trace shows one request, call by call, through all apps it reaches: which one took the time, and which one failed. The
+[chart](../charts/app/README.md) tells every app where to send its spans, and opens the one way there. An app from a template does so
+without any setting; one without an SDK of OpenTelemetry ignores the variables and sends nothing.
+
+```
+app --OTLP/HTTP--> collector --tenant of the team--> VictoriaTraces --vmauth--> Grafana
+                             --tenant of all-------->
+```
+
+| Question | Decision | Because |
+|---|---|---|
+| Store | VictoriaTraces, one node (`components/victoria-traces`), 3 days | works and is operated like VictoriaLogs |
+| Way in | one OpenTelemetry Collector, `http://collector.victoria-traces-system.svc:4318`, HTTP only | the store believes any header about the tenant, so no app may reach it |
+| Whose is a span | that of the pod whose address the connection has | nothing that a sender can write counts |
+| Trace of several teams | each sees its own spans | a span has names, addresses and errors of an app |
+| Way out | vmauth, with the token of the person, to Jaeger's API of the store | this API is what Grafana's view of a trace needs. It takes no filter, so every team has a tenant instead |
+| Platform admins | a second copy of everything in a tenant for them | no query reads two tenants, and only they see a trace of several teams as a whole |
+| Which ones are kept | what failed or took a second first, then all others, both as far as the budget goes | with few requests everything is there, so a line in the log leads to its trace |
+| Argo CD | links: *Traces of the app* on the Application, and every `trace_id` in the tab `Metrics & Logs` | Grafana has the view already |
+| Exemplars | none | the apps' metrics would have to change in six languages |
+
+**Whose a span is.** The collector asks Kubernetes which pod has the address that the connection comes from, and removes what the
+sender says about itself, but for the version and the SDK. It writes `platform.team`, `platform.env`, `platform.app`, `k8s.namespace.name`,
+`k8s.pod.name`, and `service.name` as `<app>-<env>`. It reads no header like `X-Forwarded-For`. A pod cannot send from another
+address: Cilium drops that ("Invalid source ip"). Addresses are used again, so the sender also names the UID of its pod, which the chart
+puts into `OTEL_RESOURCE_ATTRIBUTES`. Both must be of the same pod, or the span is dropped: so the first spans of a new pod never go to
+the team that had the address before. The UID opens nothing by itself.
+
+**Other teams in a trace.** A call to an app of another team shows as `→ team <team>` in Grafana, and its attribute `platform.note`
+says that its members see the rest under the same trace ID. So both can talk about one request. What each learns of the other:
+
+| | |
+|---|---|
+| The caller | what it knows anyway: whom it called, how long that took, the status. Not what happened there: no name, attribute, error or address of a span |
+| The called app | that a request belongs to a trace, its ID and that of the calling span. Its own part begins there, without its parent |
+| Neither | whether the other one keeps its part: every environment has a budget of its own |
+
+**A budget**, per environment of a team, so that no team fills the store or shortens the memory of the others: 4 MiB at once and 1 KiB a
+second after that, and next to it half as much for traces with an error or a span of a second or longer. A span has about 320 bytes, so this is
+13,000 spans at once, and then three a second. Two teams that use all of it fill about 800 MiB of the store in two days. With a
+third team lower the budgets in `components/victoria-traces/team.yaml`, or give the store more. The store drops whole days beyond 800 MiB, but never the last two.
+
+At most 1000 traces of an environment wait for their decision, for 10 seconds. With more than 100 a second the oldest go undecided, also failed ones.
+A trace of more than 128 KiB is dropped, as is a request of more than 4 MiB. A flood of one team costs the collector CPU, and others noticed nothing
+of one with 25,000 to 190,000 spans a second: when its memory runs short it refuses all for a moment, and the SDKs send again.
+
+What the budget drops is counted, for the team too:
+`otelcol_processor_tail_sampling_count_traces_sampled{decision="not_sampled",policy=~".+[.]rest"}`, and in all what went undecided:
+`otelcol_processor_tail_sampling_sampling_trace_dropped_too_early`. **No alert:** nothing is broken, and nobody would do anything.
+
+**Not in a trace:** the probes of the kubelet; a query of a URL, which the collector cuts off as a net for accidents; metrics and logs, for which there
+are other ways. A trace is there about a minute after its request.
+
+**Without the collector** an app works as before. It logs that spans are lost and forgets them: they are not kept for later.
+The collector restarts when a team comes or goes, which loses some seconds of spans.
+
+~~The tenant from a header of the app~~, ~~a token per app~~: a secret more for every app, and the address says it already.
+~~Sampling in the apps~~: they do not know yet what will fail. ~~The agent of OpenTelemetry for Java~~: with it `orders` started
+in 6.5 s instead of 1.7 and took 70 MiB more. The few spans that the template makes itself cost 0.3 s and 10 to 25 MiB.
 
 ## Vulnerabilities
 

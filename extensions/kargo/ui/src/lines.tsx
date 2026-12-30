@@ -9,6 +9,14 @@ const LOUD = ['warning', 'warn', 'error', 'fatal', 'critical'];
 // The bridge takes no more.
 const MAX_SEARCH = 200;
 
+// The one field that leads somewhere, and only when it looks as OpenTelemetry writes it: a program can print anything.
+const TRACE_ID = /^[0-9a-f]{32}$/;
+
+function traceUrl(id: string): string {
+    const panes = {a: {datasource: 'traces', queries: [{refId: 'A', datasource: {uid: 'traces'}, query: id}], range: {from: 'now-7d', to: 'now'}}};
+    return `https://grafana.lab.localhost/explore?${new URLSearchParams({schemaVersion: '1', panes: JSON.stringify(panes)}).toString()}`;
+}
+
 function LineRow(props: {line: Line}) {
     const {line} = props;
     const loud = LOUD.includes(line.level.toLowerCase());
@@ -24,7 +32,14 @@ function LineRow(props: {line: Line}) {
                 {line.message}
                 {Object.entries(line.fields).map(([name, value]) => (
                     <span key={name} className='kargo-ui__field'>
-                        {name}={value}
+                        {name}=
+                        {name === 'trace_id' && TRACE_ID.test(value) ? (
+                            <a href={traceUrl(value)} target='_blank' rel='noopener noreferrer'>
+                                {value}
+                            </a>
+                        ) : (
+                            value
+                        )}
                     </span>
                 ))}
             </td>

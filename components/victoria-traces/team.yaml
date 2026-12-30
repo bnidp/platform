@@ -1,0 +1,43 @@
+# What platform:pack adds to otel-collector.yaml for one team. ACCOUNT is a number made from its name.
+#
+# A budget per environment, so that nobody fills the store or shortens the memory of the others: 1.5 KiB a second, a
+# third of it for what failed or took a second and longer. What is left over may be used at once later, up to the burst. Two teams
+# that use all of theirs fill about 800 MiB in two days: a span has some 320 bytes here, and 160 in the store, both copies together.
+processors:
+  tail_sampling/TEAM-staging: &budget
+    # A span arrives up to 5 s after its end, when the SDK sends. Of a trace that is kept, later ones are kept too.
+    decision_wait: 10s
+    # What waits is in memory. When there are more, the oldest go without a decision.
+    num_traces: 1000
+    maximum_trace_size_bytes: 131072
+    decision_cache: {sampled_cache_size: 5000}
+    sample_on_first_match: true
+    policies:
+      - name: failed-or-slow
+        type: and
+        and:
+          and_sub_policy:
+            - name: failed-or-slow
+              type: ottl_condition
+              ottl_condition:
+                error_mode: propagate
+                span: [span.status.code == STATUS_CODE_ERROR or span.end_time_unix_nano - span.start_time_unix_nano > 1000000000]
+            - {name: budget, type: bytes_limiting, bytes_limiting: {bytes_per_second: 512, burst_capacity: 2097152}}
+      # All of them while there are few, and as many as fit when there are many.
+      - {name: rest, type: bytes_limiting, bytes_limiting: {bytes_per_second: 1024, burst_capacity: 4194304}}
+  tail_sampling/TEAM-prod: *budget
+  tail_sampling/TEAM-preview: *budget
+connectors:
+  routing:
+    table:
+      - {condition: 'resource.attributes["k8s.namespace.name"] == "TEAM-staging"', pipelines: [traces/TEAM-staging]}
+      - {condition: 'resource.attributes["k8s.namespace.name"] == "TEAM-prod"', pipelines: [traces/TEAM-prod]}
+      - {condition: 'resource.attributes["k8s.namespace.name"] == "TEAM-preview"', pipelines: [traces/TEAM-preview]}
+exporters:
+  otlp_http/TEAM:
+    headers: {AccountID: "ACCOUNT"}
+service:
+  pipelines:
+    traces/TEAM-staging: {receivers: [routing], processors: [tail_sampling/TEAM-staging], exporters: [otlp_http/TEAM, otlp_http/all]}
+    traces/TEAM-prod: {receivers: [routing], processors: [tail_sampling/TEAM-prod], exporters: [otlp_http/TEAM, otlp_http/all]}
+    traces/TEAM-preview: {receivers: [routing], processors: [tail_sampling/TEAM-preview], exporters: [otlp_http/TEAM, otlp_http/all]}
