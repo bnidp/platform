@@ -12,3 +12,12 @@ nodes:
     extraPortMappings:
       - {listenAddress: 127.0.0.1, hostPort: 80, containerPort: 30080}
       - {listenAddress: 127.0.0.1, hostPort: 443, containerPort: 30443}
+    # Three quarters of what the API server holds are the schemas of some 160 custom resources. Go lets memory grow
+    # to twice what is in use before it collects garbage; here to one and a half times. Counts from the next lab:up
+    # of a new cluster.
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraEnvs:
+            - {name: GOGC, value: "50"}
