@@ -16,7 +16,7 @@ An app that does not come from a template has to pass the same test.
 | Runs as PID 1, gets the signal itself | template | conformance: entry point, SIGTERM | |
 | More than one replica in prod | template | `deploy/values-prod.yaml` | nothing demands it of an app |
 | Spread over nodes, disruption budget | platform | `charts/app/tests` | one node: untested in this lab |
-| Requests, memory limit, no CPU limit | platform demands, team measures | LimitRange, quota, conformance under a short load | the templates' numbers fit the templates |
+| Requests, memory limit, no CPU limit | platform demands, team measures | LimitRange, quota, conformance under a short load | the templates' numbers fit the templates ([measured](template-benchmark.md)) |
 | Runtime respects the memory limit | template | conformance; Go soft limit and Node.js heap follow the cgroup | |
 | Logs: JSON on stdout, no secret | template | conformance | nobody collects the logs of apps: they go with the pod |
 | No state on the local disk | platform | read-only root filesystem | |
