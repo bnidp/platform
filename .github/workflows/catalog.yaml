@@ -85,7 +85,9 @@ jobs:
             *) echo "::error::unknown approval"; exit 1 ;;
           esac
           url=$(gh pr create --label onboarding --base main --head "$BRANCH" --title "$title" \
-            --body "Requested in Jira, $ISSUE. $approval It is merged when CI has passed; Flux and Crossplane do the rest.")
+            --body "Requested in Jira, $ISSUE. $approval It is merged when CI has passed; Flux and Crossplane do the rest.
+
+          **There is nothing to click here.** GitHub offers to approve a second run of CI: leave it. It ends as failed when this is merged, which means nothing.")
           echo "url=$url" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
