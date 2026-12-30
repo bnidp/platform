@@ -1,55 +1,87 @@
 # Production readiness
 
-The items of LearnKube's production best practices, who takes care of each, what proves it, and what is
-missing. "Conformance" is `charts/app/conformance.sh`; "template" means the Go, Node.js and Rust templates.
-An app that does not come from a template has to pass the same test.
+The platform is measured against LearnKube's
+[Kubernetes production readiness checklist](https://learnkube.com/production-best-practices) of 40 items, version of
+6 May 2026. The numbers are its order. **28 are met, 8 partly, 3 are open and 1 does not apply.**
 
-## The app
+"Conformance" is `charts/app/conformance.sh`; "template" means the Go, Node.js and Rust templates. An app that does
+not come from a template has to pass the same test. "Met" means that the platform or a template does it and something
+proves it, not that a team cannot undo it.
 
-| Item | Who | Evidence | Gap |
+## 1. The application
+
+| # | Item | | Who | Evidence | Missing |
+|---|---|---|---|---|---|
+| 1 | Logs to stdout | met | template | JSON without secrets: conformance | |
+| 2 | Configuration from variables or files | met | template | validated at the start, variable by variable: conformance | |
+| 3 | Shuts down gracefully | met | template | a slow request in flight, an idle connection, the program is PID 1: conformance | |
+| 4 | Health signals | met | template | liveness asks nothing else: conformance, with the database paused | a team can break it later: the test runs only when the app declares a database |
+| 5 | No state on the local disk | met | platform | read-only root filesystem | |
+| 6 | Long-lived connections | met | template | clients are sent away while the app drains: conformance | a client that keeps its connection does not see new pods until then |
+| 7 | Minimal image | met | template | no shell, package manager or setuid file: conformance | |
+| 8 | Stable tags, no `:latest` | met | platform | version and digest in `gitops`, policy `tenant-image-digest` | |
+
+## 2. The manifests
+
+| # | Item | | Who | Evidence | Missing |
+|---|---|---|---|---|---|
+| 9 | Readiness, liveness and startup probes | met | platform | `charts/app/tests` | |
+| 10 | Requests and limits | met | platform | memory requested as limited, no CPU limit: LimitRange, quota; the runtime respects the limit: conformance | |
+| 11 | Ephemeral storage bounded | met | platform | `charts/app/tests`; live: evicted after 53 s | |
+| 12 | Explicit rolling update | met | platform | [Rollout](contracts.md#rollout); live: no request of 100,000 lost with one replica, a version that does not start is aborted | |
+| 13 | Old and new version together | partly | team | every canary runs both; migrations are a hook that conformance runs twice | nothing checks that a migration only adds, and the old version is not tested on the new schema |
+| 14 | Reload of ConfigMaps and Secrets | partly | platform | a changed ConfigMap restarts the pods | a changed secret does not: it counts from the next release on |
+| 15 | Non-root, read-only, no capabilities | met | platform | PSA `restricted`, conformance | |
+| 16 | PodDisruptionBudget | met | platform | with more than one replica, the default in prod; live: one of two pods evicted under load, nothing lost | a team may still choose one replica |
+| 17 | Spread over nodes and zones | partly | platform | `charts/app/tests` | this lab has one node: untested |
+| 18 | Secrets as files | met | platform, template reads them | conformance: `<NAME>_FILE` | [until every app has moved](contracts.md#moving-to-secrets-as-files-and-one-number-for-memory), a variable without `urlFile` |
+| 19 | Meaningful labels | met | platform | team, environment, app and version are written by the chart | |
+| 20 | Supported API versions | partly | platform | everything runs on the Kubernetes of `versions.yaml` | nothing warns before an upgrade |
+
+## 3. Security
+
+| # | Item | | Who | Evidence | Missing |
+|---|---|---|---|---|---|
+| 21 | Pod Security Standards | met | platform | `restricted` in every tenant namespace | |
+| 22 | ServiceAccount with minimal rights | met | platform | one per app, without a token: `charts/app`, `charts/team` | |
+| 23 | Network closed unless declared | met | platform | default-deny policies, `policies/` | |
+| 24 | Images scanned, from a trusted registry | partly | platform | scanned and signed at the release, with SBOM and provenance; policy `tenant-image-signature` | an image that runs is not scanned again |
+| 25 | Admission policies | met | platform | `policies/`, for everything in tenant namespaces | |
+| 26 | Workload identity for cloud resources | does not apply | | the lab uses no cloud. Tenants reach OpenBao with a ServiceAccount, not with a password | |
+| 27 | External secret store | met | platform | OpenBao, External Secrets | |
+
+## 4. Scaling
+
+| # | Item | | Who | Evidence | Missing |
+|---|---|---|---|---|---|
+| 28 | Scales horizontally | met | platform | [Autoscaling](contracts.md#autoscaling) | by CPU only |
+| 29 | Explicit bounds and scale-down | met | platform | `charts/app/tests`: no autoscaler without a minimum and a maximum; one pod a minute goes | |
+| 30 | Vertical scaling as an option | met | platform | decided: apps scale horizontally, a database gets fixed memory, nothing resizes pods by itself | |
+| 31 | Requests from real usage | partly | team | the templates were [measured](template-benchmark.md) under a short load | no usage over days to look at |
+| 32 | Priority classes | met | platform | `policies/priorities.yaml`; live: a staging pod took the place of a preview | |
+| 33 | Scale-down drains | met | template | live: 4 to 2 pods under load, nothing lost | |
+| 34 | Scaling under load tested | met | platform | live: 2 to 4 pods in 15 s with a canary meanwhile, 1.77 million requests, none lost | with a template; an app has to be tested by its team |
+
+## 5. Going live
+
+| # | Item | | Who | Evidence | Missing |
+|---|---|---|---|---|---|
+| 35 | Health is visible | partly | platform | state and pipeline in Argo CD; requests, errors and duration of every app are measured | logs go with the pod; no dashboards, alerts or traces |
+| 36 | Events collected | open | platform | | they are gone after an hour |
+| 37 | Rollback or roll forward decided | met | platform | a canary goes back by itself when [errors rise](contracts.md#canary); an older version is promoted again in Kargo; a database only goes forward | the way back through Kargo has not been tried here |
+| 38 | Known what happens when a pod or node dies | partly | platform | live: a pod evicted under load, with one replica and with two; [backups](backup.md) restored | the loss of a node: this lab has one |
+| 39 | Runbook | open | platform | | |
+| 40 | Cost reviewed | open | platform | | |
+
+## Beyond the checklist
+
+| Item | Who | Evidence | Missing |
 |---|---|---|---|
-| Liveness and readiness probes | platform sets them, template answers | `charts/app/tests`, conformance | |
-| Liveness depends on nothing else | template | conformance, with the database paused | a team can still break it later: the test runs only when the app declares a database |
-| Startup probe for slow starters | platform | `charts/app/tests`; ready 1 s after the start of a Go app | |
 | Starts without its dependencies | team | | an app with a database exits when it is away, and is restarted with a growing delay |
-| Graceful shutdown | template | conformance: a slow request in flight and an idle connection | |
-| Runs as PID 1, gets the signal itself | template | conformance: entry point, SIGTERM | |
-| More than one replica in prod | platform: the default; a warning for one | `charts/app/tests`; live: one pod evicted under load lost 134 requests, one of two lost none | a team may still choose one |
-| Spread over nodes, disruption budget | platform | `charts/app/tests` | one node: untested in this lab |
-| Memory requested as limited, no CPU limit | platform demands, team measures | LimitRange, quota, conformance under a short load | the templates' numbers fit the templates ([measured](template-benchmark.md)) |
-| Runtime respects the memory limit | template | conformance; Go soft limit and Node.js heap follow the cgroup | |
-| Logs: JSON on stdout, no secret | template | conformance | nobody collects the logs of apps: they go with the pod |
-| No state on the local disk | platform | read-only root filesystem | |
-| `/tmp` is bounded | platform | `charts/app/tests`, conformance; live: evicted after 53 s | |
-| Configuration from outside, validated at the start | template | conformance, variable by variable | |
-| Secrets as files | platform, template reads them | conformance: `<NAME>_FILE` | [until every app has moved](contracts.md#moving-to-secrets-as-files-and-one-number-for-memory), a variable without `urlFile` |
-| Migrations apart from the start, additive | team | hook; conformance runs it twice | that a migration only adds is not checked |
-| Rollback works | platform | release files name chart, image and commit | the old version is not tested on the new schema |
-| Metrics, one contract | template | conformance, AnalysisTemplate `canary` | no dashboards and no alerts for teams |
-| Tracing | nobody | | missing |
-
-## The image
-
-| Item | Who | Evidence | Gap |
-|---|---|---|---|
-| Base images by digest, moved by a bot | template | Containerfile, Renovate preset | |
-| Minimal: no shell, package manager, setuid file | template | conformance | |
-| User 65532, read-only, no capabilities, seccomp | platform demands | PSA `restricted`, conformance | |
 | Dependencies locked, no install scripts, licences | template | lock files, `mise run lint` | |
-| Scanned | platform | `app-release.yaml` | at the release only: an image that runs is not scanned again |
-| Signed, with SBOM and provenance | platform | `app-release.yaml`, policy `tenant-image-signature` | |
-
-## The platform
-
-| Item | Who | Evidence | Gap |
-|---|---|---|---|
+| Base images by digest, moved by a bot | template | Containerfile, Renovate preset | |
 | Quota and default limits per namespace | platform | `charts/team` | |
-| Network: closed unless declared | platform | default-deny policies, `policies/` | |
-| Least privilege, no ServiceAccount token | platform | `charts/app`, `charts/team` | |
 | Progressive delivery, abort by metrics | platform | [Canary](contracts.md#canary) | an idle canary passes untested |
-| Rollout settings | platform | [Rollout](contracts.md#rollout); live: no request of 100,000 lost with one replica, a version that does not start is aborted | |
-| Autoscaling | platform | [Autoscaling](contracts.md#autoscaling); live: 2 to 4 pods in 15 s, a canary meanwhile, back to 2 | CPU only |
-| Priority of pods | platform | `policies/priorities.yaml`; live: a staging pod took the place of a preview | |
 | Pods start quickly | platform | | the signature check takes 10 s per container, every time; with three containers it reaches its limit of 30 s and pods are refused |
 | Backups | platform | [backup.md](backup.md) | see there |
 
