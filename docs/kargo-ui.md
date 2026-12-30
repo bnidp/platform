@@ -36,6 +36,25 @@ everything else: queries of one's own, canary against stable.
 | Platform admin | every pipeline | yes |
 | Someone else who may see an Application | the pipeline of that app, not its metrics and logs | no |
 
+## Links and look of Argo CD
+
+Both are in `components/argocd/values.yaml`.
+
+| On | Links to |
+|---|---|
+| every page | how to get a new app, and the [documentation for teams](https://github.com/bnidp/docs) |
+| Application, `Details` | the dashboard `Team` for this app and environment, its settings in Git at the deployed commit, the [runbook](runbook.md), the documentation |
+| resource with pods, `Summary` | logs and CPU of the same pods in Grafana, Explore, for the last hour |
+
+A link only opens a page: what somebody sees in Grafana is decided there, by the token.
+
+The look is a style sheet over that of Argo CD, which has no setting for a name or a logo. Text and its ground have a contrast of at least 4.5 where
+the style sheet sets them. The colours of states, green for `Synced` for example, and of buttons that are switched off are those of Argo CD, and some have less.
+
+`New App`, `Delete` and `Sync` are there for everybody, also where Argo CD then refuses. It has no setting that hides them, and its style sheet is the same for
+all, so it cannot know who looks. ~~An extension that asks for the rights and hides them~~: it would have to reach into
+pages that are not its own, and break with them.
+
 ## Security
 
 1. **Argo CD** authenticates the user, and checks that the user may see the Application in
@@ -106,6 +125,7 @@ stays with the artifact. Argo CD's server mounts the UI from the image (an image
 | Change | Breaks | Shows as |
 |---|---|---|
 | Argo CD changes `extensionsAPI`, its CSS classes or React | the tabs, the header item or the page. Argo CD itself keeps working: errors stay in the extension | nothing, or "This view failed" |
+| Argo CD changes the classes of its pages | colours and logo of `configs.styles` | a page that looks like Argo CD again, in part |
 | Argo CD changes the proxy extension, which is alpha | every request | "Argo CD did not allow this" or "does not know the Kargo extension" |
 | Kargo changes the CRDs `v1alpha1`, the names of its steps or `/v1beta1/.../refresh` | data, pull requests or `Check now` | missing parts, or "Kargo did not answer as expected" |
 
