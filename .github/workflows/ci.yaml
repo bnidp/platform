@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # the PostgreSQL of before
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           version: 2026.12.21
@@ -42,18 +43,6 @@ jobs:
           diff /dev/null <(comm -23 <(sed -n 's/^kind: //p' charts/app/templates/*.yaml | sort -u) \
             <(mise x -- yq 'select(.kind == "HelmRelease") | .spec.values.configs.cm."resource.inclusions"' \
               components/argocd/helmrelease.yaml | mise x -- yq '.[].kinds[]' | sort -u))
-      - name: Admission accepts exactly the images that databases run
-        run: |
-          postgres=$(sed -n '/define "app.postgresImage"/{n;p;}' charts/app/templates/_helpers.tpl)
-          operator=ghcr.io/cloudnative-pg/cloudnative-pg:$(mise x -- yq 'select(.kind == "HelmRelease") | .spec.values.image.tag' \
-            components/cloudnative-pg/helmrelease.yaml)
-          grep --fixed-strings "'$operator'" policies/images.yaml
-          grep --fixed-strings "'$postgres'" policies/images.yaml
-          grep --fixed-strings "'$postgres'" policies/databases.yaml
-          barman=$(mise x -- yq 'select(.kind == "HelmRelease") | .spec.values.sidecarImage.tag' components/cloudnative-pg/barman-cloud.yaml)
-          for file in policies/images.yaml components/backup/keeper.yaml components/openbao/helmrelease.yaml components/kanidm/kanidm.yaml; do
-            grep --fixed-strings "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:$barman" "$file"
-          done
       - name: Check the Kargo extension
         working-directory: extensions/kargo
         run: |
@@ -85,4 +74,17 @@ jobs:
           mise run platform:pin-bridge "$RUNNER_TEMP/stage" "kargo-bridge-ci@sha256:$(printf '0%.0s' {1..64})"
           find "$RUNNER_TEMP/stage" -name kustomization.yaml -printf '%h\n' | while read -r dir; do
             mise x -- kubectl kustomize "$dir" > /dev/null || { echo "::error::$dir does not build"; exit 1; }
+          done
+      # Argo CD renders charts/app from git, so platform:pack cannot fill in its image.
+      - name: Admission accepts the PostgreSQL that databases run, now and before this change
+        run: |
+          set -euo pipefail
+          image='/define "app.postgresImage"/{n;p;}'
+          now=$(sed -n "$image" charts/app/templates/_helpers.tpl)
+          before=$(git show HEAD^:charts/app/templates/_helpers.tpl | sed -n "$image")
+          wanted=$(mise x -- yq '.postgresql.image' clusters/lab/versions.yaml)
+          [[ "$now" == "$wanted" ]] || { echo "::error::charts/app names $now, versions.yaml $wanted"; exit 1; }
+          for file in images.yaml databases.yaml; do
+            grep --quiet --fixed-strings "'$before'" "$RUNNER_TEMP/stage/policies/$file" ||
+              { echo "::error::policies/$file must still accept $before (docs/contracts.md, Versions)"; exit 1; }
           done

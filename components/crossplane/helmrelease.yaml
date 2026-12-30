@@ -18,7 +18,7 @@ spec:
   chart:
     spec:
       chart: crossplane
-      version: 2.5.0
+      version: ${versions.crossplane.chart.tag}
       sourceRef:
         kind: HelmRepository
         name: crossplane

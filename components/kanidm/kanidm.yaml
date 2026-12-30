@@ -6,7 +6,7 @@ metadata:
 spec:
   domain: idm.lab.localhost
   origin: https://idm.lab.localhost
-  image: docker.io/kanidm/server:1.12.4
+  image: ${versions.kanidm.server}
   tlsSecretName: idm-tls
   # OAuth2 clients live next to the app they belong to. Groups and persons stay in this namespace.
   oauth2ClientNamespaceSelector:
@@ -24,7 +24,7 @@ spec:
   # and incomplete, not to be relied on.
   initContainers:
     - name: snapshot
-      image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+      image: ${versions.barman-cloud.sidecar}
       command: [/venv/bin/python3, -u, /snapshot/snapshot.py]
       resources:
         requests: {cpu: 10m, memory: 64Mi}

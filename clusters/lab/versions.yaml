@@ -1,0 +1,72 @@
+# Every version this cluster runs, by component, and the only place to change one. Renovate reads this file, and
+# platform:pack writes it into what Flux deploys (docs/contracts.md, Versions). `mise run versions` compares it
+# with the cluster.
+#
+# An entry is <name>:<version>, with @<digest> for whatever a registry serves. https:// is a Helm repository, and
+# github.com/ the releases of a repository. A chart decides the images it runs, unless they are here too.
+
+kind:
+  node: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 # Kubernetes
+cilium:
+  chart: https://helm.cilium.io/cilium:1.20.6
+flux-operator:
+  chart: ghcr.io/controlplaneio-fluxcd/charts/flux-operator:0.65.0@sha256:dd38b33792591c23b44e12a1ec437b0ce964793d98533fb481fb83ff9cbc05be
+flux:
+  distribution: github.com/fluxcd/flux2:2.10.2
+backup:
+  seaweedfs: docker.io/chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef # next to the cluster, moved by lab:up
+
+# Network and certificates
+gateway-api:
+  # The one Envoy Gateway is built against: move them together.
+  crds: github.com/kubernetes-sigs/gateway-api:1.6.1
+envoy-gateway:
+  # Its CRDs have the same version.
+  chart: docker.io/envoyproxy/gateway-helm:v1.10.1@sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
+cert-manager:
+  chart: quay.io/jetstack/charts/cert-manager:v1.22.0@sha256:dbc23aaa355e78f3c7e0d4d0fdeb677935bcd5d999b02675d05ee57a7c134016
+
+# Identity, secrets and policies
+kaniop:
+  chart: ghcr.io/pando85/helm-charts/kaniop:0.27.2@sha256:2e80dccd843fe37bab3609568cb50d9d04bb9275520fcf84f054082407e55476
+kanidm:
+  server: docker.io/kanidm/server:1.12.4@sha256:d806c9b1ed39ee066b4128afc09d9b5ede5dd815e6b9ee272aef44f21976677f
+openbao:
+  chart: ghcr.io/openbao/charts/openbao:0.30.9@sha256:f8a78f055decfc97b53b7a1fa791ba7126b32024bc6b6ad252f5cb0ac72ba63e
+external-secrets:
+  chart: ghcr.io/external-secrets/charts/external-secrets:3.0.0@sha256:5dd124b65ae97d5196aab684427b79ee55d513036839d7e44a940d95c3ef3f86
+kyverno:
+  chart: ghcr.io/kyverno/charts/kyverno:3.10.0@sha256:290ff54d4b7d015ce2ffe5be84b60e2db5a59d8c5dcea772a8f6e32475c2eba2
+
+# Delivery of the teams' apps
+argocd:
+  chart: ghcr.io/argoproj/argo-helm/argo-cd:10.20.14@sha256:2709b205f2cc5c2e9e013e2c7bb47b6ae295978e4a2bbcd02778862ecbdcaca3
+  valkey: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+  rollout-extension: github.com/argoproj-labs/rollout-extension:0.4.5
+argo-rollouts:
+  chart: ghcr.io/argoproj/argo-helm/argo-rollouts:2.44.2@sha256:bd72b53de09ab769891268c57325040bcfe993b21feb6c5902c81e8a1a0c4f04
+  gateway-api-plugin: ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:v0.18.0@sha256:4646e8c9ef578bfa587c3f8f1fe91fa40a6d480caea226e032a2ab6218dc5541
+kargo:
+  chart: ghcr.io/akuity/kargo-charts/kargo:1.12.10@sha256:6bd7ce0c0b85c4bb2488ae67fdb41bd01dd0b19180f3be86c7774ba1e43b6d2f
+victoria-metrics:
+  server: docker.io/victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
+
+# GitHub
+crossplane:
+  chart: https://charts.crossplane.io/stable/crossplane:2.5.0
+  provider-github: xpkg.crossplane.io/crossplane-contrib/provider-upjet-github:v0.24.0@sha256:a782c190493f5cc929c973888f0f74c691ff7b6c456e7a9b9e7d048a72b3f179
+  function-patch-and-transform: xpkg.crossplane.io/crossplane-contrib/function-patch-and-transform:v0.11.4@sha256:ba0f9df91c4664341da5181237c023d1a236843515107595b609b7b1d8f110b8
+  function-python: xpkg.crossplane.io/crossplane-contrib/function-python:v0.6.0@sha256:d3fb5398756a87fb29b832eae52b9ad021797b3e021298b9b42ba3d6f3550fe0
+
+# Databases
+cloudnative-pg:
+  chart: ghcr.io/cloudnative-pg/charts/cloudnative-pg:0.30.0@sha256:ad21d8104e67b71ffdf7bf3a6352883bfcdfe362b13346de34f8af70ac27656f
+  operator: ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e
+barman-cloud:
+  chart: ghcr.io/cloudnative-pg/charts/plugin-barman-cloud:0.9.0@sha256:d34ada2eedffaee9153c6ae31e0e5b93fd28765cc8fba7c5fb45d4ed6b60df1a
+  plugin: ghcr.io/cloudnative-pg/plugin-barman-cloud:v0.16.0@sha256:6404a416718bd7aad943c67a25a7bb20d0558b43edfeab0bf167f013ca435882
+  # Also what the backup keeper and the snapshots of OpenBao and Kanidm run in.
+  sidecar: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+postgresql:
+  # charts/app names it too, because Argo CD renders that chart from git: CI compares them.
+  image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d

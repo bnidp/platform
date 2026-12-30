@@ -5,9 +5,10 @@ metadata:
   namespace: argocd-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/argoproj/argo-helm/argo-cd
+  url: oci://${versions.argocd.chart.name}
   ref:
-    tag: 10.20.14
+    tag: ${versions.argocd.chart.tag}
+    digest: ${versions.argocd.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
@@ -165,7 +166,7 @@ spec:
           - name: rollout-extension
             env:
               - name: EXTENSION_URL
-                value: https://github.com/argoproj-labs/rollout-extension/releases/download/v0.4.5/extension.tar
+                value: https://${versions.argocd.rollout-extension.name}/releases/download/v${versions.argocd.rollout-extension.tag}/extension.tar
         resources:
           requests: {cpu: 10m, memory: 32Mi}
           limits: {memory: 128Mi}
@@ -206,8 +207,8 @@ spec:
       image:
         # Valkey instead of Redis: the same protocol under the BSD licence, without terms on offering it as a
         # service.
-        repository: docker.io/valkey/valkey
-        tag: 9.2.2-alpine
+        repository: ${versions.argocd.valkey.name}
+        tag: ${versions.argocd.valkey.tag}@${versions.argocd.valkey.digest}
       resources:
         requests: {cpu: 10m, memory: 32Mi}
         limits: {memory: 128Mi}

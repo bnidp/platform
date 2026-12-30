@@ -2,7 +2,6 @@
 # The backup storage of the lab: SeaweedFS (Apache-2.0) in a container next to kind, so that lab:down does not
 # touch it. Outside the lab this is a cloud's object storage; then only `storage_secret` stays, with its endpoint.
 
-STORAGE_IMAGE=docker.io/chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
 STORAGE_CONTAINER=bnidp-backup
 STORAGE_HOST=storage.backup-system.svc
 STORAGE_PORT=8443
@@ -37,7 +36,8 @@ storage_files() {
 # start_storage <directory of the files> <data directory>: always a new container, for a new image, option or
 # certificate. The network is kind's.
 start_storage() {
-  local dir="$1" data="$2" subnet
+  local dir="$1" data="$2" subnet image
+  image="$(version backup.seaweedfs)"
   mkdir -p "${data}"
   subnet="$(docker network inspect kind --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' | grep --max-count 1 '\.')" ||
     die "the Docker network kind has no IPv4 subnet"
@@ -50,7 +50,7 @@ start_storage() {
     --network kind --ip "${subnet%.*}.250" \
     --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --memory 384m --volume "${data}:/data" --volume "${dir}/server:/etc/seaweedfs:ro" \
-    --entrypoint /usr/bin/weed "${STORAGE_IMAGE}" -logtostderr=true server -dir=/data \
+    --entrypoint /usr/bin/weed "${image}" -logtostderr=true server -dir=/data \
     -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.volumeSizeLimitMB=256 -volume.max=0 -filer \
     -s3 -s3.ip.bind=0.0.0.0 -s3.port="${STORAGE_PORT}" -s3.config=/etc/seaweedfs/s3.json \
     -s3.cert.file=/etc/seaweedfs/tls.crt -s3.key.file=/etc/seaweedfs/tls.key \

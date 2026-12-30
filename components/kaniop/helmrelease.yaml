@@ -5,9 +5,10 @@ metadata:
   namespace: kaniop-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/pando85/helm-charts/kaniop
+  url: oci://${versions.kaniop.chart.name}
   ref:
-    tag: 0.27.2
+    tag: ${versions.kaniop.chart.tag}
+    digest: ${versions.kaniop.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

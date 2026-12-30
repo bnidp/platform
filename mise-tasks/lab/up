@@ -5,6 +5,8 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/storage.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/storage.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/versions.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/versions.sh"
 cd "${ROOT}"
 
 CA_DIR="${HOME}/.config/bnidp-lab/ca"
@@ -18,21 +20,26 @@ for file in root_ca.crt intermediate_ca.crt intermediate_ca.key; do
 done
 [[ -f "${APP_KEY}" ]] || die "missing ${APP_KEY}: the private key of the GitHub App bnidp-platform"
 
+# What Flux will deploy, with the versions filled in.
+stage="$(mktemp -d)"
+trap 'rm -rf "${stage}"' EXIT
+"${ROOT}/mise-tasks/platform/pack" "${stage}"
+
 # create_cluster: kind makes its context the current one; put the user's back.
 create_cluster() {
   local previous
   if previous="$(kubectl config current-context 2>/dev/null)"; then
-    kind create cluster --config clusters/lab/kind.yaml
+    kind create cluster --config "${stage}/clusters/lab/kind.yaml"
     kubectl config use-context "${previous}"
   else
-    kind create cluster --config clusters/lab/kind.yaml
+    kind create cluster --config "${stage}/clusters/lab/kind.yaml"
     kubectl config unset current-context
   fi
 }
 
 # install_release <component>: install a chart Flux needs to exist first, with the values Flux will use.
 install_release() {
-  local file="components/$1/helmrelease.yaml" name namespace url chart
+  local file="${stage}/components/$1/helmrelease.yaml" name namespace url chart
   name="$(yq 'select(.kind == "HelmRelease") | .metadata.name' "${file}")"
   namespace="$(yq 'select(.kind == "HelmRelease") | .metadata.namespace' "${file}")"
   if [[ -n "$(helm list --kube-context "${CONTEXT}" --namespace "${namespace}" --filter "^${name}\$" --deployed --short)" ]]; then
@@ -41,8 +48,7 @@ install_release() {
   fi
   url="$(yq 'select(.kind == "OCIRepository") | .spec.url' "${file}")"
   if [[ -n "${url}" ]]; then
-    chart=("${url}"
-      --version "$(yq 'select(.kind == "OCIRepository") | .spec.ref.tag' "${file}")")
+    chart=("${url}@$(yq 'select(.kind == "OCIRepository") | .spec.ref.digest' "${file}")")
   else
     chart=("$(yq 'select(.kind == "HelmRelease") | .spec.chart.spec.chart' "${file}")"
       --version "$(yq 'select(.kind == "HelmRelease") | .spec.chart.spec.version' "${file}")"
@@ -102,9 +108,9 @@ kc --namespace kube-system scale deployment/coredns --replicas=1
 install_release flux-operator
 apply_secret_inputs
 
-kc apply --server-side --force-conflicts --field-manager lab-up --filename clusters/lab/flux-instance.yaml
+kc apply --server-side --force-conflicts --field-manager lab-up --filename "${stage}/clusters/lab/flux-instance.yaml"
 kc --namespace flux-system wait --for=condition=Ready fluxinstance/flux --timeout=5m
-kc apply --server-side --force-conflicts --field-manager lab-up --kustomize clusters/lab
+kc apply --server-side --force-conflicts --field-manager lab-up --kustomize "${stage}/clusters/lab"
 
 echo "waiting for Flux to deploy the platform (follow it with: mise run lab:status)"
 # `platform` creates the others.

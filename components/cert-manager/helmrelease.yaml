@@ -5,9 +5,10 @@ metadata:
   namespace: cert-manager-system
 spec:
   interval: 1h
-  url: oci://quay.io/jetstack/charts/cert-manager
+  url: oci://${versions.cert-manager.chart.name}
   ref:
-    tag: v1.22.0
+    tag: ${versions.cert-manager.chart.tag}
+    digest: ${versions.cert-manager.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

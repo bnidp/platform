@@ -5,9 +5,10 @@ metadata:
   namespace: cloudnative-pg-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg
+  url: oci://${versions.cloudnative-pg.chart.name}
   ref:
-    tag: 0.30.0
+    tag: ${versions.cloudnative-pg.chart.tag}
+    digest: ${versions.cloudnative-pg.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
@@ -41,7 +42,7 @@ spec:
         WATCH_NAMESPACE: cloudnative-pg-system
     image:
       # The operator runs this image in every database pod too: policies/images.yaml names it.
-      tag: 1.31.0@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e
+      tag: ${versions.cloudnative-pg.operator.tag}@${versions.cloudnative-pg.operator.digest}
     resources:
       requests: {cpu: 20m, memory: 64Mi}
       limits: {memory: 256Mi}

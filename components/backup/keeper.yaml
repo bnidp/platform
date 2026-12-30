@@ -26,7 +26,7 @@ spec:
       containers:
         - name: keeper
           # Barman's image: it has Python and boto3, and every node that runs a database has it already.
-          image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+          image: ${versions.barman-cloud.sidecar}
           command: [/venv/bin/python3, -u, /keeper/keeper.py]
           env:
             - {name: NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}

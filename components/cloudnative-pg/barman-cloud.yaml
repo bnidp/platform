@@ -7,9 +7,10 @@ metadata:
   namespace: cloudnative-pg-system
 spec:
   interval: 1h
-  url: oci://ghcr.io/cloudnative-pg/charts/plugin-barman-cloud
+  url: oci://${versions.barman-cloud.chart.name}
   ref:
-    tag: 0.9.0
+    tag: ${versions.barman-cloud.chart.tag}
+    digest: ${versions.barman-cloud.chart.digest}
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
@@ -34,10 +35,10 @@ spec:
   values:
     fullnameOverride: barman-cloud
     image:
-      tag: v0.16.0@sha256:6404a416718bd7aad943c67a25a7bb20d0558b43edfeab0bf167f013ca435882
+      tag: ${versions.barman-cloud.plugin.tag}@${versions.barman-cloud.plugin.digest}
     sidecarImage:
       # policies/images.yaml names it.
-      tag: v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+      tag: ${versions.barman-cloud.sidecar.tag}@${versions.barman-cloud.sidecar.digest}
     # The chart's ClusterRole could read every Secret of the platform; below are the same rights, which
     # charts/team binds in the namespaces of teams only.
     rbac:
