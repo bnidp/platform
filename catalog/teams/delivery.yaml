@@ -1,0 +1,7 @@
+team: delivery
+description: Delivery product team
+members:
+  - {name: erik, displayName: Erik Delivery, github: kubebn}
+quota: {cpu: "2", memory: 4Gi, pods: 30}
+apps:
+  - {name: notifier, repository: demo-apps, path: apps/notifier}
