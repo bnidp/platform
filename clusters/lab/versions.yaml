@@ -52,11 +52,14 @@ metrics-server:
   chart: https://kubernetes-sigs.github.io/metrics-server/metrics-server:3.14.0
 victoria-metrics:
   server: docker.io/victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
+  alert: docker.io/victoriametrics/vmalert:v1.159.0@sha256:def50f99c54475118ef0d03f0f06e0675fed67a90e7eb5bcf9ead2f12a0c795c
   auth: docker.io/victoriametrics/vmauth:v1.159.0@sha256:67f64c6321c1703cb9c0f80e65c5ba337ff620c2b995c9feb3ccf75281ae3666
 victoria-logs:
   server: docker.io/victoriametrics/victoria-logs:v1.57.0@sha256:371f181146fcf9c3797f9f0a5dbbde2acf202def80529c455b8e889875ab6e3a
 fluent-bit:
   server: docker.io/fluent/fluent-bit:5.2.2@sha256:eea52a2acac36efb36a1c19b14adce3b739ac2fe75aaa1a2cb6947a314db4caa
+alertmanager:
+  server: quay.io/prometheus/alertmanager:v0.35.1@sha256:03d4e362b9948eee910802ddac55f9175b320862a2de1fdef5206c3213875a09
 grafana:
   server: docker.io/grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
   logs-datasource: github.com/VictoriaMetrics/victorialogs-datasource:0.36.1

@@ -46,8 +46,8 @@ mise run db:restore notes-prod/notes-api 2026-12-30T14:05:00Z
 
 `mise run lab:status` lists the last backup of everything and each `PROBLEM`: a database that does not archive, a
 backup older than 26 hours, storage that does not answer, a keeper that has stopped. VictoriaMetrics has the same as
-`backup_problem`, `backup_last_success_timestamp_seconds` and `backup_checked_timestamp_seconds`. Nobody is notified:
-the lab has no alerting.
+`backup_problem`, `backup_last_success_timestamp_seconds` and `backup_checked_timestamp_seconds`. Two
+[alerts](runbook.md#backupproblem) watch them.
 
 `mise run backup:now` backs up everything at once.
 

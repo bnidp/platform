@@ -98,6 +98,16 @@ jobs:
             --config=/etc/check/fluent-bit.yaml --dry-run
           docker run --rm --volume "$RUNNER_TEMP/stage/components/vmauth:/etc/check:ro" "$(image victoria-metrics.auth)" \
             -auth.config=/etc/check/auth.yaml -dryRun
+          docker run --rm --volume "$RUNNER_TEMP/stage/components/alerting:/etc/check:ro" "$(image victoria-metrics.alert)" \
+            -rule=/etc/check/rules.yaml -dryRun
+          docker run --rm --volume "$RUNNER_TEMP/stage/components/alerting:/etc/check:ro" --entrypoint amtool "$(image alertmanager.server)" \
+            check-config /etc/check/receivers.yaml
+      - name: Check that every alert has its section in the runbook
+        run: |
+          diff <(mise x -- yq '.groups[].rules[] | (.alert | downcase)' components/alerting/rules.yaml | grep -v '^---$' | sort) \
+            <(sed -n 's/^### //p' docs/runbook.md | tr '[:upper:]' '[:lower:]' | sort)
+          diff <(mise x -- yq '.groups[].rules[] | (.alert | downcase)' components/alerting/rules.yaml | grep -v '^---$' | sort) \
+            <(mise x -- yq '.groups[].rules[].annotations.runbook' components/alerting/rules.yaml | grep -v '^---$' | sed 's/.*#//' | sort)
       # Argo CD renders charts/app from git, so platform:pack cannot fill in its image.
       - name: Admission accepts the PostgreSQL that databases run, now and before this change
         run: |

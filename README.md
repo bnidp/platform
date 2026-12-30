@@ -20,6 +20,7 @@ Terraform.
 | `docs/contracts.md` | names and interfaces; read this first |
 | `docs/production-readiness.md` | the 40 items of LearnKube's [production checklist](https://learnkube.com/production-best-practices): what is met, what proves it, what is missing |
 | `docs/backup.md` | what is backed up, and the commands to restore it |
+| `docs/runbook.md` | what to do when something does not work, alert by alert |
 | `docs/onboarding.md` | how a new team or app gets on the platform |
 | `docs/jira.md` | requests through Jira: how they go, how to set up your own, its security |
 | `docs/kargo-ui.md` | what teams can do with Kargo inside Argo CD, and its security |
