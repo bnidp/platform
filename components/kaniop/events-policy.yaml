@@ -1,0 +1,45 @@
+# Kaniop writes a link into an event with which anybody can set the password of a person who has none yet, and makes a
+# new one every hour. Whoever may read events in kanidm-system would have it, and Kaniop has no setting against it. So
+# the API server replaces the text before it stores the event. Nobody needs that link: idm:reset-password and the Jira
+# service ask Kanidm itself.
+#
+# Not refused: Kaniop would take that for a failure and make link after link.
+#
+# It is there before the first person is: components/kanidm waits for this directory.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: kaniop-events-without-links
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    # Only the API that Kaniop uses; its role does not allow the older one, "" v1. With Equivalent the API server refuses
+    # every event of that one, those of the kubelet included: it cannot convert them.
+    matchPolicy: Exact
+    resourceRules:
+      - apiGroups: [events.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [events]
+  matchConditions:
+    # By what the event is about, not by who writes it: a chart may rename its ServiceAccount.
+    - name: has-a-link
+      expression: >-
+        object.?regarding.?apiVersion.orValue('').startsWith('kaniop.rs/')
+        && (object.?reason.orValue('') == 'TokenCreated' || object.?note.orValue('').contains('token='))
+    # The text of an event cannot change. One from before this policy keeps its own, until Kubernetes deletes it.
+    - name: is-new
+      expression: request.operation == 'CREATE' || object.?note.orValue('') != oldObject.?note.orValue('')
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{note: 'Kaniop made a link to set the credentials. The platform does not keep it: docs/contracts.md, Secrets in logs.'}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: kaniop-events-without-links
+spec:
+  policyName: kaniop-events-without-links

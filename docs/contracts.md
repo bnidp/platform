@@ -442,8 +442,8 @@ evaluates them and Alertmanager groups and silences them. A team sees its own by
 and may silence them. Where they are sent is a setting, `components/alerting/receivers.yaml`: in this lab nowhere.
 
 **Secrets in logs.** Kaniop writes a link into an event, `TokenCreated` of a `KanidmPersonAccount`, with which anybody
-who has it sets the password of that person. The collector drops these events, so they are not in VictoriaLogs; for an
-hour they are in Kubernetes, for whoever may read events in `kanidm-system`. In every other event and log line
+who has it sets the password of that person. A policy (`components/kaniop/events-policy.yaml`) replaces the text before
+Kubernetes stores the event, so nobody can read the link there, and the collector drops these events too. In every other event and log line
 what follows `token=` is replaced by `REDACTED`. That is a net for accidents: a program that logs a secret in
 another form is not caught, so an app must log none (Behaviour, Logs).
 
