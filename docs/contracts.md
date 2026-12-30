@@ -483,7 +483,7 @@ Critical and high ones are listed by name, with the package, both versions and a
 without a fix, of other images those that have one. Each is a time series, so an image has at most 50 in the list, critical
 ones first, then those with a fix. The counts are always complete.
 
-It is one pod of 60 MiB, up to 512 MiB while it scans, which is also the limit for all scans together. It may list pods
+It is one pod of 60 MiB, up to 768 MiB while it scans, which is also the limit for all scans together. It may list pods
 and nothing else, no Secret in particular, so an image that needs a login cannot be scanned: here none does. The results
 are metrics. ~~The operator of Trivy~~: 11 more kinds, a report per workload in etcd, a Job per scan.
 

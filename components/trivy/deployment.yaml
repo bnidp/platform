@@ -45,7 +45,7 @@ spec:
           # One scan at a time runs in this container, so this is the limit of all of them.
           resources:
             requests: {cpu: 10m, memory: 64Mi}
-            limits: {memory: 512Mi}
+            limits: {memory: 768Mi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
