@@ -37,6 +37,9 @@ spec:
           image: ${versions.victoria-metrics.auth}
           args:
             - -auth.config=/etc/vmauth/auth.yaml
+            # For each entry of auth.yaml, so for each team: the stores work on a few queries at a time, and without this one
+            # team could take all of them. More wait for 10 seconds, and then get 429.
+            - -maxConcurrentPerUserRequests=4
             # Its own metrics and debug pages are not for those who query.
             - -httpInternalListenAddr=:8426
           env:
