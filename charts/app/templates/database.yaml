@@ -25,7 +25,7 @@ metadata:
   {{- include "app.metadata" (dict "root" . "suffix" "db" "annotations" (merge (include "app.configWave" . | fromYaml) $kept)) | nindent 2 }}
 spec:
   instances: {{ eq .Values.platform.env "preview" | ternary 1 (default 1 $db.instances) }}
-  # Policies tenant-images and tenant-databases accept exactly this one.
+  # Policies tenant-image-registry and tenant-databases accept exactly this one.
   imageName: {{ include "app.postgresImage" . }}
   enableSuperuserAccess: false
   storage:
