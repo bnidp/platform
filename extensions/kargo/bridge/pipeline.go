@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"net/url"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -119,6 +118,9 @@ const (
 	stepWaitPR  = "git-wait-for-pr"
 	stepMergePR = "git-merge-pr"
 	stepUnrun   = "Pending"
+
+	// In place of the user in a kubeconfig, which reads like the name of a person.
+	withKubectl = "administrator (kubectl)"
 )
 
 var previewSuffix = regexp.MustCompile(`^-preview-[0-9]+$`)
@@ -216,7 +218,7 @@ func labelOf(images []kargo.Image, commits []kargo.GitCommit, name string) strin
 }
 
 // labelsOf names every Freight. A new chart makes a new Freight of the same app version, so where a label
-// comes twice, the commit without a version tells them apart.
+// comes twice, the commit of the chart, which has no version, tells them apart.
 func labelsOf(freight []kargo.Freight) map[string]string {
 	labels, count := map[string]string{}, map[string]int{}
 	for _, f := range freight {
@@ -234,7 +236,7 @@ func labelsOf(freight []kargo.Freight) map[string]string {
 func distinction(f kargo.Freight) string {
 	for _, c := range f.Commits {
 		if c.Tag == "" {
-			return strings.TrimSuffix(path.Base(c.RepoURL), ".git") + " " + c.ID[:min(len(c.ID), 7)]
+			return "app chart " + c.ID[:min(len(c.ID), 7)]
 		}
 	}
 	return f.Name[:min(len(f.Name), 7)]
@@ -389,6 +391,10 @@ func actorOf(p kargo.Promotion) string {
 		if user := p.Annotations[annotationRequestedBy]; user != "" {
 			return user
 		}
+	}
+	// Only administrators have a kubeconfig.
+	if user, found := strings.CutPrefix(actor, kargo.EventActorKubernetesUserPrefix); found && !strings.HasPrefix(user, serviceAccountPrefix) {
+		return withKubectl
 	}
 	if _, name, found := strings.Cut(actor, ":"); found {
 		return name

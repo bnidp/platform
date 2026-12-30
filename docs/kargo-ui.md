@@ -64,7 +64,8 @@ and that the bridge demands `POST` and `Sec-Fetch-Site: same-origin`, a header t
 
 **Who did it.** Kargo's `create-actor` can only name the ServiceAccount. The bridge adds the person as
 `platform.bnidp.io/requested-by` and `platform.bnidp.io/aborted-by` on the Promotion, and logs every change.
-The UI shows `requested-by` only when `create-actor` says that the bridge made the Promotion. A member with
+The UI shows `requested-by` only when `create-actor` says that the bridge made the Promotion. One made
+with a kubeconfig shows as `administrator (kubectl)`: the user in it, `kubernetes-admin`, is no person. A member with
 Kargo's API could still edit that annotation afterwards; the log of the bridge is the independent record.
 The name is the claim `email`, so each person has the address `<name>@idm.lab.localhost`, which is no mailbox.
 

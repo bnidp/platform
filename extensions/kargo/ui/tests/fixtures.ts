@@ -16,6 +16,14 @@ export function version(label: string, freight: string, commit: string): Version
                 message: `Release ${label}`,
                 url: `https://github.com/bnidp/shop/commit/${commit}`,
                 releaseUrl: `https://github.com/bnidp/shop/releases/tag/${label}`
+            },
+            {
+                repo: 'https://github.com/bnidp/platform',
+                id: 'cccccccc',
+                tag: '',
+                message: 'refuse the values from before in charts/app',
+                url: 'https://github.com/bnidp/platform/commit/cccccccc',
+                releaseUrl: ''
             }
         ],
         verifiedIn: ['shop-staging']

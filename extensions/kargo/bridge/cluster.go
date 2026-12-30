@@ -23,7 +23,8 @@ import (
 )
 
 const (
-	teamAccount = "team"
+	serviceAccountPrefix = "system:serviceaccount:"
+	teamAccount          = "team"
 
 	// The person behind a change. Kargo's own create-actor can only name the ServiceAccount.
 	annotationRequestedBy = "platform.bnidp.io/requested-by"
@@ -53,7 +54,7 @@ type project struct {
 }
 
 func teamUser(name string) string {
-	return "system:serviceaccount:" + name + ":" + teamAccount
+	return serviceAccountPrefix + name + ":" + teamAccount
 }
 
 func (c cluster) project(name string) (project, error) {

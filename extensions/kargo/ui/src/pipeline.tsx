@@ -289,6 +289,7 @@ function Compare(props: {pipeline: Pipeline}) {
     );
 }
 
+// A version is a release of the app and the platform's chart (charts/team, Warehouse). Only the release has a tag.
 function VersionLinks(props: {version: Version}) {
     const {version} = props;
     const release = version.commits.find(commit => commit.releaseUrl !== '');
@@ -300,9 +301,9 @@ function VersionLinks(props: {version: Version}) {
                 </div>
             )}
             {version.commits.map(commit => (
-                <div key={commit.repo}>
+                <div key={commit.repo} className='kargo-ui__content' title={commit.message}>
                     <SafeLink url={commit.url}>
-                        {commit.repo.split('/').at(-1)} {commit.id.slice(0, 7)}
+                        {commit.tag === '' ? 'App chart' : 'App code'} {commit.id.slice(0, 7)}
                     </SafeLink>{' '}
                     <span className='kargo-ui__muted'>{commit.message}</span>
                 </div>
