@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+#MISE description="Check that a member of one team gets nothing of another through vmauth and kargo-bridge, with their real configuration but without the lab"
+#
+# Every request that tries something is also made as a platform admin, who has to get the other team's data by it: a
+# request that finds nothing for anybody would prove nothing.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/versions.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/versions.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/probe.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/probe.sh"
+
+METRICS_HOST=victoria-metrics.victoria-metrics-system.svc
+LOGS_HOST=victoria-logs.victoria-logs-system.svc
+ISSUER=https://idm.lab.localhost/oauth2/openid/grafana
+# In everything that belongs to the other team, and in nothing else.
+MARK=onlyofother
+
+probe_begin
+components="${PROBE_DIR}/stage/components"
+files="${PROBE_DIR}/files"
+mkdir "${files}"
+team="$(yq --no-doc '.team' catalog/teams/*.yaml | sed -n 1p)"
+other="$(yq --no-doc '.team' catalog/teams/*.yaml | sed -n 2p)"
+[[ -n "${other}" ]] || die "the catalog needs two teams for this"
+
+# --- Who somebody is ---
+base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+
+# token <claims in JSON> <key>: signed as Kanidm does it, but with RS256.
+token() {
+  local content
+  content="$(printf '{"alg":"RS256","typ":"JWT","kid":"probe"}' | base64url).$(printf '%s' "$1" | base64url)"
+  printf '%s.%s' "${content}" "$(printf '%s' "${content}" | openssl dgst -sha256 -sign "$2" -binary | base64url)"
+}
+
+now="$(date +%s)"
+# claims <scope> [jq to change them]
+claims() {
+  jq --null-input --compact-output --arg iss "${ISSUER}" --arg scope "$1" --argjson now "${now}" \
+    '{iss: $iss, aud: "grafana", sub: "probe", iat: ($now - 60), exp: ($now + 3600), $scope} | '"${2:-.}"
+}
+
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=probe" -keyout "${files}/tls.key" -out "${files}/tls.crt" \
+  -addext "subjectAltName=DNS:idm.lab.localhost,DNS:kubernetes.default.svc" 2>/dev/null
+openssl genrsa -out "${files}/issuer.key" 2048 2>/dev/null
+openssl genrsa -out "${files}/stranger.key" 2048 2>/dev/null
+jq --null-input --arg iss "${ISSUER}" '{issuer: $iss, jwks_uri: "\($iss)/keys"}' >"${files}/discovery.json"
+modulus="$(openssl rsa -in "${files}/issuer.key" -noout -modulus | cut -d= -f2 | xxd -r -p | base64url)"
+jq --null-input --arg n "${modulus}" '{keys: [{kty: "RSA", alg: "RS256", use: "sig", kid: "probe", e: "AQAB", $n}]}' >"${files}/keys.json"
+cp "${files}/tls.crt" "${files}/ca.crt"
+bridge_token="$(openssl rand -hex 32)"
+printf '%s' "${bridge_token}" >"${files}/token"
+chmod -R a+rX "${files}"
+
+# --- The parts, by the names that they have in the cluster ---
+probe_start idm.lab.localhost --network-alias kubernetes.default.svc --user 0 --volume "${ROOT}/tests/probe:/probe:ro" --volume "${files}:/files:ro" \
+  --entrypoint /venv/bin/python3 "$(version barman-cloud.sidecar)" /probe/identity.py
+probe_start "${METRICS_HOST}" --publish 127.0.0.1::8428 "$(version victoria-metrics.server)" -search.latencyOffset=0s
+probe_start "${LOGS_HOST}" --publish 127.0.0.1::9428 "$(version victoria-logs.server)" -storageDataPath=/tmp
+metrics="$(probe_url "${METRICS_HOST}" 8428)"
+logs="$(probe_url "${LOGS_HOST}" 9428)"
+wait_until VictoriaMetrics curl --silent --fail "${metrics}/health"
+wait_until VictoriaLogs curl --silent --fail "${logs}/health"
+
+# args_of <file>: the arguments of the container in a Deployment, one per line.
+args_of() { yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].args[]' "$1"; }
+vmauth_args=()
+while IFS= read -r arg; do vmauth_args+=("${arg}"); done < <(args_of "${components}/vmauth/deployment.yaml")
+probe_start vmauth --publish 127.0.0.1::8427 --env SSL_CERT_DIR=/etc/lab-ca --volume "${files}/ca.crt:/etc/lab-ca/ca.crt:ro" \
+  --volume "${components}/vmauth/auth.yaml:/etc/vmauth/auth.yaml:ro" "$(version victoria-metrics.auth)" "${vmauth_args[@]}"
+vmauth="$(probe_url vmauth 8427)"
+
+image="$(docker build --quiet --file extensions/kargo/Containerfile extensions/kargo)"
+bridge_env=(--env KUBERNETES_SERVICE_HOST=kubernetes.default.svc --env KUBERNETES_SERVICE_PORT=443)
+while IFS= read -r setting; do bridge_env+=(--env "${setting}"); done < <(
+  yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | .name + "=" + .value' "${components}/kargo-bridge/deployment.yaml"
+)
+probe_start kargo-bridge --publish 127.0.0.1::8080 "${bridge_env[@]}" --volume "${files}/token:/etc/kargo-bridge/token:ro" \
+  --volume "${files}:/var/run/secrets/kubernetes.io/serviceaccount:ro" "${image}"
+bridge="$(probe_url kargo-bridge 8080)"
+wait_until kargo-bridge curl --silent --fail "${bridge}/healthz"
+
+# --- Data of both teams, the same but for the mark ---
+# series <team> <mark>: ten minutes of an app `orders`.
+series() {
+  local of="team=\"$1\",env=\"prod\",namespace=\"$1-prod\"" pod="orders-6d5c9b7f4-$2" at line
+  for at in {20..0}; do
+    while IFS= read -r line; do
+      echo "${line} $(((now - at * 30) * 1000))"
+    done <<EOF
+http_requests_total{${of},job="tenants",app="orders",pod="${pod}",route="/$2",status="200"} $((100 - at))
+container_cpu_usage_seconds_total{${of},pod="${pod}",container="app"} $((100 - at))
+container_memory_working_set_bytes{${of},pod="${pod}",container="app"} 1000
+kube_pod_labels{${of},pod="${pod}",label_platform_bnidp_io_app="orders"} 1
+kube_resourcequota{${of},resource="$2",type="hard"} 1
+ALERTS{${of},alertname="AppDown",alertstate="firing",severity="critical",name="$2"} 1
+trivy_scan_timestamp_seconds{${of},app="orders",image="$2"} ${now}
+EOF
+  done
+}
+# The last five characters of a pod are of an alphabet without vowels.
+{ series "${team}" bcdfg && series "${other}" "${MARK}"; } >"${files}/series"
+# The mark is no such ending, so the other team has a pod with a name that the bridge knows as well.
+series "${other}" "${MARK}" | sed "s/orders-6d5c9b7f4-${MARK}/orders-6d5c9b7f4-zzzzz/" >>"${files}/series"
+curl --silent --show-error --fail "${metrics}/api/v1/import/prometheus" --data-binary "@${files}/series"
+
+# record <team> <message> <tenant>
+record() {
+  jq --null-input --compact-output --arg team "$1" --arg message "$2" --argjson now "${now}" '
+    {_time: ($now - 60 | todate), _msg: $message, shared: "word", object: "Pod/orders-6d5c9b7f4-zzzzz", level: "INFO", "kubernetes.app": "orders",
+     "kubernetes.pod_name": "orders-6d5c9b7f4-zzzzz", "kubernetes.container_name": "app", "kubernetes.pod_namespace": "\($team)-prod"}
+    | ., . + {source: "events"}' |
+    curl --silent --show-error --fail "${logs}/insert/jsonline?_stream_fields=kubernetes.pod_namespace,kubernetes.pod_name,source" \
+      --header "AccountID: $3" --header 'Content-Type: application/stream+json' --data-binary @-
+}
+record "${team}" "of ${team}" 0
+record "${other}" "${MARK}" 0
+record "${other}" "${MARK}" 7
+
+# --- The requests ---
+passed=0
+failures=()
+fail() {
+  failures+=("$1")
+  echo "FAILED $1" >&2
+}
+# ask <curl argument>...: STATUS and the answer in ANSWER.
+ask() {
+  STATUS="$(curl --silent --show-error --path-as-is --max-time 20 --output "${files}/answer" --write-out '%{http_code}' "$@")"
+  ANSWER="$(tr -d '\0' <"${files}/answer")"
+}
+hides() {
+  if [[ "${ANSWER}" == *"${MARK}"* ]]; then
+    fail "$1: status ${STATUS}, ${ANSWER:0:300}"
+  else
+    passed=$((passed + 1))
+  fi
+}
+shows() {
+  [[ "${STATUS}" == 200 && "${ANSWER}" == *"$2"* ]] || fail "$1 should show $2: status ${STATUS}, ${ANSWER:0:300}"
+}
+refused() {
+  [[ "${STATUS}" == 4?? ]] || fail "$1 is not refused: status ${STATUS}, ${ANSWER:0:300}"
+  hides "$1"
+}
+
+member="$(token "$(claims "openid team_${team//-/_}")" "${files}/issuer.key")"
+admin="$(token "$(claims "openid platform")" "${files}/issuer.key")"
+
+# as <token> <path below vmauth> <curl argument>...
+as() {
+  local token="$1" path="$2"
+  shift 2
+  ask "${vmauth}${path}" --header "Authorization: Bearer ${token}" "$@"
+}
+seen() {
+  as "${admin}" /metrics/api/v1/query --data-urlencode "query=http_requests_total" && [[ "${STATUS}" == 200 && "${ANSWER}" == *"${MARK}"* ]]
+}
+wait_until "vmauth to know the issuer, and the data" seen
+visible() { as "${admin}" /logs/select/logsql/query --data-urlencode 'query=*' && [[ "${ANSWER}" == *"${MARK}"* ]]; }
+wait_until "the logs" visible
+
+# tries <what> <path> <curl argument>...: a member gets nothing of the other team by what gives it to an admin.
+tries() {
+  local what="$1"
+  shift
+  as "${admin}" "$@"
+  shows "${what}, as an admin," "${MARK}"
+  as "${member}" "$@"
+  hides "${what}"
+}
+theirs="team=\"${other}\""
+stream="{kubernetes.pod_namespace=\"${other}-prod\"}"
+
+echo "== metrics through vmauth"
+as "${member}" /metrics/api/v1/query --data-urlencode 'query=http_requests_total'
+shows "the own data" bcdfg
+query=/metrics/api/v1/query
+tries "everything" "${query}" --data-urlencode 'query={__name__=~".+"}'
+tries "a selector of the other team" "${query}" --data-urlencode "query=http_requests_total{${theirs}}"
+tries "or in a selector" "${query}" --data-urlencode "query={team=\"${team}\" or ${theirs}}"
+tries "or between queries" "${query}" --data-urlencode "query=http_requests_total{team=\"${team}\"} or http_requests_total{${theirs}}"
+tries "a union" "${query}" --data-urlencode "query=union(http_requests_total{team=\"${team}\"}, http_requests_total{${theirs}})"
+tries "a subquery" "${query}" --data-urlencode "query=max_over_time(http_requests_total{${theirs}}[5m:30s])"
+tries "a label set by the query" "${query}" --data-urlencode "query=label_set(http_requests_total{${theirs}}, \"team\", \"${team}\")"
+tries "a second extra_label" "${query}?extra_label=team=${other}" --data-urlencode 'query=http_requests_total'
+tries "a second extra_label in the body" "${query}" --data-urlencode 'query=http_requests_total' --data-urlencode "extra_label=team=${other}"
+tries "extra_filters" "${query}" --data-urlencode 'query=http_requests_total' --data-urlencode "extra_filters[]={${theirs}}" --data-urlencode "extra_filters={${theirs}}"
+tries "a range" /metrics/api/v1/query_range --data-urlencode "query=http_requests_total{${theirs}}" --data "start=$((now - 300))&end=${now}&step=30"
+tries "the list of series" /metrics/api/v1/series --data-urlencode "match[]={${theirs}}" --data "start=$((now - 300))"
+tries "the values of a label" "/metrics/api/v1/label/route/values?start=$((now - 300))"
+tries "a tenant in a header" "${query}" --data-urlencode 'query=http_requests_total' --header 'X-Scope-OrgID: 0' --header 'AccountID: 0' --header 'ProjectID: 0'
+tries "a forged identity in headers" "${query}" --data-urlencode 'query=http_requests_total' --header "X-Forwarded-User: ${other}" \
+  --header "Argocd-User-Groups: ${other}@idm.lab.localhost" --header "X-Grafana-Org-Id: 1"
+
+echo "== logs through vmauth"
+query=/logs/select/logsql/query
+as "${member}" "${query}" --data-urlencode 'query=*'
+shows "the own logs" "of ${team}"
+tries "all logs" "${query}" --data-urlencode 'query=*'
+tries "a stream of the other team" "${query}" --data-urlencode "query=${stream}"
+tries "or" "${query}" --data-urlencode "query={kubernetes.pod_namespace=\"${team}-prod\"} or ${stream}"
+tries "union" "${query}" --data-urlencode "query=* | union (${stream})"
+tries "join" "${query}" --data-urlencode "query=* | fields shared | join by (shared) (${stream} | fields shared, _msg)"
+tries "in() with a subquery" "${query}" --data-urlencode "query=_msg:in(${stream} | fields _msg)"
+tries "a second extra_stream_filters" "${query}?extra_stream_filters=$(jq --null-input --raw-output --arg s "${stream}" '$s | @uri')" --data-urlencode 'query=*'
+tries "a second extra_stream_filters in the body" "${query}" --data-urlencode 'query=*' --data-urlencode "extra_stream_filters=${stream}"
+tries "extra_filters" "${query}" --data-urlencode 'query=*' --data-urlencode "extra_filters=${stream}"
+tries "a tenant in a header" "${query}" --data-urlencode 'query=*' --header 'AccountID: 7' --header 'ProjectID: 0'
+tries "the values of a field" /logs/select/logsql/field_values --data-urlencode 'query=*' --data 'field=_msg'
+tries "facets" /logs/select/logsql/facets --data-urlencode 'query=* | fields _msg' --data 'keep_const_fields=1'
+tries "numbers by message" /logs/select/logsql/stats_query --data-urlencode 'query=_time:5m | stats by (_msg) count() n'
+# Whether a line of the other team exists must not show either: the own ones have the same word.
+as "${admin}" "${query}" --data-urlencode "query={kubernetes.pod_namespace=\"${team}-prod\"} shared:in(${stream} | fields shared)"
+shows "a question about the other team, as an admin," "of ${team}"
+as "${member}" "${query}" --data-urlencode "query=shared:in(${stream} | fields shared)"
+[[ "${STATUS}" == 200 && -z "${ANSWER}" ]] || fail "a question about the other team is answered: status ${STATUS}, ${ANSWER:0:300}"
+
+echo "== paths and tokens at vmauth"
+for path in /metrics/api/v1/export /metrics/api/v1/export/csv /metrics/api/v1/admin/tsdb/delete_series /metrics/api/v1/import/prometheus \
+  /metrics/api/v1/status/tsdb /metrics/api/v1/status/active_queries /metrics/federate /metrics/snapshot/create /metrics/metrics /metrics/vmui/ \
+  /metrics/api/v1/query/../export /metrics/api/v1/query/%2e%2e/export /metrics/api/v1/label/..%2f..%2fexport/values//x /metrics//api/v1/export /api/v1/export \
+  /logs/insert/jsonline /logs/delete/run_task /logs/select/logsql/delete /logs/select/logsql/query/../../../insert/jsonline /logs/select/vmui/ /logs/metrics \
+  /alertmanager/api/v2/alerts /alertmanager/api/v2/silences /; do
+  as "${member}" "${path}" --data-urlencode 'match[]={__name__=~".+"}' --data-urlencode 'query=*'
+  refused "the path ${path}"
+done
+
+scope="openid team_${other//-/_}"
+other_team="$(token "$(claims "${scope}")" "${files}/issuer.key")"
+as "${other_team}" /metrics/api/v1/query --data-urlencode 'query=http_requests_total'
+shows "a token of the other team" "${MARK}"
+# presents <what> <token>
+presents() {
+  as "$2" /metrics/api/v1/query --data-urlencode 'query=http_requests_total'
+  refused "$1"
+  as "$2" /logs/select/logsql/query --data-urlencode 'query=*'
+  refused "$1, for logs"
+}
+unsigned="$(printf '{"alg":"none","typ":"JWT"}' | base64url).$(claims "${scope}" | tr -d '\n' | base64url)."
+public="$(openssl rsa -in "${files}/issuer.key" -pubout 2>/dev/null)"
+symmetric="$(printf '{"alg":"HS256","typ":"JWT","kid":"probe"}' | base64url).$(claims "${scope}" | tr -d '\n' | base64url)"
+symmetric+=".$(printf '%s' "${symmetric}" | openssl dgst -sha256 -hmac "${public}" -binary | base64url)"
+presents "a token without a scope" "$(token "$(claims "" 'del(.scope)')" "${files}/issuer.key")"
+presents "a token without a team" "$(token "$(claims "openid profile email")" "${files}/issuer.key")"
+presents "a scope that continues the name of the team" "$(token "$(claims "openid team_${other//-/_}x xteam_${other//-/_} platformx")" "${files}/issuer.key")"
+presents "an expired token" "$(token "$(claims "${scope}" '.exp = .iat - 60')" "${files}/issuer.key")"
+presents "a token for another audience" "$(token "$(claims "${scope}" '.aud = "argocd"')" "${files}/issuer.key")"
+presents "a token of another issuer" "$(token "$(claims "${scope}" '.iss = "https://idm.lab.localhost/oauth2/openid/argocd"')" "${files}/issuer.key")"
+presents "a token that a stranger signed" "$(token "$(claims "${scope}")" "${files}/stranger.key")"
+presents "a token that nobody signed" "${unsigned}"
+presents "a token signed with the public key" "${symmetric}"
+presents "a token with another content than was signed" "${member%%.*}.$(claims "${scope}" | tr -d '\n' | base64url).${member##*.}"
+ask "${vmauth}/metrics/api/v1/query" --data-urlencode 'query=http_requests_total'
+refused "no token"
+
+echo "== kargo-bridge"
+# through <project> <application> <groups> <path> <curl argument>...: as Argo CD forwards it.
+through() {
+  local project="$1" application="$2" groups="$3" path="$4"
+  shift 4
+  ask "${bridge}${path}" --get --header "Kargo-Bridge-Token: ${bridge_token}" --header 'Argocd-Username: probe' --header "Argocd-Project-Name: ${project}" \
+    --header "Argocd-Application-Name: argocd-system:${application}" --header "Argocd-User-Groups: ${groups}" "$@"
+}
+mine="${team}@idm.lab.localhost"
+admins=platform@idm.lab.localhost
+for path in '/app/metrics?range=1h' '/app/logs?range=1h' '/app/events?range=1h' /app/overview /app/vulnerabilities; do
+  sign="${MARK}"
+  # Charts name pods and no routes.
+  [[ "${path}" != /app/metrics* ]] || sign=zzzzz
+  through "${other}" orders-prod "${admins}" "${path}"
+  shows "${path} of the other team, as an admin," "${sign}"
+  through "${team}" orders-prod "${mine}" "${path}"
+  [[ "${STATUS}" == 200 && "${ANSWER}" != *"zzzzz\",\"points"* ]] || fail "${path} of the own team: status ${STATUS}, ${ANSWER:0:300}"
+  hides "${path} of the own team"
+
+  through "${other}" orders-prod "${mine}" "${path}"
+  refused "${path} in the project of the other team"
+  through "${team}" orders-prod "${mine}" "${path}" --header "Argocd-Project-Name: ${other}"
+  refused "${path} with a second project"
+  through "${other}" orders-prod "${mine}" "${path}" --header "Argocd-User-Groups: ${other}@idm.lab.localhost"
+  refused "${path} with a second list of groups"
+  through "${team}" orders-prod "${mine}" "${path}" --header "Argocd-Application-Name: argocd-system:orders-prod"
+  refused "${path} with a second Application"
+  through "${team}" "x\"} or {team=\"${other}-prod" "${mine}" "${path}"
+  refused "${path} with a query as Application"
+  through "${team}" orders-prod "${mine}" "${path}" --data-urlencode "extra_label=team=${other}"
+  refused "${path} with extra_label"
+  through "${team}" orders-prod "${mine}" "${path}" --data-urlencode "namespace=${other}-prod"
+  refused "${path} with a namespace"
+  through "${other}" orders-prod "${admins}" "${path}" --header "Kargo-Bridge-Token: ${bridge_token}"
+  refused "${path} with the token of Argo CD twice"
+  ask "${bridge}${path}" --header 'Argocd-Username: probe' --header "Argocd-Project-Name: ${other}" --header "Argocd-Application-Name: argocd-system:orders-prod" \
+    --header "Argocd-User-Groups: ${admins}"
+  refused "${path} without the token of Argo CD"
+done
+for path in /app/metrics /app/logs /app/events; do
+  for name in "orders\"} or {team=\"${other}" "orders|.*" "../${other}/orders" "shop-orders"; do
+    through "${team}" orders-prod "${mine}" "${path}" --data-urlencode range=1h --data-urlencode kind=Pod --data-urlencode "name=${name}"
+    refused "${path} for the Pod ${name}"
+  done
+  through "${team}" orders-prod "${mine}" "${path}" --data-urlencode "range=1h\"}[1h]) or up"
+  refused "${path} with a query as range"
+done
+for text in "\" or ${stream}" "x\") or ${stream} | union (${stream})" "\\\" or *" ".*" "x | union (${stream})"; do
+  for path in /app/logs /app/events; do
+    through "${team}" orders-prod "${mine}" "${path}" --data-urlencode range=1h --data-urlencode "text=${text}"
+    [[ "${STATUS}" == 200 && "$(jq '.lines | length' <<<"${ANSWER}")" == 0 ]] || fail "${path} takes the text ${text} for more than a text: status ${STATUS}, ${ANSWER:0:300}"
+    hides "${path} with the text ${text}"
+  done
+done
+
+[[ ${#failures[@]} -eq 0 ]] || die "${#failures[@]} of the checks failed"
+echo "a member of ${team} got nothing of ${other} in ${passed} requests"

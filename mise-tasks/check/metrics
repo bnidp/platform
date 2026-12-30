@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+#MISE description="Check that every metric that a dashboard, an alert, a canary or the tab in Argo CD asks for is in the store"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/probe.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/probe.sh"
+cd "${ROOT}"
+
+# Metrics that are not there while all is well, and what makes them.
+optional="$(sed 's/ *#.*//' <<'EOF'
+ALERTS # an alert that is pending or fires
+backup_problem # a backup that failed or is late
+kube_job_failed # a Job that failed
+kube_pod_container_status_last_terminated_reason # a container that ended
+kube_pod_container_status_waiting_reason # a container that cannot start
+kube_pod_init_container_status_waiting_reason # the same for an init container
+logs_dropped_lines_total # a namespace that writes more logs than its budget
+trivy_image_secret_info # a secret in an image of a team
+trivy_medium_vulnerability_info # a medium vulnerability in one
+EOF
+)"
+
+asked="$(python3 tests/probe/metrics_asked.py components/grafana/dashboards/*.json components/alerting/{rules,cost}.yaml \
+  charts/team/templates/analysis.yaml extensions/kargo/bridge/{observe,resource}.go)"
+forward victoria-metrics-system victoria-metrics 8428
+# The names of the 7 days that it keeps.
+stored="$(curl --silent --show-error --fail --get "${FORWARDED}/api/v1/label/__name__/values" --data-urlencode start=7d |
+  jq --raw-output '.data[]' | sort --unique)"
+
+missing="$(comm -23 <(cut -d' ' -f1 <<<"${asked}" | sort --unique) <(echo "${stored}"))"
+waiting="$(comm -12 <(echo "${missing}") <(sort <<<"${optional}"))"
+missing="$(comm -23 <(echo "${missing}") <(sort <<<"${optional}"))"
+[[ -z "${waiting}" ]] || echo "not there, which is fine: ${waiting//$'\n'/, }"
+if [[ -n "${missing}" ]]; then
+  grep --word-regexp --file <(echo "${missing}") <<<"${asked}" >&2
+  die "nobody makes these, or components/victoria-metrics/scrape.yaml leaves them out"
+fi
+echo "all others of $(cut -d' ' -f1 <<<"${asked}" | sort --unique | wc -l | tr -d ' ') metrics are there"

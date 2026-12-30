@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#MISE description="Check that an alert travels from vmalert through Alertmanager to a receiver, with the real rules and route but without the lab"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/versions.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/versions.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/probe.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/probe.sh"
+
+probe_begin
+alerting="${PROBE_DIR}/stage/components/alerting"
+# Two things differ from the lab: nothing waits, and the receiver, which is one that does nothing, gets an address.
+yq --inplace '(.groups[].rules[] | select(.for)).for = "0s"' "${alerting}/rules.yaml"
+yq --inplace '.route.group_wait = "0s" | .receivers[].webhook_configs = [{"url": "http://receiver:8080/"}]' "${alerting}/receivers.yaml"
+
+probe_start receiver --volume "${ROOT}/tests/probe:/probe:ro" --entrypoint /venv/bin/python3 "$(version barman-cloud.sidecar)" -u /probe/receiver.py
+probe_start victoria-metrics.victoria-metrics-system.svc --publish 127.0.0.1::8428 "$(version victoria-metrics.server)" -search.latencyOffset=0s
+store="$(probe_url victoria-metrics.victoria-metrics-system.svc 8428)"
+wait_until VictoriaMetrics curl --silent --fail "${store}/health"
+# A canary that was stopped, in a namespace of a team.
+rollout='rollout_info{team="probe",env="prod",namespace="probe-prod",name="cart",phase="Degraded"} 1'
+curl --silent --show-error --fail "${store}/api/v1/import/prometheus" --data-binary "${rollout}"
+
+probe_start alertmanager.alerting-system.svc --volume "${alerting}:/etc/alertmanager:ro" "$(version alertmanager.server)" \
+  --config.file=/etc/alertmanager/receivers.yaml --storage.path=/tmp --cluster.listen-address=
+probe_start vmalert --volume "${alerting}:/etc/vmalert:ro" "$(version victoria-metrics.alert)" -rule=/etc/vmalert/rules.yaml -evaluationInterval=1s \
+  -datasource.url=http://victoria-metrics.victoria-metrics-system.svc:8428 -notifier.url=http://alertmanager.alerting-system.svc:9093
+
+arrived() {
+  docker logs "${PROBE}-receiver" 2>&1 | grep '^{' | jq --exit-status --slurp 'map(.alerts[] | select(.status == "firing" and .labels.alertname == "CanaryAborted")) | first // empty'
+}
+wait_until "the alert at the receiver" arrived
+alert="$(arrived)"
+jq --exit-status '.labels.team == "probe" and .labels.severity == "warning" and (.annotations.runbook | endswith("#canaryaborted"))
+  and (.annotations.summary | contains("cart in probe-prod"))' <<<"${alert}" >/dev/null || die "the alert arrived without what the rule says: ${alert}"
+echo "CanaryAborted went from vmalert through Alertmanager to the receiver, with team, severity, summary and runbook"
