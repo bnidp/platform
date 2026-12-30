@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubelet-ca
+  namespace: metrics-server-system
+binaryData:
+  ca.crt: ${KUBELET_CA}

@@ -6,11 +6,9 @@ workloadType: Rollout
 
 # `app` runs the image of the release; any other container is a sidecar.
 # A Rollout has the ports http (8080) and metrics (9090) and the probes /healthz and /readyz unless set.
+# resources of any container: {cpu: 50m, memory: 256Mi} unless set.
 containers:
-  app:
-    resources:
-      requests: {cpu: 50m, memory: 64Mi}
-      limits: {memory: 256Mi}
+  app: {}
 initContainers: {}
 
 podSettings:
@@ -24,13 +22,13 @@ config:
 persistence: {}
 
 workloads:
-  rollout: {replicaCount: 1}
+  rollout: {}     # replicaCount: 2 in prod, 1 elsewhere
   deployment: {replicaCount: 1}
   cronJob: {}   # schedule is required
   job: {}       # of a CronJob
 
 autoscaling:
-  hpa: {enabled: false}
+  hpa: {enabled: false}   # needs minReplicas and maxReplicas
 pdb: {}         # used with more than one replica; maxUnavailable: 1 unless set
 
 hooks: {}

@@ -48,6 +48,8 @@ argo-rollouts:
   gateway-api-plugin: ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:v0.18.0@sha256:4646e8c9ef578bfa587c3f8f1fe91fa40a6d480caea226e032a2ab6218dc5541
 kargo:
   chart: ghcr.io/akuity/kargo-charts/kargo:1.12.10@sha256:6bd7ce0c0b85c4bb2488ae67fdb41bd01dd0b19180f3be86c7774ba1e43b6d2f
+metrics-server:
+  chart: https://kubernetes-sigs.github.io/metrics-server/metrics-server:3.14.0
 victoria-metrics:
   server: docker.io/victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
 

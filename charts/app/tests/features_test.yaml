@@ -41,7 +41,7 @@ tests:
       - equal: {path: "spec.template.spec.containers[0].ports[?(@.name == 'http')].containerPort", value: 8080}
       - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet", value: {path: /readyz, port: http}}
       - equal: {path: "spec.template.spec.containers[0].volumeMounts", value: [{name: tmp, mountPath: /tmp}]}
-      - equal: {path: spec.template.spec.volumes, value: [{name: tmp, emptyDir: {}}]}
+      - equal: {path: spec.template.spec.volumes, value: [{name: tmp, emptyDir: {sizeLimit: 64Mi}}]}
       - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
 
   - it: keeps the default endpoint of a probe that only says how often
@@ -94,7 +94,7 @@ tests:
             - {name: configmap-settings, configMap: {name: notes-api-settings}}
             - {name: persistence-data, persistentVolumeClaim: {claimName: notes-api-data}}
             - {name: secret-db, secret: {secretName: notes-api-db}}
-            - {name: tmp, emptyDir: {}}
+            - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
       - template: rollout.yaml
         isNotEmpty: {path: 'spec.template.metadata.annotations["checksum/configmap-settings"]'}
       - template: configmap.yaml
@@ -149,12 +149,117 @@ tests:
         notExists: {path: spec.replicas}
       - template: hpa.yaml
         equal: {path: spec.scaleTargetRef, value: {apiVersion: argoproj.io/v1alpha1, kind: Rollout, name: notes-api}}
+      - template: hpa.yaml
+        equal:
+          path: spec.metrics
+          value: [{type: ContainerResource, containerResource: {name: cpu, container: app, target: {type: Utilization, averageUtilization: 80}}}]
+      - template: hpa.yaml
+        equal: {path: spec.behavior.scaleDown, value: {stabilizationWindowSeconds: 300, policies: [{type: Pods, value: 1, periodSeconds: 60}]}}
       - template: pdb.yaml
         equal: {path: spec.minAvailable, value: 50%}
       - template: pdb.yaml
         notExists: {path: spec.maxUnavailable}
 
-  - it: schedules pods, and still spreads them over the nodes
+  - it: spreads the pods of a version over nodes and zones, and starts them where they cannot be spread
+    template: rollout.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0]
+          value:
+            maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: ScheduleAnyway
+            matchLabelKeys: [rollouts-pod-template-hash]
+            labelSelector: {matchLabels: {app.kubernetes.io/name: app, app.kubernetes.io/instance: notes-api}}
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[1].topologyKey", value: topology.kubernetes.io/zone}
+
+  - it: requests as much memory as the limit, stated once
+    set:
+      containers.app.resources: {cpu: 25m, memory: 64Mi}
+      containers.proxy.resources: {memory: 1Gi}
+      hooks.migrate: {when: before, containers: {migrate: {}}}
+    asserts:
+      - template: rollout.yaml
+        equal:
+          path: "spec.template.spec.containers[?(@.name == 'app')].resources"
+          value: {requests: {cpu: 25m, memory: 64Mi, ephemeral-storage: 128Mi}, limits: {memory: 64Mi, ephemeral-storage: 128Mi}}
+      - template: rollout.yaml
+        equal:
+          path: "spec.template.spec.containers[?(@.name == 'proxy')].resources"
+          value: {requests: {cpu: 50m, memory: 1Gi, ephemeral-storage: 128Mi}, limits: {memory: 1Gi, ephemeral-storage: 128Mi}}
+      - template: hook.yaml
+        equal: {path: "spec.template.spec.containers[0].resources.requests.memory", value: 256Mi}
+
+  # Kargo puts the newest chart together with the tagged values of an app.
+  - it: takes the memory limit for both where values from before have two numbers
+    template: rollout.yaml
+    set:
+      containers.app.resources: {requests: {cpu: 25m, memory: 32Mi}, limits: {memory: 64Mi}}
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].resources"
+          value: {requests: {cpu: 25m, memory: 64Mi, ephemeral-storage: 128Mi}, limits: {memory: 64Mi, ephemeral-storage: 128Mi}}
+
+  - it: gives every emptyDir a size, and the container room for them on the disk
+    template: rollout.yaml
+    set:
+      podSettings.volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 1Gi}}
+        - {name: cache, emptyDir: {}}
+        - {name: fast, emptyDir: {medium: Memory, sizeLimit: 8Mi}}
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - {name: cache, emptyDir: {sizeLimit: 64Mi}}
+            - {name: fast, emptyDir: {medium: Memory, sizeLimit: 8Mi}}
+            - {name: tmp, emptyDir: {sizeLimit: 1Gi}}
+      - equal: {path: 'spec.template.spec.containers[0].resources.limits["ephemeral-storage"]', value: 1152Mi}
+
+  - it: gives a slow app two minutes to start, on the endpoint of liveness
+    template: rollout.yaml
+    set:
+      containers.app.healthChecks.liveness: {httpGet: {path: /live, port: http}}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value: {periodSeconds: 1, failureThreshold: 120, httpGet: {path: /live, port: http}}
+
+  - it: keeps the numbers of a startup probe that names no endpoint
+    template: rollout.yaml
+    set:
+      containers.app.healthChecks.startup: {failureThreshold: 30}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value: {failureThreshold: 30, httpGet: {path: /healthz, port: http}}
+
+  - it: runs two pods in prod and one in staging, never fewer during an update, and gives up after ten minutes
+    template: rollout.yaml
+    asserts:
+      - equal: {path: spec.replicas, value: 2}
+      - equal: {path: spec.strategy.canary.maxUnavailable, value: 0}
+      - equal: {path: spec.progressDeadlineSeconds, value: 600}
+      - equal: {path: spec.progressDeadlineAbort, value: true}
+
+  - it: runs one pod in staging
+    template: rollout.yaml
+    set:
+      platform.env: staging
+    asserts:
+      - equal: {path: spec.replicas, value: 1}
+
+  - it: hands a secret over as a file
+    template: rollout.yaml
+    set:
+      config.externalSecrets.db: {data: [{secretKey: password, remoteRef: {key: db, property: password}}]}
+      containers.app.env.DB_PASSWORD: {secretFile: {name: db, key: password}}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].env", value: [{name: DB_PASSWORD_FILE, value: /run/secrets/db/password}]}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: secret-db, mountPath: /run/secrets/db, readOnly: true}}
+      - contains: {path: spec.template.spec.volumes, content: {name: secret-db, secret: {secretName: notes-api-db}}}
+
+  - it: schedules pods as the team says
     template: rollout.yaml
     set:
       podSettings:
@@ -164,7 +269,7 @@ tests:
     asserts:
       - equal: {path: spec.template.spec.nodeSelector, value: {disk: fast}}
       - exists: {path: spec.template.spec.affinity.nodeAffinity}
-      - exists: {path: spec.template.spec.affinity.podAntiAffinity}
+      - lengthEqual: {path: spec.template.spec.topologySpreadConstraints, count: 1}
       - equal:
           path: 'spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels["app.kubernetes.io/instance"]'
           value: notes-api

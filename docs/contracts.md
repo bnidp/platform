@@ -146,7 +146,7 @@ is `mise run conformance`. Who checks the rest: [production-readiness.md](produc
 |---|---|
 | Image | user 65532 by number, `ENTRYPOINT` is the program itself; no shell, package manager, setuid file or `VOLUME` |
 | Files | the root filesystem is read-only; only `/tmp` can be written, and it is not kept |
-| Configuration | environment variables, all required: without one the app exits with an error that names it. For each `<NAME>` the app also reads the file that `<NAME>_FILE` names, which is how secrets will arrive |
+| Configuration | environment variables, all required: without one the app exits with an error that names it. For each `<NAME>` the app also reads the file that `<NAME>_FILE` names, which is how secrets arrive |
 | `/healthz` | the process answers. It never asks another system, the database included |
 | `/readyz` | 200 when it may get requests, 503 from SIGTERM on |
 | SIGTERM | keeps serving for `SHUTDOWN_DELAY_SECS`, then stops listening, finishes open requests within `REQUEST_TIMEOUT_SECS`, closes idle connections and exits with 0. Both together are shorter than `terminationGracePeriodSeconds` (30 unless set) |
@@ -163,13 +163,13 @@ database `app`.
 
 | What | How |
 |---|---|
-| Connection | `DATABASE_URL`, `postgresql://<user>:<password>@<host>:5432/app`, in container `app` and in every container of a hook. The platform sets it, a team that sets it too is refused |
+| Connection | `postgresql://<user>:<password>@<host>:5432/app` in the file that `DATABASE_URL_FILE` names, in container `app` and in every container of a hook, with `urlFile: true`; without it in the variable `DATABASE_URL`, which [goes away](#moving-to-secrets-as-files-and-one-number-for-memory). The platform sets it, a team that sets it too is refused |
 | Order | the database is healthy before hooks with `when: before` run, and these are done before the app's pods start |
 | Migrations | in a hook. The version before keeps running during a canary and after an abort, so a migration only adds; what nothing uses any more goes in a later release |
 | Reached by | the app's pods and its hooks, nobody else. A team can read no Secret; in staging and previews, who opens a terminal in a pod has what the pod has |
 | Preview | an empty one of its own, deleted with the preview |
 | Size | `storage`, 1Gi unless set. The lab's volumes cannot grow: another size later needs a new database |
-| Cost | 128Mi requested and 256Mi limit per instance, one volume; both count in the team's quota. With 5 volumes per namespace, 5 previews at a time can have a database |
+| Cost | 256Mi of memory per instance, one volume; both count in the team's quota. With 5 volumes per namespace, 5 previews at a time can have a database |
 | `instances: 2` | the database survives the loss of a pod within seconds; replication is asynchronous, so the last writes can be lost. With one instance it is away while its pod restarts |
 | Backup | in prod always, in staging with `backup: true`, in a preview never. Every point of the last 14 days can be restored, and after `lab:down` and `lab:up` the database comes back by itself. It costs 64Mi requested and 256Mi limit per instance. [How](backup.md) |
 
@@ -215,6 +215,68 @@ whether a team needs one, and every policy can be listed (`kubectl get ciliumnet
 Cilium allows the **addresses** the cluster's DNS returned for the name. Another site at the same address, as on
 a CDN, is reachable too, and any name can still be looked up: this stops accidents and simple malware, not
 someone who prepares for it. Hooks have no internet access and call no other app.
+
+### Resources
+
+| | Rule | Because |
+|---|---|---|
+| Memory | stated once: requested and the limit | it cannot be throttled. A pod that uses more than it requested is the first to be killed when the node runs short, whatever its priority |
+| CPU | requested, no limit | a limit only throttles, also on an idle node |
+| Disk | 64Mi for logs, and the sizes of the pod's `emptyDir`s, requested and the limit | the kubelet evicts a pod that takes more, within about a minute |
+
+This holds for apps, sidecars, hooks and databases. The sidecar that makes backups keeps 64Mi and 256Mi: a
+change of it would restart the databases of prod without anybody's approval. The platform's own components also request what they use and
+have a higher limit: together the limits are more than the node has, and requested in full they would leave no room for apps.
+
+A team's quota counts limits, so nothing changes for it. `limits.ephemeral-storage` is 20Gi per environment.
+
+### Priority
+
+When the node is full, previews give way to staging, staging to prod, and all of them to the platform
+(`policies/priorities.yaml`). The namespace decides: a policy writes the class into every pod of a team, whatever it asked for.
+
+| Who acts | Goes first |
+|---|---|
+| The scheduler, when a pod finds no place | the lowest class |
+| The kubelet, when memory runs short | pods above their request, then the lowest class. In this lab it does not act: kind switches its limits off |
+| The kernel, when there is none left | about whoever is furthest above its request, which an app never is. It knows no classes |
+
+### Rollout
+
+| Setting | Value | Because |
+|---|---|---|
+| Surge 1, unavailable 0 | everywhere | a new pod is ready before an old one stops, also with one replica |
+| `scaleDownDelaySeconds` 30 | staging, prod | the gateway leaves the old pods before they stop |
+| `minReadySeconds` | not set | the canary's pauses and measurements are longer |
+| `progressDeadlineSeconds` 600, then abort | staging, prod | pods that do not start in ten minutes go away, the version before keeps all traffic, and the Application is `Degraded` until the next version. The first version has none before it: it stays `Degraded` |
+
+One replica is enough for a rollout, not for an eviction: the only pod is gone before its successor is ready, which takes
+the time to verify the signature (10 s per container) and to start. A disruption budget would not help, it would only
+stop a node from being drained. So prod has two replicas unless a team says otherwise.
+
+### Autoscaling
+
+`autoscaling.hpa: {enabled: true, minReplicas: 2, maxReplicas: 6}` keeps the CPU of container `app` at 80 % of what it
+requests. More pods come at once; one a minute goes after five minutes in which fewer were enough. The numbers come from
+metrics-server, which checks the certificate of the kubelet: `lab:up` hands it the CA. Previews do not scale.
+
+The chart leaves out `replicas`, so Argo CD does not undo what the autoscaler does. An app that had more than one replica
+therefore has one for about 20 s when it switches this on: do it when there is little traffic.
+
+### Moving to secrets as files and one number for memory
+
+An app that gets `DATABASE_URL` and `DATABASE_URL_FILE` stops on purpose, and Kargo puts the newest chart together with the
+tagged values of an app. So the values say what the app can read, and `check-values.sh` warns in the app's CI about the old way.
+
+| Old | Still means | New |
+|---|---|---|
+| `database: {postgres: {}}` | variable `DATABASE_URL` | `{postgres: {urlFile: true}}` |
+| `valueFrom.secretKeyRef`, `secretRef` | variables | `secretFile`, or a mount |
+| `resources.requests` and `limits` | `limits.memory` counts for both, so no app gets less than it had | `resources: {cpu, memory}` |
+
+The old way ends when `check-values.sh` has no such warning for the newest tag and every open preview of every app, and every
+file in `gitops` names a release like that. Then the chart refuses the old keys, and the file is what `postgres: {}` means;
+`urlFile` stays allowed until no app has it.
 
 ### Moving off `app:`
 
@@ -321,6 +383,6 @@ stays aborted until the next version, or until a platform admin retries it
   the plugin that makes the backups, and the PostgreSQL of `charts/app`, by digest, and no other pod may have a label `cnpg.io/`.
 - A team's network policies are those `charts/app` renders. Policy `tenant-network-policies` refuses any wider one.
 - Every version is in [one file](#versions) and pinned, by digest where a registry serves it. Actions are pinned by SHA.
-- Every container has requests and a memory limit, no CPU limit. The Docker VM has 12 GiB.
+- Every container has requests and a memory limit, no CPU limit ([Resources](#resources)). The Docker VM has 12 GiB.
 - Nothing secret, no personal email and no private hostname in git: the repositories are public.
 - The cluster runs only what `platform`'s `release.yaml` signed on `main`: a change reaches it by merge.

@@ -145,6 +145,21 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
+  name: metrics-server
+  namespace: flux-system
+spec:
+  path: ./components/metrics-server
+  dependsOn:
+    - name: cert-manager
+  # The CA of the kubelet, base64: public, but particular to this node (lab:up reads it).
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: kubelet-ca
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
   name: argocd
   namespace: flux-system
 spec:

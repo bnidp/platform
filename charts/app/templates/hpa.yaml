@@ -18,7 +18,25 @@ spec:
     name: {{ include "app.name" . }}
   minReplicas: {{ $min }}
   maxReplicas: {{ $max }}
-  {{- with pick $hpa "metrics" "behavior" }}
-  {{- toYaml . | nindent 2 }}
-  {{- end }}
+  metrics:
+    {{- if $hpa.metrics }}
+    {{- toYaml $hpa.metrics | nindent 4 }}
+    {{- else }}
+    # Of the CPU that container app requests.
+    - type: ContainerResource
+      containerResource:
+        name: cpu
+        container: app
+        target: {type: Utilization, averageUtilization: 80}
+    {{- end }}
+  behavior:
+    {{- if $hpa.behavior }}
+    {{- toYaml $hpa.behavior | nindent 4 }}
+    {{- else }}
+    # Up at once, down slowly: one pod a minute, after five minutes in which fewer were enough.
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - {type: Pods, value: 1, periodSeconds: 60}
+    {{- end }}
 {{- end }}

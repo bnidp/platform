@@ -58,7 +58,8 @@ argocd.argoproj.io/sync-wave: "-2"
 {{- end }}
 
 {{/*
-Replicas of a Rollout or Deployment: (dict "root" $ "workload" <values>). A preview has one.
+Replicas of a Rollout or Deployment: (dict "root" $ "workload" <values>). A preview has one. A service in prod has
+two unless it says otherwise: while the only pod of an app is replaced on another node, nobody answers.
 */}}
 {{- define "app.minReplicas" -}}
 {{- $hpa := .root.Values.autoscaling.hpa -}}
@@ -67,7 +68,9 @@ Replicas of a Rollout or Deployment: (dict "root" $ "workload" <values>). A prev
 {{- else if $hpa.enabled -}}
 {{- required "autoscaling.hpa.minReplicas is required when the HPA is enabled" $hpa.minReplicas -}}
 {{- else -}}
-{{- .workload.replicaCount -}}
+{{- $count := .workload.replicaCount -}}
+{{- if kindIs "invalid" $count }}{{ $count = eq .root.Values.platform.env "prod" | ternary 2 1 }}{{ end -}}
+{{- $count -}}
 {{- end -}}
 {{- end }}
 

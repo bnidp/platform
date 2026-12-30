@@ -25,7 +25,7 @@ chart=$(cd "$(dirname "$0")" && pwd)
 app=$(basename "$root")
 
 # What the platform demands and a render does not say.
-readonly USER_ID=65532 TMP_SIZE=16m MAX_SAMPLES=5000
+readonly USER_ID=65532 MAX_SAMPLES=5000
 readonly LOAD_REQUESTS=20000 LOAD_CONNECTIONS=20 HUGE_BODY_MIB=16
 # Read by a language runtime or a library, which have defaults of their own.
 readonly RUNTIME_VARIABLES='^(GO|NODE_|UV_|JAVA_|JDK_|DOTNET_|PYTHON|RUST_|MALLOC_|OTEL_)'
@@ -82,38 +82,50 @@ kind=$(rendered '.[] | select(.kind | IN("Rollout", "Deployment", "CronJob")) | 
 rendered '.[] | select(.kind | IN("Rollout", "Deployment", "CronJob")) | (.spec.jobTemplate.spec // .spec).template.spec' >"$work/pod.json"
 jq '.containers[] | select(.name == "app")' "$work/pod.json" >"$work/app.json"
 grace=$(jq '.terminationGracePeriodSeconds // 30' "$work/pod.json")
+tmp_size=$(jq --raw-output '.volumes[] | select(.name == "tmp") | .emptyDir.sizeLimit' "$work/pod.json")
 
 to_bytes() {
   case $1 in
     *Gi) echo $((${1%Gi} << 30)) ;;
     *Mi) echo $((${1%Mi} << 20)) ;;
     *Ki) echo $((${1%Ki} << 10)) ;;
-    *[!0-9]* | '') die "memory limit '$1' is not in Ki, Mi or Gi" ;;
+    *[!0-9]* | '') die "'$1' is not in Ki, Mi or Gi" ;;
     *) echo "$1" ;;
   esac
 }
 
-# environment <container JSON> <directory>: writes the value of every variable to a file of its name.
+# secret_value <variable>
+secret_value() {
+  if [[ $1 == DATABASE_URL ]]; then
+    printf 'postgresql://app:%s@database:5432/app' "$secret"
+  else
+    printf '%s' "$secret"
+  fi
+}
+
+# environment <container JSON> <directory>: writes the value of every variable to a file of its name. A secret
+# that the platform hands over as <NAME>_FILE becomes <NAME>: the test gives every variable in both ways.
 environment() {
-  local entry name
+  local entry name value
   mkdir -p "$2"
-  [[ $(jq '(.envFrom // []) + [.volumeMounts[] | select(.name != "tmp")] | length' "$1") -eq 0 ]] ||
+  [[ $(jq '(.envFrom // []) + [.volumeMounts[] | select(.name != "tmp" and (.mountPath | test("^/run/(database$|secrets/)") | not))] | length' "$1") -eq 0 ]] ||
     die "envFrom and mounts other than /tmp are not supported by this test yet"
   while read -r entry; do
     name=$(jq --raw-output .name <<<"$entry")
     case $(jq --raw-output 'if has("value") then "value" else .valueFrom | keys[0] end' <<<"$entry") in
-      value) jq --join-output .value <<<"$entry" >"$2/$name" ;;
+      value)
+        value=$(jq --raw-output .value <<<"$entry")
+        if [[ $name == *_FILE && $value =~ ^/run/(database|secrets)/ ]]; then
+          secret_value "${name%_FILE}" >"$2/${name%_FILE}"
+        else
+          printf '%s' "$value" >"$2/$name"
+        fi
+        ;;
       configMapKeyRef)
         rendered --join-output --argjson ref "$(jq .valueFrom.configMapKeyRef <<<"$entry")" \
           '.[] | select(.kind == "ConfigMap" and .metadata.name == $ref.name) | .data[$ref.key]' >"$2/$name"
         ;;
-      secretKeyRef)
-        if [[ $name == DATABASE_URL ]]; then
-          printf 'postgresql://app:%s@database:5432/app' "$secret" >"$2/$name"
-        else
-          printf '%s' "$secret" >"$2/$name"
-        fi
-        ;;
+      secretKeyRef) secret_value "$name" >"$2/$name" ;;
       *) die "variable $name: this kind of valueFrom is not supported by this test yet" ;;
     esac
   done < <(jq --compact-output '.env[]?' "$1")
@@ -131,7 +143,7 @@ launch() {
   entrypoint=$(jq --raw-output '.command // [] | length' "$container")
   [[ $entrypoint -eq 0 ]] || die "a command in deploy/values.yaml is not supported by this test: use the image's ENTRYPOINT and args"
   docker run --detach --label "conformance=$run" --network "$run" \
-    --read-only --tmpfs "/tmp:size=$TMP_SIZE,mode=1777" \
+    --read-only --tmpfs "/tmp:size=$(to_bytes "$tmp_size"),mode=1777" \
     --cap-drop ALL --security-opt no-new-privileges \
     --memory "$limit" --memory-swap "$limit" \
     "$@" "$run" ${command[@]+"${command[@]}"}

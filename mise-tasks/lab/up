@@ -88,6 +88,12 @@ apply_secret_inputs() {
     --dry-run=client --output yaml |
     # Flux applies a new certificate at once, not within the hour.
     kubectl label --local --filename - reconcile.fluxcd.io/watch=Enabled --output yaml | kc "${apply[@]}"
+  # The second certificate in the file is the CA that the kubelet signed its own with. metrics-server trusts it.
+  kc --namespace flux-system create configmap kubelet-ca \
+    --from-literal "KUBELET_CA=$(docker exec "${CLUSTER}-control-plane" cat /var/lib/kubelet/pki/kubelet.crt |
+      awk '/BEGIN/ {n++} n == 2' | base64 | tr -d '\n')" \
+    --dry-run=client --output yaml |
+    kubectl label --local --filename - reconcile.fluxcd.io/watch=Enabled --output yaml | kc "${apply[@]}"
 }
 
 clusters="$(kind get clusters)"

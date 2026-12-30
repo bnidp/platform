@@ -117,6 +117,31 @@ tests:
     asserts:
       - failedTemplate: {errorPattern: 'containers.app.env.DATABASE_URL: the platform sets this variable'}
 
+  - it: refuses the same variable as a file
+    set:
+      database.postgres: {}
+      containers.app.env.DATABASE_URL_FILE: {value: /tmp/url}
+    asserts:
+      - failedTemplate: {errorPattern: 'containers.app.env.DATABASE_URL_FILE: the platform sets this variable'}
+
+  - it: refuses memory in the old and the new way together
+    set:
+      containers.app.resources: {memory: 64Mi, limits: {memory: 128Mi}}
+    asserts:
+      - failedTemplate: {errorPattern: 'containers.app.resources: set cpu and memory only, and remove requests and limits'}
+
+  - it: refuses an emptyDir whose size it cannot add up
+    set:
+      podSettings.volumes: [{name: cache, emptyDir: {sizeLimit: 1G}}]
+    asserts:
+      - failedTemplate: {errorPattern: 'podSettings.volumes cache: emptyDir.sizeLimit must be a whole number of Mi or Gi, not 1G'}
+
+  - it: refuses a probe of a worker or a sidecar that asks nothing
+    set:
+      containers.proxy.healthChecks: {startup: {periodSeconds: 1}}
+    asserts:
+      - failedTemplate: {errorPattern: 'containers.proxy.healthChecks.startup: say what to ask'}
+
   - it: refuses names that the objects of the database have
     set:
       database.postgres: {}

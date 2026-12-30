@@ -6,5 +6,6 @@ resources:
   - image-signatures.yaml
   - httproutes.yaml
   - network-policies.yaml
+  - priorities.yaml
   - secrets.yaml
   - services.yaml

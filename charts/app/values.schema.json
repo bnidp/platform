@@ -76,6 +76,7 @@
           "properties": {
             "storage": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$", "description": "1Gi unless set; it cannot be changed later in this lab"},
             "instances": {"enum": [1, 2, 3], "description": "1 unless set; a preview always has 1"},
+            "urlFile": {"const": true, "description": "the app reads the file that DATABASE_URL_FILE names; without it it gets the variable DATABASE_URL, which goes away"},
             "backup": {"const": true, "description": "in staging too; prod always has a backup, a preview never"}
           }
         }
@@ -169,7 +170,16 @@
           "properties": {"liveness": {"type": "object"}, "readiness": {"type": "object"}, "startup": {"type": "object"}}
         },
         "mounts": {"type": "array", "items": {"$ref": "#/$defs/mount"}},
-        "resources": {"type": "object"},
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpu": {"type": ["string", "number"], "description": "requested; there is no limit. 50m unless set"},
+            "memory": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$", "description": "requested, and the limit. 256Mi unless set"},
+            "requests": {"type": "object", "description": "Deprecated: set cpu and memory"},
+            "limits": {"type": "object", "description": "Deprecated: set memory. limits.memory is also what is requested"}
+          }
+        },
         "securityContext": {"type": "object"},
         "lifecycle": {"type": "object"}
       }
@@ -220,6 +230,13 @@
           "required": ["name"],
           "additionalProperties": false,
           "properties": {"name": {"type": "string", "minLength": 1}}
+        },
+        "secretFile": {
+          "type": "object",
+          "required": ["name", "key"],
+          "additionalProperties": false,
+          "description": "the secret is a file, and <NAME>_FILE says where",
+          "properties": {"name": {"type": "string", "minLength": 1}, "key": {"type": "string", "minLength": 1}}
         },
         "secretRef": {
           "type": "object",

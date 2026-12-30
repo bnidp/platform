@@ -1,0 +1,24 @@
+# The kubelet signs its serving certificate with a CA of its own, for the name of the node only. lab:up reads
+# that CA from the node. The usual other way, certificates of the cluster's CA (serverTLSBootstrap), needs
+# something that approves them.
+defaultArgs:
+  - --cert-dir=/tmp
+  - --kubelet-preferred-address-types=Hostname
+  - --kubelet-use-node-status-port
+  - --metric-resolution=15s
+  - --kubelet-certificate-authority=/etc/kubelet-ca/ca.crt
+extraVolumes:
+  - name: kubelet-ca
+    configMap: {name: kubelet-ca}
+extraVolumeMounts:
+  - {name: kubelet-ca, mountPath: /etc/kubelet-ca, readOnly: true}
+# The API server verifies it.
+apiService:
+  insecureSkipTLSVerify: false
+tls:
+  type: cert-manager
+# Not above everything else: without it apps only stop scaling.
+priorityClassName: ""
+resources:
+  requests: {cpu: 20m, memory: 64Mi}
+  limits: {memory: 128Mi}

@@ -22,7 +22,7 @@ tests:
       - lengthEqual: {path: spec.strategy.canary.steps, count: 5}
       - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: ^ghcr.io/bnidp/notes-api:v1.2.3@}
       - equal: {path: "spec.template.spec.containers[0].env", value: [{name: LOG_LEVEL, value: warn}]}
-      - equal: {path: "spec.template.spec.containers[0].resources.limits", value: {memory: 256Mi}}
+      - equal: {path: "spec.template.spec.containers[0].resources.limits.memory", value: 256Mi}
       - equal: {path: spec.template.metadata.labels.tier, value: web}
       - equal: {path: 'spec.template.metadata.labels["platform.bnidp.io/team"]', value: notes}
 
