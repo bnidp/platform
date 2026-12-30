@@ -10,6 +10,8 @@ name: Release
 on:
   push:
     branches: [main]
+  # catalog.yaml starts it: what the workflow token merges is no push that starts something. Only main is published.
+  workflow_dispatch:
 
 permissions: {}
 

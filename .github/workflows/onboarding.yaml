@@ -94,24 +94,7 @@ jobs:
       # only after CI has passed on exactly that commit.
       - name: Run CI on the branch
         run: |
-          set -euo pipefail
-          sha=$(git rev-parse HEAD)
-          gh workflow run ci.yaml --ref "$BRANCH"
-          run=""
-          for _ in {1..24}; do
-            run=$(gh run list --workflow ci.yaml --event workflow_dispatch --commit "$sha" --json databaseId --jq '.[0].databaseId // empty')
-            [[ -z "$run" ]] || break
-            sleep 5
-          done
-          [[ -n "$run" ]] || { echo "CI did not start for $sha" | tee "$RUNNER_TEMP/error" >&2; exit 1; }
-          if ! gh run watch "$run" --exit-status --interval 10 > /dev/null; then
-            echo "CI failed: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$run" | tee "$RUNNER_TEMP/error" >&2
-            exit 1
-          fi
-          [[ "$(gh run view "$run" --json headSha,conclusion --jq '.headSha + " " + .conclusion')" == "$sha success" ]] ||
-            { echo "CI ran on another commit" | tee "$RUNNER_TEMP/error" >&2; exit 1; }
-          gh api "repos/${GITHUB_REPOSITORY}/statuses/$sha" -f state=success -f context=check \
-            -f description="CI passed" -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$run" > /dev/null
+          mise-tasks/platform/ci-branch "$BRANCH" 2> >(tee "$RUNNER_TEMP/error" >&2)
         env:
           GH_TOKEN: ${{ github.token }}
 
