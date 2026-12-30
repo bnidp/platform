@@ -34,7 +34,7 @@ proves it, not that a team cannot undo it.
 | 15 | Non-root, read-only, no capabilities | met | platform | PSA `restricted`, conformance | |
 | 16 | PodDisruptionBudget | met | platform | with more than one replica, the default in prod; live: one of two pods evicted under load, nothing lost | a team may still choose one replica |
 | 17 | Spread over nodes and zones | partly | platform | `charts/app/tests` | this lab has one node: untested |
-| 18 | Secrets as files | met | platform, template reads them | conformance: `<NAME>_FILE` | [until every app has moved](contracts.md#moving-to-secrets-as-files-and-one-number-for-memory), a variable without `urlFile` |
+| 18 | Secrets as files | met | platform, template reads them | conformance: `<NAME>_FILE` | |
 | 19 | Meaningful labels | met | platform | team, environment, app and version are written by the chart | |
 | 20 | Supported API versions | partly | platform | everything runs on the Kubernetes of `versions.yaml` | nothing warns before an upgrade |
 

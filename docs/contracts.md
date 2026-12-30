@@ -199,7 +199,7 @@ database `app`.
 
 | What | How |
 |---|---|
-| Connection | `postgresql://<user>:<password>@<host>:5432/app` in the file that `DATABASE_URL_FILE` names, in container `app` and in every container of a hook, with `urlFile: true`; without it in the variable `DATABASE_URL`, which [goes away](#moving-to-secrets-as-files-and-one-number-for-memory). The platform sets it, a team that sets it too is refused |
+| Connection | `postgresql://<user>:<password>@<host>:5432/app` in the file that `DATABASE_URL_FILE` names, in container `app` and in every container of a hook. The platform sets it, a team that sets it too is refused |
 | Order | the database is healthy before hooks with `when: before` run, and these are done before the app's pods start |
 | Migrations | in a hook. The version before keeps running during a canary and after an abort, so a migration only adds; what nothing uses any more goes in a later release |
 | Reached by | the app's pods and its hooks, nobody else. A team can read no Secret; in staging and previews, who opens a terminal in a pod has what the pod has |
@@ -298,36 +298,6 @@ metrics-server, which checks the certificate of the kubelet: `lab:up` hands it t
 
 The chart leaves out `replicas`, so Argo CD does not undo what the autoscaler does. An app that had more than one replica
 therefore has one for about 20 s when it switches this on: do it when there is little traffic.
-
-### Moving to secrets as files and one number for memory
-
-An app that gets `DATABASE_URL` and `DATABASE_URL_FILE` stops on purpose, and Kargo puts the newest chart together with the
-tagged values of an app. So the values say what the app can read, and `check-values.sh` warns in the app's CI about the old way.
-
-| Old | Still means | New |
-|---|---|---|
-| `database: {postgres: {}}` | variable `DATABASE_URL` | `{postgres: {urlFile: true}}` |
-| `valueFrom.secretKeyRef`, `secretRef` | variables | `secretFile`, or a mount |
-| `resources.requests` and `limits` | `limits.memory` counts for both, so no app gets less than it had | `resources: {cpu, memory}` |
-
-The old way ends when `check-values.sh` has no such warning for the newest tag and every open preview of every app, and every
-file in `gitops` names a release like that. Then the chart refuses the old keys, and the file is what `postgres: {}` means;
-`urlFile` stays allowed until no app has it.
-
-### Moving off `app:`
-
-Before `charts/app` 1.0.0 the values were under a top-level key `app`. A release names its chart commit and
-its app commit, and Kargo puts the newest chart on `main` together with the tagged values of an app, so for a
-time both sides accept both:
-
-| Part | Does | Can go when |
-|---|---|---|
-| `app:` in the ApplicationSets (`charts/team/templates/argocd.yaml`) | gives an older chart the paths it cannot derive; the new chart ignores them | every file in `gitops` names a chart commit with 1.0.0 or later, and nobody wants to go back to an older release |
-| `charts/app/templates/_legacy.tpl`, `app` in the schema, `tests/legacy_test.yaml`, the warning in `check-values.sh` | reads values under `app` as if they were at the top level | the first part is gone from the cluster, and the newest tag and every open preview of every app have values without `app:` |
-
-They go in this order and in two pull requests: previews take the chart from `main` at once, the
-ApplicationSets follow a few minutes later. An app must not move before the new chart is on `main`: the older
-chart ignores values at the top level without an error.
 
 ## Versions
 

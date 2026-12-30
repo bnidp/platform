@@ -71,7 +71,6 @@ tests:
           PLAIN: {value: "1"}
           REMOVED: null
           LEVEL: {valueFrom: {configMapKeyRef: {name: settings, key: level}}}
-          PASSWORD: {valueFrom: {secretKeyRef: {name: db, key: password}}}
           all: {configMapRef: {name: settings}}
         mounts:
           - {path: /etc/settings, configMap: settings, readOnly: true}
@@ -83,7 +82,6 @@ tests:
           path: spec.template.spec.containers[0].env
           value:
             - {name: LEVEL, valueFrom: {configMapKeyRef: {name: notes-api-settings, key: level}}}
-            - {name: PASSWORD, valueFrom: {secretKeyRef: {name: notes-api-db, key: password}}}
             - {name: PLAIN, value: "1"}
       - template: rollout.yaml
         equal: {path: "spec.template.spec.containers[0].envFrom", value: [{configMapRef: {name: notes-api-settings}}]}
@@ -189,16 +187,6 @@ tests:
           value: {requests: {cpu: 50m, memory: 1Gi, ephemeral-storage: 128Mi}, limits: {memory: 1Gi, ephemeral-storage: 128Mi}}
       - template: hook.yaml
         equal: {path: "spec.template.spec.containers[0].resources.requests.memory", value: 256Mi}
-
-  # Kargo puts the newest chart together with the tagged values of an app.
-  - it: takes the memory limit for both where values from before have two numbers
-    template: rollout.yaml
-    set:
-      containers.app.resources: {requests: {cpu: 25m, memory: 32Mi}, limits: {memory: 64Mi}}
-    asserts:
-      - equal:
-          path: "spec.template.spec.containers[0].resources"
-          value: {requests: {cpu: 25m, memory: 64Mi, ephemeral-storage: 128Mi}, limits: {memory: 64Mi, ephemeral-storage: 128Mi}}
 
   - it: gives every emptyDir a size, and the container room for them on the disk
     template: rollout.yaml

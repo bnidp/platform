@@ -51,7 +51,7 @@ An app reaches nothing but the cluster's DNS until its `deploy/values.yaml` says
 has to approve it; it is reviewed with the code.
 
 ```yaml
-database: {postgres: {urlFile: true}}   # DATABASE_URL_FILE; migrations run in a hook with `when: before`
+database: {postgres: {}}          # DATABASE_URL_FILE; migrations run in a hook with `when: before`
 calls: [payments/payments-api]    # PAYMENTS_API_URL; payments-api must list this app under calledBy
 internet: [api.github.com]        # port 443
 ```

@@ -23,7 +23,7 @@ config:
     settings: {data: {greeting: hello}}
   externalSecrets:
     db: {data: [{secretKey: password, remoteRef: {key: db, property: password}}]}   # kv/<namespace>/db
-database: {postgres: {urlFile: true}}     # DATABASE_URL_FILE in container `app` and in hooks
+database: {postgres: {}}                  # DATABASE_URL_FILE in container `app` and in hooks
 calls: [payments/payments-api]            # PAYMENTS_API_URL in container `app`
 calledBy: [aurora/aurora-web]
 internet: [api.github.com]
@@ -35,7 +35,7 @@ internet: [api.github.com]
 | `containers.app` | `command args workingDir env ports healthChecks resources mounts lifecycle securityContext`. A Rollout has the ports `http` 8080 and `metrics` 9090 and the probes `/healthz` and `/readyz` unless they are set. The startup probe asks what liveness asks, every second for two minutes: a slower app sets `healthChecks.startup.failureThreshold` |
 | `resources` | `cpu` (50m) and `memory` (256Mi), of every container. [Memory](../../docs/contracts.md#resources) |
 | `containers.<name>`, `initContainers.<name>` | the same, plus `image: ghcr.io/bnidp/<name>:<tag>@sha256:...`; without it the app's image. Init containers run in alphabetical order; `restartPolicy: Always` makes one a sidecar |
-| `env.<NAME>` | `value` (a string); `secretFile: {name, key}`, a secret as a file whose path is in `<NAME>_FILE`; or `valueFrom` with `configMapKeyRef`, `secretKeyRef`, `fieldRef` or `resourceFieldRef`. `<any>: {configMapRef: {name}}` or `{secretRef: {name}}` takes all keys. `null` removes a variable |
+| `env.<NAME>` | `value` (a string); `secretFile: {name, key}`, a secret as a file whose path is in `<NAME>_FILE`; or `valueFrom` with `configMapKeyRef`, `fieldRef` or `resourceFieldRef`. `<any>: {configMapRef: {name}}` takes all keys. `null` removes a variable |
 | `mounts[]` | `path` and one of `configMap`, `secret`, `persistence`, `volume` (of `podSettings.volumes`); `readOnly`, `subPath`. `/tmp` is always writable and holds 64Mi; more with `podSettings.volumes: [{name: tmp, emptyDir: {sizeLimit: 1Gi}}]`. A pod that writes more is evicted. Every other `emptyDir` has 64Mi too unless it says otherwise |
 | `config.configMaps`, `config.externalSecrets`, `persistence` | objects named `<app>-<key>`. `env` and `mounts` use the key alone. A changed ConfigMap restarts the pods, a changed secret does not. A volume is deleted with its entry or its app |
 | `podSettings` | `labels annotations securityContext volumes nodeSelector tolerations affinity topologySpreadConstraints terminationGracePeriodSeconds`. The pods of a version are spread over nodes and zones, as far as there are any |
@@ -43,7 +43,7 @@ internet: [api.github.com]
 | `autoscaling.hpa` | `enabled minReplicas maxReplicas`, and `metrics` and `behavior` instead of the defaults. [Autoscaling](../../docs/contracts.md#autoscaling) |
 | `pdb` | `minAvailable` or `maxUnavailable` (default 1), used with more than one replica |
 | `hooks.<name>` | a Job with `containers`, `backoffLimit` and `activeDeadlineSeconds`; `when: before` the workload is updated, or `after` it is healthy. It can run more than once per release, so it must be repeatable |
-| `database.postgres` | a PostgreSQL database of the app's own, in every environment: `storage` (`1Gi`), `instances` (1 to 3, default 1), `urlFile: true` (the address as a file), `backup: true` (in staging too; prod always has one). `null` in `values-<env>.yaml` leaves it out there. [Database](../../docs/contracts.md#database) |
+| `database.postgres` | a PostgreSQL database of the app's own, in every environment: `storage` (`1Gi`), `instances` (1 to 3, default 1), `backup: true` (in staging too; prod always has one). `null` in `values-<env>.yaml` leaves it out there. [Database](../../docs/contracts.md#database) |
 | `calls`, `calledBy` | `<team>/<app>` this app calls, and that may call it. Both sides must say so. [Calls](../../docs/contracts.md#calls) |
 | `internet` | exact host names the app may reach on port 443. [Internet](../../docs/contracts.md#internet) |
 

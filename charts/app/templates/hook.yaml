@@ -1,4 +1,3 @@
-{{- include "app.legacyValues" . }}
 {{- /* Derived from chartpack 2.1.0 (Apache-2.0) and changed, see NOTICE. */}}
 {{- /*
 Sync hooks and not PreSync: those run before the app's ConfigMaps and Secrets of this release exist.

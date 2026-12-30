@@ -37,26 +37,19 @@ in which a slow one is not restarted.
 {{- end }}
 
 {{/*
-Resources of a container: (dict "config" <values> "where" <for messages> "ephemeral" <MiB of the pod's emptyDirs>)
+Resources of a container: (dict "config" <values> "ephemeral" <MiB of the pod's emptyDirs>)
 Memory is stated once: it cannot be throttled, and a pod that uses more than it requested is the first to be
 killed when the node runs short. CPU has no limit: one only throttles.
 */}}
 {{- define "app.resources" -}}
 {{- $r := default dict .config.resources -}}
-{{- $requests := default dict $r.requests -}}
-{{- $limits := default dict $r.limits -}}
-{{- if and (or $r.cpu $r.memory) (or $requests $limits) -}}
-{{- fail (printf "%s.resources: set cpu and memory only, and remove requests and limits" .where) -}}
-{{- end -}}
-{{- /* Values from before: the limit counts for both, which never gives an app less than it had. */ -}}
-{{- $memory := $r.memory | default $limits.memory | default "256Mi" -}}
 {{- /* What the kubelet keeps of a container's logs, 5 files of 10 MiB, and the emptyDirs of the pod. */ -}}
 {{- $disk := printf "%dMi" (add 64 .ephemeral) -}}
-{{- $both := dict "memory" $memory "ephemeral-storage" $disk -}}
+{{- $both := dict "memory" ($r.memory | default "256Mi") "ephemeral-storage" $disk -}}
 requests:
-  {{- toYaml (merge (dict "cpu" ($r.cpu | default $requests.cpu | default "50m")) $both $requests) | nindent 2 }}
+  {{- toYaml (merge (dict "cpu" ($r.cpu | default "50m")) $both) | nindent 2 }}
 limits:
-  {{- toYaml (merge (deepCopy $both) $limits) | nindent 2 }}
+  {{- toYaml $both | nindent 2 }}
 {{- end }}
 
 {{/*
@@ -74,15 +67,12 @@ The object name of an entry of config.configMaps, config.externalSecrets or pers
 {{/*
 Variables the platform sets, as a JSON list: the database for the app and its hooks, and with "calls" the
 URLs of the apps it calls: (dict "root" $ "calls" <bool>)
-An app that sets both DATABASE_URL and DATABASE_URL_FILE does not start, so it gets one of them.
 */}}
 {{- define "app.platformEnv" -}}
 {{- $root := .root -}}
 {{- $env := list -}}
-{{- if and (include "app.hasDatabase" $root) $root.Values.database.postgres.urlFile -}}
+{{- if include "app.hasDatabase" $root -}}
 {{- $env = append $env (dict "name" "DATABASE_URL_FILE" "value" "/run/database/url") -}}
-{{- else if include "app.hasDatabase" $root -}}
-{{- $env = append $env (dict "name" "DATABASE_URL" "valueFrom" (dict "secretKeyRef" (dict "name" (printf "%s-db-app" (include "app.name" $root)) "key" "uri"))) -}}
 {{- end -}}
 {{- if .calls -}}
 {{- range $root.Values.calls -}}
@@ -125,9 +115,6 @@ One container: (dict "root" $ "name" <name> "config" <values> "where" <for messa
 {{- else if $e.configMapRef -}}
 {{- $name := include "app.reference" (dict "root" $root "kind" "config.configMaps" "name" $e.configMapRef.name "where" $where) -}}
 {{- $envFrom = append $envFrom (dict "configMapRef" (dict "name" $name)) -}}
-{{- else if $e.secretRef -}}
-{{- $name := include "app.reference" (dict "root" $root "kind" "config.externalSecrets" "name" $e.secretRef.name "where" $where) -}}
-{{- $envFrom = append $envFrom (dict "secretRef" (dict "name" $name)) -}}
 {{- else if $e.secretFile -}}
 {{- $_ := include "app.reference" (dict "root" $root "kind" "config.externalSecrets" "name" $e.secretFile.name "where" $where) -}}
 {{- $env = append $env (dict "name" (printf "%s_FILE" $key) "value" (printf "/run/secrets/%s/%s" $e.secretFile.name $e.secretFile.key)) -}}
@@ -136,9 +123,6 @@ One container: (dict "root" $ "name" <name> "config" <values> "where" <for messa
 {{- $from := deepCopy $e.valueFrom -}}
 {{- with $from.configMapKeyRef -}}
 {{- $_ := set . "name" (include "app.reference" (dict "root" $root "kind" "config.configMaps" "name" .name "where" $where)) -}}
-{{- end -}}
-{{- with $from.secretKeyRef -}}
-{{- $_ := set . "name" (include "app.reference" (dict "root" $root "kind" "config.externalSecrets" "name" .name "where" $where)) -}}
 {{- end -}}
 {{- $env = append $env (dict "name" $key "valueFrom" $from) -}}
 {{- end -}}

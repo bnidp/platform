@@ -1,4 +1,3 @@
-{{- include "app.legacyValues" . }}
 {{- $ports := include "app.ports" . | fromJson }}
 {{- if eq .Values.workloadType "Rollout" }}
 apiVersion: cilium.io/v2

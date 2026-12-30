@@ -22,11 +22,11 @@ tests:
         equal:
           path: spec.template.spec.containers[0].env
           value: &env
-            - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: notes-api-db-app, key: uri}}}
+            - {name: DATABASE_URL_FILE, value: /run/database/url}
       - template: hook.yaml
         equal: {path: "spec.template.spec.containers[0].env", value: *env}
 
-  - it: hands the address of the database over as a file where the values say that the app reads it
+  - it: hands the address of the database over as a file, and accepts urlFile of released values
     set:
       database.postgres: {urlFile: true}
       hooks.migrate: {when: before, containers: {migrate: {args: [migrate]}}}

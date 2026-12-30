@@ -76,7 +76,7 @@
           "properties": {
             "storage": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$", "description": "1Gi unless set; it cannot be changed later in this lab"},
             "instances": {"enum": [1, 2, 3], "description": "1 unless set; a preview always has 1"},
-            "urlFile": {"const": true, "description": "the app reads the file that DATABASE_URL_FILE names; without it it gets the variable DATABASE_URL, which goes away"},
+            "urlFile": {"const": true, "description": "changes nothing, and goes away: the released values of orders v0.2.0 have it"},
             "backup": {"const": true, "description": "in staging too; prod always has a backup, a preview never"}
           }
         }
@@ -93,43 +93,6 @@
         "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]$",
         "not": {"pattern": "\\.(svc|local|localhost|internal)$"},
         "description": "an exact host name on the internet, reached on port 443: no URL, port, wildcard or address"
-      }
-    },
-    "app": {
-      "type": "object",
-      "description": "Deprecated layout, see templates/_legacy.tpl: the same values, plus the paths charts/team passes for the older chart",
-      "additionalProperties": false,
-      "properties": {
-        "fullnameOverride": {"type": "string", "minLength": 1},
-        "global": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {"labels": {"type": "object", "additionalProperties": {"type": "string"}}}
-        },
-        "workloadType": {"const": "Rollout"},
-        "containers": {
-          "type": "object",
-          "propertyNames": {"pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},
-          "required": ["app"],
-          "properties": {"app": {"$ref": "#/$defs/container"}},
-          "additionalProperties": {"$ref": "#/$defs/extraContainer"}
-        },
-        "initContainers": {"$ref": "#/$defs/initContainers"},
-        "podSettings": {"$ref": "#/$defs/podSettings"},
-        "config": {"$ref": "#/$defs/config"},
-        "workloads": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "rollout": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {"replicaCount": {"type": "integer", "minimum": 1}, "strategy": {"type": "object"}}
-            }
-          }
-        },
-        "autoscaling": {"$ref": "#/$defs/autoscaling"},
-        "pdb": {"$ref": "#/$defs/pdb"}
       }
     }
   },
@@ -175,9 +138,7 @@
           "additionalProperties": false,
           "properties": {
             "cpu": {"type": ["string", "number"], "description": "requested; there is no limit. 50m unless set"},
-            "memory": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$", "description": "requested, and the limit. 256Mi unless set"},
-            "requests": {"type": "object", "description": "Deprecated: set cpu and memory"},
-            "limits": {"type": "object", "description": "Deprecated: set memory. limits.memory is also what is requested"}
+            "memory": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$", "description": "requested, and the limit. 256Mi unless set"}
           }
         },
         "securityContext": {"type": "object"},
@@ -215,12 +176,6 @@
               "additionalProperties": false,
               "properties": {"name": {"type": "string", "minLength": 1}, "key": {"type": "string", "minLength": 1}}
             },
-            "secretKeyRef": {
-              "type": "object",
-              "required": ["name", "key"],
-              "additionalProperties": false,
-              "properties": {"name": {"type": "string", "minLength": 1}, "key": {"type": "string", "minLength": 1}}
-            },
             "fieldRef": {"type": "object"},
             "resourceFieldRef": {"type": "object"}
           }
@@ -237,12 +192,6 @@
           "additionalProperties": false,
           "description": "the secret is a file, and <NAME>_FILE says where",
           "properties": {"name": {"type": "string", "minLength": 1}, "key": {"type": "string", "minLength": 1}}
-        },
-        "secretRef": {
-          "type": "object",
-          "required": ["name"],
-          "additionalProperties": false,
-          "properties": {"name": {"type": "string", "minLength": 1}}
         }
       }
     },
