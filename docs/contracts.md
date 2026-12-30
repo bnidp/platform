@@ -25,7 +25,7 @@ disagree, fix one of them in the same change.
 | `bnidp/platform` | `catalog/ charts/ clusters/ components/ extensions/ policies/ mise-tasks/ docs/` |
 | `bnidp/gitops` | `apps/<team>/<app>/staging.yaml` and `prod.yaml` on `main`, written by Kargo only, by pull request |
 | `bnidp/.github` (local folder `dot-github`) | reusable workflows, Renovate preset, org profile |
-| `bnidp/rust-app-template` | template for `<app>` repos |
+| `bnidp/{go,node,rust}-app-template` | templates for `<app>` repos |
 
 `platform` layout: `components/<name>/` holds a `kustomization.yaml`, its source and `HelmRelease`
 or plain YAML. `clusters/lab/` holds the kind config, the `FluxInstance` and one Flux

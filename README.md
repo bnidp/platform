@@ -40,6 +40,8 @@ Then open https://argocd.lab.localhost and https://kargo.lab.localhost.
 
 [`.github`](https://github.com/bnidp/.github) reusable CI,
 [`gitops`](https://github.com/bnidp/gitops) what runs where,
+[`go-app-template`](https://github.com/bnidp/go-app-template),
+[`node-app-template`](https://github.com/bnidp/node-app-template) and
 [`rust-app-template`](https://github.com/bnidp/rust-app-template) start an app here.
 
 The design follows [homelab-selfuryon](https://github.com/homelab-selfuryon), with Helm instead of CUE.
