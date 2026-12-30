@@ -4,7 +4,8 @@
 
 With Jira: open a ticket in its project, for example `Platform: new team`, and follow it there ([jira.md](jira.md)).
 
-Without Jira, the forms on GitHub do the same for a new team and a new app:
+Without Jira, the forms on GitHub do the same for a new team and a new app. Where Jira is set up, an issue made with
+them is closed and points there:
 
 1. Anyone opens an issue in this repository with the form
    [New team](https://github.com/bnidp/platform/issues/new?template=new-team.yaml) or
