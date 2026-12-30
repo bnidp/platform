@@ -16,7 +16,7 @@ const (
 )
 
 func teamForm() form {
-	people := jira.Document(jira.Paragraph(jira.Text("frank, Frank Example, frank-gh, "), jira.Mention("712020:frank-0000")))
+	people := jira.Document(jira.Paragraph(jira.Text("frank, Frank Example, admin, frank-gh, "), jira.Mention("712020:frank-0000")))
 	return form{Team: "search", Description: "Search team", Members: &people, App: "finder", Repository: "New, from go-app-template"}
 }
 
@@ -258,6 +258,36 @@ func TestCommandsOfATeam(t *testing.T) {
 			t.Error("the same request again has the same identifier")
 		}
 	})
+	t.Run("a role changes, and changes what its person may do", func(t *testing.T) {
+		w := newWorld(t)
+		ticket := done(w)
+		w.comment(ticket, carol, jira.Document(jira.Paragraph(jira.Text("/add-person gina, Gina, admin, -, "), jira.Mention(gina))))
+		w.step(ticket)
+		w.want(ticket, jira.StatusWaiting, 1, "role: admin")
+		w.write(ticket, approver, "/approve")
+		w.step(ticket)
+		w.step(ticket)
+		w.want(ticket, jira.StatusDone, 2, "+ person gina")
+		w.write(ticket, gina, "/set-role carol viewer")
+		w.step(ticket)
+		w.want(ticket, jira.StatusWaiting, 2, "~ person carol: role viewer")
+		w.write(ticket, approver, "/approve")
+		w.ready = false
+		w.step(ticket)
+		w.step(ticket)
+		w.want(ticket, jira.StatusProgress, 3, "a pull request")
+		w.ready = true
+		w.step(ticket)
+		w.want(ticket, jira.StatusDone, 3, "counts from the next sign-in")
+		w.write(ticket, carol, "/remove-app ledger")
+		w.step(ticket)
+		w.want(ticket, jira.StatusWaiting, 3, "has to approve")
+		w.write(ticket, approver, "/reject not now")
+		w.step(ticket)
+		w.write(ticket, gina, "/set-role gina viewer")
+		w.step(ticket)
+		w.want(ticket, jira.StatusRejected, 3, "at least one admin")
+	})
 	t.Run("somebody else needs approval", func(t *testing.T) {
 		w := newWorld(t)
 		ticket := done(w)
@@ -268,7 +298,7 @@ func TestCommandsOfATeam(t *testing.T) {
 	t.Run("one at a time", func(t *testing.T) {
 		w := newWorld(t)
 		ticket := done(w)
-		w.write(ticket, carol, "/add-person gina, Gina, gina-gh")
+		w.write(ticket, carol, "/add-person gina, Gina, viewer, gina-gh")
 		w.write(ticket, carol, "/remove-app ledger")
 		w.step(ticket)
 		w.want(ticket, jira.StatusWaiting, 1, "busy")

@@ -204,7 +204,7 @@ valid for an hour, changes `catalog/teams` only, and is checked again by the sam
 | Somebody has | Can | Cannot |
 |---|---|---|
 | an account in Jira | write tickets and comments. Many wrong commands get one answer, and nothing is ordered without approval | approve; see a sign-in ticket; change a status |
-| the account of a team's member | add apps from templates (up to 20) and remove apps of that team without anybody, **prod included**; take over that person's sign-in with `/reset-login` | touch another team, an existing repository or people |
+| the account of a team's admin | add apps from templates (up to 20) and remove apps of that team without anybody, **prod included**; take over that person's sign-in with `/reset-login` | touch another team, an existing repository or people. With the account of a viewer: only the sign-in |
 | the account of an approver | **approve every request**, so also give a GitHub login write access to the repository of any app, and with it release that app | approve their own, where `OWN_REQUESTS` is `refused`. Approve what was changed after it was shown: a changed request is shown again |
 | the right to edit tickets | break a ticket: the state on it is signed, for this ticket | forge an approval, or move one to another request by putting an old state back: the comments of the service show that it is old, and the request is shown again. A command that somebody else edited does not count |
 | the Jira token | read every ticket the account sees, **sign-in links that nobody has used yet included**; write false answers. With the account of a person, as in this lab: approve as that person | sign an order |

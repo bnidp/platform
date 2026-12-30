@@ -80,6 +80,11 @@ func parseCommand(body jira.Node, team string) (command, error) {
 			return command{}, wrong
 		}
 		return change(request.Request{Action: request.Action(verb[1:]), Name: words[0]})
+	case "/set-role":
+		if len(words) != 2 {
+			return command{}, wrong
+		}
+		return change(request.Request{Action: request.SetRole, Name: words[0], Role: request.Role(words[1])})
 	case "/add-person":
 		member, err := parseMember(rest)
 		if err != nil {
@@ -91,23 +96,23 @@ func parseCommand(body jira.Node, team string) (command, error) {
 	}
 }
 
-const memberForm = "one person per line: name, Display Name, GitHub login or -, and if the person uses Jira an @mention"
+const memberForm = "one person per line: name, Display Name, admin or viewer, GitHub login or -, and if the person uses Jira an @mention"
 
-// parseMember reads: name, Display Name, github-login[, @mention]. What each may be is checked with the request.
+// parseMember reads: name, Display Name, role, github-login[, @mention]. What each may be is checked with the request.
 func parseMember(line string) (request.Member, error) {
 	parts := strings.Split(line, ",")
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
-	if len(parts) != 3 && len(parts) != 4 {
+	if len(parts) != 4 && len(parts) != 5 {
 		return request.Member{}, request.Problem{Field: "Members", Rule: memberForm}
 	}
-	member := request.Member{Name: parts[0], DisplayName: parts[1], GitHub: parts[2]}
+	member := request.Member{Name: parts[0], DisplayName: parts[1], Role: request.Role(parts[2]), GitHub: parts[3]}
 	if member.GitHub == "-" {
 		member.GitHub = ""
 	}
-	if len(parts) == 4 {
-		account, started := strings.CutPrefix(parts[3], jira.MentionStart)
+	if len(parts) == 5 {
+		account, started := strings.CutPrefix(parts[4], jira.MentionStart)
 		account, ended := strings.CutSuffix(account, jira.MentionEnd)
 		if !started || !ended {
 			return request.Member{}, request.Problem{Field: "Members", Rule: "the last part must be a mention: type @ and choose the person"}
@@ -204,6 +209,16 @@ func (f form) request() (request.Request, error) {
 		if err == nil {
 			r.Name = lines[0]
 		}
+	case request.SetRole:
+		var lines []string
+		if lines, err = f.lines(); err != nil {
+			return r, err
+		}
+		name, role, found := strings.Cut(strings.Join(lines, "\n"), ",")
+		if !found || len(lines) != 1 {
+			return r, request.Problem{Field: "Members", Rule: "one line: the sign-in name of one person, a comma, and admin or viewer"}
+		}
+		r.Name, r.Role = strings.TrimSpace(name), request.Role(strings.TrimSpace(role))
 	}
 	return r, err
 }
@@ -221,7 +236,7 @@ func planLines(r request.Request) string {
 		}
 	}
 	person := func(m request.Member) string {
-		return "+ person " + m.Name + ": " + m.DisplayName + ", GitHub: " + orNone(m.GitHub) + ", Jira: " + orNone(m.JiraAccount)
+		return "+ person " + m.Name + ": " + m.DisplayName + ", role: " + string(m.Role) + ", GitHub: " + orNone(m.GitHub) + ", Jira: " + orNone(m.JiraAccount)
 	}
 	lines := []string{"team " + r.Team}
 	switch r.Action {
@@ -233,6 +248,8 @@ func planLines(r request.Request) string {
 		lines = append(lines, "- app "+r.Name)
 	case request.RemovePerson:
 		lines = append(lines, "- person "+r.Name)
+	case request.SetRole:
+		lines = append(lines, "~ person "+r.Name+": role "+string(r.Role))
 	}
 	for _, member := range r.Members {
 		lines = append(lines, person(member))

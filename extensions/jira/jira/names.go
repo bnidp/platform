@@ -47,6 +47,7 @@ var Types = map[string]request.Action{
 	"Platform: remove app":    request.RemoveApp,
 	"Platform: add person":    request.AddPerson,
 	"Platform: remove person": request.RemovePerson,
+	"Platform: change role":   request.SetRole,
 }
 
 // Settings are what an installation decides, in settings.json next to email and api-token.

@@ -10,13 +10,24 @@ import (
 	"slices"
 )
 
+// Role is what a person may do with what the team has. The names are those of charts/team/values.schema.json.
+type Role string
+
+const (
+	Admin  Role = "admin"
+	Viewer Role = "viewer" // sees everything of the team, changes nothing
+)
+
 // Member is a person of a team. JiraAccount is the Atlassian account ID: opaque, never a name or an address.
 type Member struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
+	Role        Role   `json:"role,omitempty"` // empty in entries from before there were roles: an admin
 	GitHub      string `json:"github,omitempty"`
 	JiraAccount string `json:"jira,omitempty"`
 }
+
+func (m Member) isAdmin() bool { return m.Role == Admin || m.Role == "" }
 
 // App is an app of a team: a new repository from Template, a folder Path of a shared Repository, or, with
 // neither, the existing repository of its name.
@@ -78,4 +89,9 @@ func (t Team) member(name string) (Member, bool) {
 		return Member{}, false
 	}
 	return t.Members[i], true
+}
+
+// onlyAdmin tells whether a team would have no admin without this person.
+func (t Team) onlyAdmin(name string) bool {
+	return !slices.ContainsFunc(t.Members, func(m Member) bool { return m.isAdmin() && m.Name != name })
 }

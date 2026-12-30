@@ -26,6 +26,7 @@ const (
 	bot      = "712020:service-000"
 	carol    = "712020:carol-0000" // member of payments
 	dave     = "712020:dave-00000" // member of shop
+	gina     = "712020:gina-00000" // of no team
 	approver = "712020:approver-0"
 	app      = "712020:some-app-0" // an app in the group of approvers
 )
@@ -350,6 +351,11 @@ func (w *world) apply(inputs map[string]string) {
 			w.catalog[i].Apps = append(w.catalog[i].Apps, *order.Request.App)
 		}
 		w.catalog[i].Members = append(w.catalog[i].Members, order.Request.Members...)
+		for j := range w.catalog[i].Members {
+			if order.Request.Action == request.SetRole && w.catalog[i].Members[j].Name == order.Request.Name {
+				w.catalog[i].Members[j].Role = order.Request.Role
+			}
+		}
 		w.catalog[i].Apps = slices.DeleteFunc(w.catalog[i].Apps, func(a request.App) bool { return a.Name == order.Request.Name })
 	}
 }
@@ -375,6 +381,21 @@ func (w *world) kubernetes(rw http.ResponseWriter, r *http.Request) {
 			items = append(items, map[string]any{"metadata": map[string]any{"ownerReferences": []map[string]string{{"name": "shop-prod"}}}})
 		}
 		w.answer(rw, map[string]any{"items": items})
+	// Kaniop has settled the groups of the team when the world is ready.
+	case strings.HasPrefix(r.URL.Path, groupsAPI):
+		team, viewers := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, groupsAPI), "-viewers")
+		members := []string{}
+		for _, m := range w.catalog[slices.IndexFunc(w.catalog, func(t request.Team) bool { return t.Name == team })].Members {
+			if (m.Role == request.Viewer) == viewers {
+				members = append(members, m.Name)
+			}
+		}
+		status := "False"
+		if w.ready {
+			status = "True"
+		}
+		w.answer(rw, map[string]any{"metadata": map[string]any{"generation": 2}, "spec": map[string]any{"members": members},
+			"status": map[string]any{"ready": true, "conditions": []any{map[string]any{"type": "MembersUpdated", "status": status, "observedGeneration": 2}}}})
 	case strings.HasPrefix(r.URL.Path, applications):
 		http.Error(rw, "{}", http.StatusNotFound)
 	default:

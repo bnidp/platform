@@ -29,6 +29,7 @@ case "${action}" in
   add-person) edit '.members += (strenv(request) | from_json | .members)' ;;
   remove-app) edit 'del(.apps[] | select(.name == (strenv(request) | from_json | .name)))' ;;
   remove-person) edit 'del(.members[] | select(.name == (strenv(request) | from_json | .name)))' ;;
+  set-role) edit '(.members[] | select(.name == (strenv(request) | from_json | .name)) | .role) = (strenv(request) | from_json | .role)' ;;
   *) die "unknown action" ;;
 esac
 if [[ -f "${file}" ]]; then
