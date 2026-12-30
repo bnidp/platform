@@ -100,7 +100,7 @@ apply_secret_inputs() {
 apply_jira() {
   local file settings credentials apply=(apply --server-side --force-conflicts --field-manager lab-up --filename -)
   if [[ ! -f "${JIRA_DIR}/settings.json" ]]; then
-    echo "no ${JIRA_DIR}/settings.json: requests come from the forms on GitHub, not from Jira"
+    echo "no ${JIRA_DIR}/settings.json: no Jira service; teams change by pull requests to catalog/teams"
     return
   fi
   for file in email api-token signing-key; do

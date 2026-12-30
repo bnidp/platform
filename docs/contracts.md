@@ -60,7 +60,7 @@ A component with a Helm chart has its settings in `components/<name>/values.yaml
 ## Catalog: `catalog/teams/<team>.yaml`
 
 This file is the values file of `charts/team` and `charts/github`. People do not write it: a
-[ticket in Jira](jira.md) or an [onboarding issue](onboarding.md) does.
+[ticket in Jira](jira.md) does.
 
 ```yaml
 team: notes                 # ^[a-z][a-z0-9-]{1,18}[a-z0-9]$, equals the file name; platform
