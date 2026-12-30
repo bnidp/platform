@@ -432,6 +432,10 @@ network policies name each caller.
 `http://victoria-logs.victoria-logs-system.svc:9428`. A new caller needs a line in the network policy of the store.
 If it answers teams it has to add the filters above itself, from an identity that it has checked.
 
+**Alerts** are rules in `components/alerting/rules.yaml`, each with a section in the [runbook](runbook.md). vmalert
+evaluates them and Alertmanager groups and silences them. A team sees its own by the label `team`, platform admins see all
+and may silence them. Where they are sent is a setting, `components/alerting/receivers.yaml`: in this lab nowhere.
+
 **Secrets in logs.** Kaniop writes a link into an event, `TokenCreated` of a `KanidmPersonAccount`, with which anybody
 who has it sets the password of that person. The collector drops these events, so they are not in VictoriaLogs; for an
 hour they are in Kubernetes, for whoever may read events in `kanidm-system`. In every other event and log line

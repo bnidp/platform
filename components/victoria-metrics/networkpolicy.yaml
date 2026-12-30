@@ -14,6 +14,9 @@ spec:
             k8s:io.kubernetes.pod.namespace: argo-rollouts-system
             app.kubernetes.io/name: argo-rollouts
         - matchLabels:
+            k8s:io.kubernetes.pod.namespace: alerting-system
+            app.kubernetes.io/name: vmalert
+        - matchLabels:
             k8s:io.kubernetes.pod.namespace: vmauth-system
             app.kubernetes.io/name: vmauth
       toPorts:

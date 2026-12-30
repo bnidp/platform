@@ -1,0 +1,13 @@
+# Where alerts go. This lab has no mail server and no chat, so nobody is called: the one receiver does nothing, and the
+# alerts are in Grafana. To send them somewhere, give the receiver a webhook_configs, slack_configs or the like, with
+# the address from a file (url_file) that External Secrets makes from OpenBao, and open that way in networkpolicy.yaml.
+route:
+  receiver: grafana-only
+  group_by: [alertname, namespace]
+  repeat_interval: 12h
+receivers:
+  - name: grafana-only
+inhibit_rules:
+  # With the node short of memory or disk the rest is its consequence.
+  - source_matchers: ['alertname=~"NodeMemoryLow|NodeDiskFilling"']
+    target_matchers: ['severity="warning"']
