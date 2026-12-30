@@ -20,7 +20,7 @@ concurrency:
 jobs:
   image-find:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -101,7 +101,7 @@ jobs:
   # The tag appears last, so an image with it was scanned and signed.
   image-release:
     needs: [image-find, image-build]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       packages: write # signature and tag
@@ -159,7 +159,7 @@ jobs:
     needs: [image-find, image-release]
     # Also when the image exists and the two jobs before were skipped, but never after a failure.
     if: ${{ !failure() && !cancelled() && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
