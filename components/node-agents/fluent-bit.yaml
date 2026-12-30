@@ -73,6 +73,8 @@ spec:
           args: [--config=/etc/logs/logs.yaml]
           ports:
             - {name: metrics, containerPort: 2020}
+            # What it dropped, per namespace.
+            - {name: prometheus, containerPort: 2021}
           readinessProbe:
             httpGet: {path: /, port: metrics}
           resources:

@@ -1,6 +1,8 @@
 # Kubernetes forgets its events after an hour. This follows them and keeps them next to the logs, with the same
 # name for the namespace and the pod, so that whoever may read the logs of a namespace reads its events too.
 service:
+  # At info it writes a line for every request to the store.
+  log_level: warn
   http_server: on
   http_port: 2020
 pipeline:
