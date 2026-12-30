@@ -1,0 +1,7 @@
+# shellcheck shell=bash
+# Shared by the tasks that write and check the catalog. Not executable, so mise does not list it.
+
+# catalog_style <file>: the entry as the platform writes it: one line per member and per app.
+catalog_style() {
+  yq '... style = "" | (.members[], .quota, .apps[]) style = "flow"' "$1"
+}

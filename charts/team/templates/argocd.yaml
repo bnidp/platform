@@ -2,6 +2,21 @@
 {{- $server := "https://kubernetes.default.svc" }}
 {{- $gitops := include "team.repoURL" "gitops" }}
 {{- $platform := include "team.repoURL" "platform" }}
+{{- $own := list }}
+{{- $shared := list }}
+{{- $repositories := list }}
+{{- range .Values.apps }}
+{{- if .repository }}{{ $shared = append $shared . }}{{ else }}{{ $own = append $own . }}{{ end }}
+{{- $repositories = append $repositories (include "team.repository" .) }}
+{{- end }}
+{{- /* Where an Application finds the values of its app. Only a team with an app in a shared repository needs
+variables of the generators for that. */}}
+{{- $repository := "{{ .values.app }}" }}
+{{- $deploy := "deploy" }}
+{{- if $shared }}
+{{- $repository = "{{ .values.repository }}" }}
+{{- $deploy = "{{ .values.deploy }}" }}
+{{- end }}
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -12,8 +27,8 @@ spec:
   sourceRepos:
     - {{ $gitops }}
     - {{ $platform }}
-    {{- range .Values.apps }}
-    - {{ include "team.repoURL" .name }}
+    {{- range $repositories | uniq }}
+    - {{ include "team.repoURL" . }}
     {{- end }}
   destinations:
     {{- range $env := list "staging" "prod" "preview" }}
@@ -58,16 +73,34 @@ spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
   generators:
+    {{- if $own }}
     - git:
         repoURL: {{ $gitops }}
         revision: main
         requeueAfterSeconds: 30
         files:
-          {{- range $.Values.apps }}
+          {{- range $own }}
           - path: apps/{{ $team }}/{{ .name }}/{{ $env }}.yaml
           {{- end }}
         values:
           app: {{ `'{{ index .path.segments 2 }}'` }}
+          {{- if $shared }}
+          repository: {{ `'{{ index .path.segments 2 }}'` }}
+          deploy: deploy
+          {{- end }}
+    {{- end }}
+    {{- range $shared }}
+    - git:
+        repoURL: {{ $gitops }}
+        revision: main
+        requeueAfterSeconds: 30
+        files:
+          - path: apps/{{ $team }}/{{ .name }}/{{ $env }}.yaml
+        values:
+          app: {{ .name }}
+          repository: {{ .repository }}
+          deploy: {{ .path }}/deploy
+    {{- end }}
   template:
     metadata:
       name: {{ `'{{ .values.app }}` }}-{{ $env }}'
@@ -85,8 +118,8 @@ spec:
             releaseName: {{ `'{{ .values.app }}'` }}
             ignoreMissingValueFiles: true
             valueFiles:
-              - $values/deploy/values.yaml
-              - $values/deploy/values-{{ $env }}.yaml
+              - $values/{{ $deploy }}/values.yaml
+              - $values/{{ $deploy }}/values-{{ $env }}.yaml
             # Applied after the team files. Only `platform` counts; `app` repeats it for releases that name a
             # chart commit before charts/app 1.0.0 (docs/contracts.md, "Moving off `app:`").
             values: |
@@ -117,7 +150,7 @@ spec:
                         stableService: {{ `{{ .values.app }}` }}-stable
                         canaryService: {{ `{{ .values.app }}` }}-canary
                         trafficRouting: {plugins: {argoproj-labs/gatewayAPI: {httpRoute: {{ `{{ .values.app }}` }}}}}
-        - repoURL: {{ `'https://github.com/bnidp/{{ .values.app }}.git'` }}
+        - repoURL: 'https://github.com/bnidp/{{ $repository }}.git'
           targetRevision: {{ `'{{ .appCommit }}'` }}
           ref: values
       destination:
@@ -156,11 +189,21 @@ spec:
     - pullRequest:
         github:
           owner: bnidp
-          repo: {{ .name }}
+          repo: {{ include "team.repository" . }}
+          {{- if .repository }}
+          labels: [preview-{{ .name }}]
+          # Without a token GitHub answers 60 requests an hour, for all apps together.
+          tokenRef: {secretName: github-pull-requests, key: token}
+          {{- else }}
           labels: [preview]
+          {{- end }}
         requeueAfterSeconds: 300
         values:
           app: {{ .name }}
+          {{- if $shared }}
+          repository: {{ include "team.repository" . }}
+          deploy: {{ if .repository }}{{ .path }}/{{ end }}deploy
+          {{- end }}
     {{- end }}
   template:
     metadata:
@@ -178,8 +221,8 @@ spec:
             releaseName: {{ `'{{ .values.app }}-pr-{{ .number }}'` }}
             ignoreMissingValueFiles: true
             valueFiles:
-              - $values/deploy/values.yaml
-              - $values/deploy/values-preview.yaml
+              - $values/{{ $deploy }}/values.yaml
+              - $values/{{ $deploy }}/values-preview.yaml
             # Applied after the team files. Only `platform` counts; `app` repeats it for releases that name a
             # chart commit before charts/app 1.0.0 (docs/contracts.md, "Moving off `app:`").
             values: |
@@ -206,7 +249,7 @@ spec:
                   rollout:
                     replicaCount: 1
                     strategy: {canary: {steps: [], analysis: null}}
-        - repoURL: {{ `'https://github.com/bnidp/{{ .values.app }}.git'` }}
+        - repoURL: 'https://github.com/bnidp/{{ $repository }}.git'
           targetRevision: {{ `'{{ .head_sha }}'` }}
           ref: values
       destination:

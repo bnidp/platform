@@ -27,7 +27,7 @@ Someone who is not yet in the GitHub organization gets an invitation by mail and
 ## The first change
 
 Clone the repository, push a branch, open a pull request, label it `preview`: the preview is
-`https://<app>-pr-<n>.lab.localhost`. After merging, release-please opens a release pull request; merging
+`https://<app>-pr-<n>.lab.localhost` (label `preview-<app>` where apps share a repository). After merging, release-please opens a release pull request; merging
 that deploys to staging. Promote to prod in Kargo, then a member of the team approves the pull request in
 `gitops`. Commits follow [Conventional Commits](https://www.conventionalcommits.org/): only `feat` and `fix`
 make a release.
@@ -62,5 +62,11 @@ organization, and its name is the name of the app. Before the request, it needs
   one of the templates, pinned as they are there: images that another
   workflow signed are refused in staging and prod,
 - tags `v<major>.<minor>.<patch>` on `main`.
+
+An app in a folder of a repository that apps share brings the same in its folder, whose name is the name of the
+app; its tags are `<app>-v<major>.<minor>.<patch>` and its preview label is `preview-<app>`. Answer `Folder of an
+existing repository` and give repository and folder, `demo-apps/apps/orders`. The workflows and the configuration of
+release-please in `bnidp/demo-apps` are the example. Read first
+[what the other teams in it can do](contracts.md#shared-repositories), and set the ruleset named there.
 
 Recommended: squash merges only and `.github/CODEOWNERS` with `* @bnidp/<team>`. The platform sets neither here.

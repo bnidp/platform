@@ -78,7 +78,8 @@ jobs:
 
           Before approving:
           - The people are who they say, and the GitHub logins are theirs: a login gets write access.
-          - An app without \`template\` is a repository that exists. The team gets write access to it.
+          - An app without \`template\` is in a repository that exists. The team gets write access to it, with
+            \`repository\` also to the folders of other teams in it.
 
           Closes #$ISSUE
           EOF

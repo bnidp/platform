@@ -103,13 +103,29 @@ secret_value() {
   fi
 }
 
+# config_files <container JSON>: one line per file of a mounted ConfigMap: its path, and what it says as JSON.
+config_files() {
+  rendered --compact-output --slurpfile pod "$work/pod.json" --slurpfile container "$1" '. as $objects
+    | $container[0].volumeMounts[] as $mount
+    | $pod[0].volumes[] | select(.name == $mount.name and .configMap) | .configMap.name as $map
+    | $objects[] | select(.kind == "ConfigMap" and .metadata.name == $map) | .data | to_entries[]
+    | [$mount.mountPath + "/" + .key, .value]'
+}
+
 # environment <container JSON> <directory>: writes the value of every variable to a file of its name. A secret
-# that the platform hands over as <NAME>_FILE becomes <NAME>: the test gives every variable in both ways.
+# or a ConfigMap that the platform hands over as <NAME>_FILE becomes <NAME>: the test gives every variable in
+# both ways.
 environment() {
-  local entry name value
+  local entry name value content
   mkdir -p "$2"
-  [[ $(jq '(.envFrom // []) + [.volumeMounts[] | select(.name != "tmp" and (.mountPath | test("^/run/(database$|secrets/)") | not))] | length' "$1") -eq 0 ]] ||
-    die "envFrom and mounts other than /tmp are not supported by this test yet"
+  config_files "$1" >"$work/config-files"
+  # A file that no variable names would be missing in the test, without a word.
+  [[ $(jq --slurpfile files <(jq --slurp . "$work/config-files") '[.env[]?.value] as $values
+    | (.envFrom // []) + [.volumeMounts[] | . as $mount
+      | select(.name != "tmp" and (.mountPath | test("^/run/(database$|secrets/)") | not))
+      | select([$files[0][] | select(.[0] | startswith($mount.mountPath + "/"))] | (length > 0 and all(.[0] | IN($values[]))) | not)]
+    | length' "$1") -eq 0 ]] ||
+    die "envFrom, and mounts other than /tmp and ConfigMaps whose every file a <NAME>_FILE names, are not supported by this test yet"
   while read -r entry; do
     name=$(jq --raw-output .name <<<"$entry")
     case $(jq --raw-output 'if has("value") then "value" else .valueFrom | keys[0] end' <<<"$entry") in
@@ -117,6 +133,8 @@ environment() {
         value=$(jq --raw-output .value <<<"$entry")
         if [[ $name == *_FILE && $value =~ ^/run/(database|secrets)/ ]]; then
           secret_value "${name%_FILE}" >"$2/${name%_FILE}"
+        elif [[ $name == *_FILE ]] && content=$(jq --exit-status --join-output --arg path "$value" 'select(.[0] == $path)[1]' "$work/config-files"); then
+          printf '%s' "$content" >"$2/${name%_FILE}"
         else
           printf '%s' "$value" >"$2/$name"
         fi

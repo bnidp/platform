@@ -3,6 +3,8 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/catalog.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/catalog.sh"
 [[ $# -eq 1 && -f "$1" ]] || die "usage: catalog:request <file with the issue body>"
 # Anyone may have written this text. It is only ever data here: compared with patterns, written by jq.
 # Messages name the field and never repeat its value, because they are posted on the issue.
@@ -13,6 +15,8 @@ export LC_ALL=C
 
 NAME='^[a-z][a-z0-9-]{1,18}[a-z0-9]$'
 APP='^[a-z][a-z0-9-]{1,38}[a-z0-9]$'
+# The repository, then the folder. Neither can start with a dot, so nothing leads out of it.
+FOLDER='^([a-z][a-z0-9-]{1,38}[a-z0-9])/([a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*)$'
 PERSON='^[a-z][a-z0-9]{1,30}$'
 LOGIN='^[a-zA-Z0-9](-?[a-zA-Z0-9]){0,38}$'
 DESCRIPTION='^[a-zA-Z0-9][a-zA-Z0-9 ,.()/-]{0,99}$'
@@ -62,15 +66,23 @@ members() {
 
 # app: the entry of the app, or nothing when the form names none.
 app() {
-  local name source
+  local name source folder
   [[ -n "$(field 'App name')" ]] || return 0
-  name="$(matching 'App name' "${APP}")"
+  # Inside $(...) bash does not stop by itself.
+  name="$(matching 'App name' "${APP}")" || exit 1
   source="$(field 'Repository')"
+  [[ -z "$(field 'Folder in the repository')" || "${source}" == "Folder of an existing repository" ]] ||
+    die "'Folder in the repository' needs the answer 'Folder of an existing repository'"
   case "${source}" in
     "New, from go-app-template" | "New, from node-app-template" | "New, from rust-app-template")
       jq --null-input --compact-output --arg name "${name}" --arg template "${source#New, from }" '{name: $name, template: $template}'
       ;;
     "Existing repository of this name") jq --null-input --compact-output --arg name "${name}" '{name: $name}' ;;
+    "Folder of an existing repository")
+      folder="$(matching 'Folder in the repository' "${FOLDER}")" || exit 1
+      jq --null-input --compact-output --arg name "${name}" --arg repository "${folder%%/*}" --arg path "${folder#*/}" \
+        '{name: $name, repository: $repository, path: $path}'
+      ;;
     *) die "'Repository' must be one of the offered answers" ;;
   esac
 }
@@ -85,12 +97,12 @@ if [[ -n "$(field Members)" ]]; then
   jq --null-input --arg team "${team}" --arg description "${description}" --argjson members "${members}" \
     --argjson app "${app:-null}" '{team: $team, description: $description, members: $members,
       quota: {cpu: "2", memory: "4Gi", pods: 30}, apps: ([$app] - [null])}' |
-    yq --input-format json --output-format yaml '.. style = ""' >"${file}"
+    yq --input-format json --output-format yaml >"${file}"
 else
   [[ -f "${file}" ]] || die "no such team in the catalog"
   [[ -n "${app}" ]] || die "'App name' is missing"
-  # As the lines that are there already: {name: x, template: y}. The patterns leave nothing to quote.
-  app="$(jq --raw-output '"{" + (to_entries | map("\(.key): \(.value)") | join(", ")) + "}"' <<<"${app}")" \
-    yq --inplace '.apps += [env(app)]' "${file}"
+  app="${app}" yq --inplace '.apps += [env(app)]' "${file}"
 fi
+styled="$(catalog_style "${file}")"
+printf '%s\n' "${styled}" >"${file}"
 echo "${team}"

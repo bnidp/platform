@@ -49,7 +49,7 @@ A component with a Helm chart has its settings in `components/<name>/values.yaml
 | Tenant namespaces | `<team>-staging`, `<team>-prod`, `<team>-preview` |
 | Kargo project namespace | `<team>` |
 | Applications namespace | `argocd-system`; Application `<app>-<env>`, AppProject `<team>`. Application `<team>-pipelines` deploys nothing: [it shows the team's pipelines](kargo-ui.md) |
-| App repo / image | `bnidp/<app>` / `ghcr.io/bnidp/<app>`, tag `v<semver>`, preview `pr-<n>-<full head sha>` |
+| App repo / image | `bnidp/<app>` / `ghcr.io/bnidp/<app>`, tag `v<semver>`, preview `pr-<n>-<full head sha>`. [Several apps in one repository](#shared-repositories): git tag `<app>-v<semver>`, the image is the same |
 | Hosts | prod `<app>.lab.localhost`, staging `<app>-staging.lab.localhost`, preview `<app>-pr-<n>.lab.localhost` |
 | Platform UIs | `argocd.lab.localhost`, `kargo.lab.localhost`, `idm.lab.localhost` |
 | Gateway | `lab` in `envoy-gateway-system`, listener `https`, wildcard `*.lab.localhost` certificate; `idm.lab.localhost` is TLS passthrough |
@@ -74,13 +74,45 @@ quota: {cpu: "2", memory: 4Gi, pods: 30}   # per environment namespace
 apps:
   - {name: notes-api}       # repository bnidp/<name>, which exists
   - {name: notes-web, template: rust-app-template}   # repository that is made from the template
+  - {name: notes-jobs, repository: notes-tools, path: apps/notes-jobs}   # folder of an existing repository
 ```
+
+One line per member and per app: `platform:pack` refuses another style, and so does CI.
 
 `charts/team` renders: namespaces (PSA `restricted`), ResourceQuota, LimitRange, default-deny
 CiliumNetworkPolicies, RBAC, ServiceAccount `deployer`, the canary's AnalysisTemplate, AppProject with
 `destinationServiceAccounts`, an ApplicationSet per environment and one for previews,
 Kargo `Project`, `ProjectConfig`, `PromotionTask`, a `Warehouse` and two `Stage`s per app, Kanidm
 group and persons, and an ESO `SecretStore` per namespace.
+
+## Shared repositories
+
+One repository per app is the rule. With `repository` and `path` an app lives in a folder of a repository that other
+apps use too, also those of other teams. The last part of `path` is the name of the app, `template` does not go with
+it, and the repository of one app cannot be a shared one as well. The image, hosts, namespaces and files in `gitops`
+are those of any other app.
+
+| | |
+|---|---|
+| Folder | what a repository of its own has at its root: `Containerfile`, `mise.toml` with the tasks, `deploy/` |
+| CI | `app-ci.yaml` with the input `path`, for the apps a change concerns |
+| Release | tag `<app>-v<semver>`, which release-please makes in manifest mode. `app-release.yaml` has no input: it takes the folder from the catalog, and refuses an app that the catalog has elsewhere |
+| Preview | label `preview-<app>`; one pull request can have several |
+| Kargo | takes the newest tag of the app, not the highest version: it reads versions only from tags that are nothing else. After a fix of an older line there is no new Freight until a release with a higher version |
+| Pull requests | Argo CD asks for them with a token of the GitHub App that can only read (`components/argocd-credentials`) |
+
+GitHub gives write access to a repository, not to a folder. What another team in the same repository can do:
+
+| Another team | Stopped by |
+|---|---|
+| cannot change your app on `main` | `.github/CODEOWNERS` with a line per folder, and a ruleset on `main` that demands a pull request and the code owner's review. Without the ruleset the file is only a hint. The platform does not make it: whoever owns the repository does |
+| cannot deploy another image as yours to staging or prod | the check of `gitops`: the image must be signed by `app-release.yaml` for the tag, commit and repository of your app |
+| cannot deploy to your prod | the approval of your team in `gitops` |
+| **can** release what is on `main` of your folder, by a tag, and so deploy it to your staging | |
+| **can** hold up your releases: push a tag or an image with a high version. Nothing wrong is deployed, but Kargo offers nothing new until somebody deletes it | |
+| **can** run code in your previews: label a pull request that changes your folder, or push the image of a preview. It runs as your team in `<team>-preview`, with the secrets there, and reaches the staging apps that admit yours | |
+
+So share a repository only between teams that would let each other run code in their previews.
 
 ## GitHub
 
@@ -90,7 +122,7 @@ their own: when GitHub or Crossplane is down, the cluster side of a team is stil
 | Object | May | So |
 |---|---|---|
 | Repository with `template` | observe, create, update settings | squash only, branches deleted on merge. If the name is taken the creation fails, and the team gets no access |
-| Repository without `template` | observe | nothing in it changes, except the label `preview` when it is missing |
+| Repository without `template` | observe | nothing in it changes, except the label `preview` when it is missing. A [shared](#shared-repositories) one gets a label `preview-<app>` per app |
 | `.github/CODEOWNERS`, with `template` only | observe, create | written when it does not exist, then never again |
 | Team | observe, create, update; with `githubTeamId` observe | |
 | Rule `prod: team <team>` in `gitops` | observe, create, update | the team must approve `apps/<team>/*/prod.yaml`. It adds to the ruleset `main`, without a bypass |
@@ -363,9 +395,11 @@ stays aborted until the next version, or until a platform admin retries it
 ## Promotion
 
 1. A `v*` tag makes CI build, scan, sign and push the image.
-2. The `Warehouse` makes Freight from the image (semver) and the app repository commit of that tag.
+2. The `Warehouse` makes Freight from the image (semver) and the app repository commit of that tag, which in a
+   shared repository is `<app>-v*`.
 3. `staging` promotes automatically: Kargo opens a PR to `gitops` that changes
-   `apps/<team>/<app>/staging.yaml` and merges it as soon as the check of `gitops` passes.
+   `apps/<team>/<app>/staging.yaml` and merges it as soon as the check of `gitops` passes. The check also asks
+   for the signature that `app-release.yaml` made for this tag, commit and repository.
 4. `prod` takes Freight verified in staging and opens a PR that changes `prod.yaml`. The PR is opened by the
    GitHub App, so a person can approve it. Kargo waits for the merge. The check demands that the release
    is or was in staging, so prod can go back to an older one.

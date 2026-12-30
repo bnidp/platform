@@ -1,6 +1,27 @@
 {{- $team := .Values.team }}
+{{- $shared := list }}
 {{- range .Values.apps }}
 {{- $app := .name }}
+{{- if .repository }}
+{{- $shared = append $shared .repository }}
+---
+# Every app of a shared repository has a label of its own, so a pull request gets a preview of the apps it names.
+apiVersion: repo.github.m.upbound.io/v1alpha1
+kind: RepositoryLabel
+metadata:
+  name: {{ $app }}-preview
+  namespace: crossplane-system
+  annotations:
+    crossplane.io/external-name: {{ .repository }}:preview-{{ $app }}
+spec:
+  {{- include "github.provider" $ | nindent 2 }}
+  managementPolicies: [Observe, Create]
+  forProvider:
+    repository: {{ .repository }}
+    name: preview-{{ $app }}
+    color: 1d76db
+    description: Deploy {{ $app }} of this pull request to a preview environment
+{{- else }}
 {{- /*
 A repository made from a template belongs to the GithubTeam object. If its name is taken by somebody else's
 repository its creation fails, and everything below waits for it: the team gets no access.
@@ -71,4 +92,20 @@ spec:
     commitMessage: "chore: make team {{ $team }} the owner"
     overwriteOnCreate: false
 {{- end }}
+{{- end }}
+{{- end }}
+{{- range $shared | uniq }}
+---
+# GitHub gives write access to a whole repository, never to a folder: docs/contracts.md, Shared repositories.
+apiVersion: team.github.m.upbound.io/v1alpha1
+kind: TeamRepository
+metadata:
+  name: {{ . }}.{{ $team }}
+  namespace: crossplane-system
+spec:
+  {{- include "github.provider" $ | nindent 2 }}
+  forProvider:
+    teamIdRef: {name: {{ $team }}}
+    repository: {{ . }}
+    permission: push
 {{- end }}
