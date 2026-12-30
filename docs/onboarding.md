@@ -2,20 +2,13 @@
 
 ## A new team, or a new app
 
-With Jira: open a ticket in its project, for example `Platform: new team`, and follow it there ([jira.md](jira.md)).
+Open a ticket in the Jira project of the platform, for example `Platform: new team`. The form says what to fill in, the
+service answers on the ticket, and the platform team approves there with a comment: [jira.md](jira.md). Flux and
+Crossplane create the rest, and the ticket gets the links: namespaces, quota, Argo CD and Kargo projects, sign-in group,
+GitHub team, repository from the template, access, code owners.
 
-Without Jira, the forms on GitHub do the same for a new team and a new app. Where Jira is set up, an issue made with
-them is closed and points there:
-
-1. Anyone opens an issue in this repository with the form
-   [New team](https://github.com/bnidp/platform/issues/new?template=new-team.yaml) or
-   [New app](https://github.com/bnidp/platform/issues/new?template=new-app.yaml). Issues are public: no
-   e-mail addresses, nothing secret.
-2. A workflow checks every field and opens a pull request that changes one file in `catalog/teams/`. A
-   mistake is answered on the issue; open a new one, editing starts nothing.
-3. The platform team reviews and merges it. That is the only approval.
-4. Flux and Crossplane create the rest, and the issue gets the links: namespaces, quota, Argo CD and Kargo
-   projects, sign-in group, GitHub team, repository from the template, access, code owners.
+An installation without Jira changes `catalog/teams/<team>.yaml` by a pull request, in the shape that
+[contracts.md](contracts.md#catalog-catalogteamsteamyaml) describes.
 
 Someone who is not yet in the GitHub organization gets an invitation by mail and has to accept it.
 
@@ -38,7 +31,7 @@ Take the language the team knows. [What each of them costs](template-benchmark.m
 
 | Step | Who | Why |
 |---|---|---|
-| Without Jira: first password of a person: `mise run idm:reset-password <name>`, handed over in private | platform team | Kanidm can mail a link, but the lab has no mail server and mail addresses must not be in this public repository. It cannot take GitHub as identity provider: it demands token introspection (RFC 7662), which GitHub does not have |
+| First password of a person who has no Jira account: `mise run idm:reset-password <name>`, handed over in private | platform team | Kanidm can mail a link, but the lab has no mail server and mail addresses must not be in this public repository. It cannot take GitHub as identity provider: it demands token introspection (RFC 7662), which GitHub does not have |
 | A secret of an app: `mise run secret:set <team>-<env> <app> <property>`, the value on standard input | platform team | A team can read its secrets, through its apps only, and write none |
 | After the first release of an app, make its package public: Package settings, Change visibility | organization owner | GitHub has no API for it. Until then the cluster cannot pull the image |
 

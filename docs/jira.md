@@ -1,7 +1,7 @@
 # Requests through Jira
 
 A ticket in Jira Cloud makes a team, its people and its apps, and every later change is a comment on a ticket. An
-installation without Jira uses the forms on GitHub instead ([onboarding.md](onboarding.md)); both change the same files.
+installation without Jira changes the same files by pull requests ([onboarding.md](onboarding.md)).
 
 ## How a request goes
 
@@ -50,7 +50,7 @@ issue security level `Only this person`. Who can see it:
   in Jira's audit log. Being administrator alone does not show it.
 
 A ticket without the level never gets a link. Jira **Free** has no security levels: there `jira:setup` fails, and the
-forms on GitHub with `mise run idm:reset-password` are the way.
+way is a pull request to `catalog/teams` and `mise run idm:reset-password`.
 
 ## Set it up
 
