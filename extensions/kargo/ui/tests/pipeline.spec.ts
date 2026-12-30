@@ -1,18 +1,7 @@
-import {buildSync} from 'esbuild';
 import {Page, Route, expect, test} from '@playwright/test';
 import type {Overview} from '../src/types';
 import {overview, promotion} from './fixtures';
-
-const ORIGIN = 'http://argocd.test';
-const EXTENSION = 'dist/extension-kargo.js';
-
-const host = buildSync({
-    entryPoints: ['tests/host.tsx'],
-    bundle: true,
-    write: false,
-    format: 'iife',
-    define: {'process.env.NODE_ENV': '"production"'}
-}).outputFiles[0]?.text;
+import {answer, show} from './page';
 
 interface Change {
     path: string;
@@ -20,18 +9,10 @@ interface Change {
     body: unknown;
 }
 
-function answer(status: number, body: object): (route: Route) => Promise<void> {
-    return route => route.fulfill({status, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-}
-
 // Opens the extension with `get` as the answer of the bridge, and records what the page changes.
 async function open(page: Page, get: (route: Route) => Promise<void>): Promise<Change[]> {
-    if (host === undefined) {
-        throw new Error('tests/host.tsx was not built');
-    }
     const changes: Change[] = [];
-    await page.route(`${ORIGIN}/**`, route => route.fulfill({contentType: 'text/html', body: '<!doctype html><html lang="en"><base href="/"><title>Argo CD</title></html>'}));
-    await page.route(`${ORIGIN}/extensions/kargo/**`, async route => {
+    await show(page, 'Pipeline', async route => {
         const request = route.request();
         if (request.method() === 'GET') {
             await get(route);
@@ -40,10 +21,6 @@ async function open(page: Page, get: (route: Route) => Promise<void>): Promise<C
         changes.push({path: new URL(request.url()).pathname, headers: request.headers(), body: request.postDataJSON()});
         await answer(200, {promotion: 'created'})(route);
     });
-    await page.goto(ORIGIN);
-    await page.addScriptTag({content: host});
-    await page.addScriptTag({path: EXTENSION});
-    await page.evaluate('window.showExtensions()');
     return changes;
 }
 

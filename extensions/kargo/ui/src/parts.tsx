@@ -79,7 +79,7 @@ export function ErrorNotice(props: {error: BridgeError; retry: () => void}) {
 export function Loading() {
     return (
         <div className='kargo-ui__empty' role='status'>
-            <Status tone='busy' text='Loading from Kargo…' />
+            <Status tone='busy' text='Loading…' />
         </div>
     );
 }
@@ -95,7 +95,7 @@ export class Boundary extends React.Component<{children: React.ReactNode}, {fail
     override render(): React.ReactNode {
         return this.state.failed ? (
             <div className='kargo-ui__notice kargo-ui__notice--bad' role='alert'>
-                The Kargo view failed. Reload the page; the rest of Argo CD is not affected.
+                This view failed. Reload the page; the rest of Argo CD is not affected.
             </div>
         ) : (
             this.props.children

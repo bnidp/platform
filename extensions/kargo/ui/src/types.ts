@@ -97,3 +97,43 @@ export interface Application {
     metadata: {name: string; namespace: string};
     spec: {project: string};
 }
+
+export interface Point {
+    time: number;
+    value: number;
+}
+
+export interface Series {
+    name: string;
+    points: Point[];
+}
+
+export interface Chart {
+    id: string;
+    title: string;
+    unit: string;
+    series: Series[];
+}
+
+export interface Metrics {
+    team: string;
+    app: string;
+    env: string;
+    start: number;
+    end: number;
+    step: number;
+    charts: Chart[];
+}
+
+export interface Line {
+    time: string;
+    source: string;
+    level: string;
+    message: string;
+    fields: Record<string, string>;
+}
+
+export interface Lines {
+    lines: Line[];
+    limit: number;
+}

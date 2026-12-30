@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,10 +18,12 @@ import (
 )
 
 // fakeCluster is an API server with two teams that enforces what matters here: the impersonated
-// ServiceAccount reaches its own namespace only. It is also Kargo's API, and records every change.
+// ServiceAccount reaches its own namespace only. It is also Kargo's API and the stores of metrics and logs, and
+// records every change and every query.
 type fakeCluster struct {
 	t       *testing.T
 	changes []string
+	queries []url.Values // what reached the stores of metrics and logs
 	objects map[string]any
 }
 
@@ -74,6 +77,13 @@ func (f *fakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.changes = append(f.changes, r.Method+" "+r.URL.Path)
 		return
 	}
+	if answer, found := storeAnswers[r.URL.Path]; found {
+		f.queries = append(f.queries, r.URL.Query())
+		if _, err := io.WriteString(w, answer); err != nil {
+			f.t.Error(err)
+		}
+		return
+	}
 	namespace, _, _ := strings.Cut(strings.SplitN(r.URL.Path, "/namespaces/", 2)[1], "/")
 	if r.Header.Get("Impersonate-User") != "system:serviceaccount:"+namespace+":team" {
 		refuse(http.StatusForbidden, metav1.StatusReasonForbidden)
@@ -115,7 +125,7 @@ func (f *fakeCluster) send(request testRequest) (int, string) {
 	if err := os.WriteFile(tokenFile, []byte("bridge"), 0o600); err != nil {
 		f.t.Fatal(err)
 	}
-	bridge := newHandler(testToken, []string{"platform@idm"}, cluster{kube: &rest.Config{Host: api.URL, BearerTokenFile: tokenFile}, kargoURL: api.URL})
+	bridge := newHandler(testToken, []string{"platform@idm"}, cluster{kube: &rest.Config{Host: api.URL, BearerTokenFile: tokenFile}, kargoURL: api.URL}, newStores(api.URL, api.URL))
 	r := httptest.NewRequest(request.method, request.path, strings.NewReader(request.body))
 	r.Header = request.header
 	w := httptest.NewRecorder()

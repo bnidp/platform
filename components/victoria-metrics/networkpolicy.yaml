@@ -19,6 +19,10 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: vmauth-system
             app.kubernetes.io/name: vmauth
+        # It holds a team to its own app itself (extensions/kargo/bridge/observe.go).
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: argocd-system
+            app.kubernetes.io/name: kargo-bridge
       toPorts:
         - ports:
             - {port: "8428", protocol: TCP}

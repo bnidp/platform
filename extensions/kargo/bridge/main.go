@@ -1,6 +1,6 @@
-// kargo-bridge lets the Argo CD UI show and promote what Kargo runs. Argo CD authenticates the user
-// and calls it through its extension proxy; it acts in Kargo as the ServiceAccount `team` of the
-// Application's project. docs/kargo-ui.md has the security model.
+// kargo-bridge lets the Argo CD UI show and promote what Kargo runs, and show the metrics and logs of an app. Argo CD
+// authenticates the user and calls it through its extension proxy; it acts in Kargo as the ServiceAccount `team` of
+// the Application's project. docs/kargo-ui.md has the security model.
 package main
 
 import (
@@ -23,6 +23,8 @@ type config struct {
 	tokenFile   string
 	kargoURL    string
 	adminGroups []string
+	metricsURL  string
+	logsURL     string
 }
 
 func requiredEnv(name string) (string, error) {
@@ -38,10 +40,13 @@ func configFromEnv() (config, error) {
 	tokenFile, tokenErr := requiredEnv("ARGOCD_TOKEN_FILE")
 	kargoURL, kargoErr := requiredEnv("KARGO_API_URL")
 	admins, adminsErr := requiredEnv("ADMIN_GROUPS")
-	if err := errors.Join(listenErr, tokenErr, kargoErr, adminsErr); err != nil {
+	metricsURL, metricsErr := requiredEnv("METRICS_URL")
+	logsURL, logsErr := requiredEnv("LOGS_URL")
+	if err := errors.Join(listenErr, tokenErr, kargoErr, adminsErr, metricsErr, logsErr); err != nil {
 		return config{}, err
 	}
-	return config{listen: listen, tokenFile: tokenFile, kargoURL: kargoURL, adminGroups: strings.Split(admins, ",")}, nil
+	return config{listen: listen, tokenFile: tokenFile, kargoURL: kargoURL, adminGroups: strings.Split(admins, ","),
+		metricsURL: metricsURL, logsURL: logsURL}, nil
 }
 
 func run(ctx context.Context) error {
@@ -59,7 +64,7 @@ func run(ctx context.Context) error {
 	}
 	server := &http.Server{
 		Addr:              cfg.listen,
-		Handler:           newHandler(token, cfg.adminGroups, cluster{kube: kube, kargoURL: cfg.kargoURL}),
+		Handler:           newHandler(token, cfg.adminGroups, cluster{kube: kube, kargoURL: cfg.kargoURL}, newStores(cfg.metricsURL, cfg.logsURL)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,

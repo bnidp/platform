@@ -1,0 +1,129 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The second line of the log is older, and its message is markup that nobody may run.
+var storeAnswers = map[string]string{
+	"/api/v1/query_range": `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"series":"2xx"},"values":[[1798640000,"1.5"],[1798640030,"NaN"]]}]}}`,
+	"/select/logsql/query": `{"_time":"2026-12-30T14:00:00Z","_msg":"<script>alert(1)</script>","_stream":"{}","kubernetes.pod_name":"shop-1","level":"INFO","status":"200"}
+{"_time":"2026-12-30T14:00:01Z","_msg":"` + strings.Repeat("ä", maxText) + `","object":"Pod/shop-1","type":"Warning"}
+`,
+}
+
+const appPaths = "/app/metrics /app/logs /app/events"
+
+func TestAppIsForItsTeamOnly(t *testing.T) {
+	const member = "team-a@idm"
+	for name, test := range map[string]struct {
+		query  string
+		header http.Header
+		status int
+	}{
+		"a member":         {"?range=1h", as(member), 200},
+		"a platform admin": {"?range=7d", as("platform@idm"), 200},
+
+		"a member of the other team":            {"?range=1h", as("team-b@idm"), 403},
+		"somebody without a group":              {"?range=1h", without(as(member), headerGroups), 403},
+		"a member, on a project of the other":   {"?range=1h", with(as(member), headerProject, "team-b"), 403},
+		"without the token of Argo CD":          {"?range=1h", without(as(member), headerToken), 401},
+		"with a token that is made up":          {"?range=1h", with(as(member), headerToken, "guess"), 401},
+		"a second project next to the first":    {"?range=1h", adding(as(member), headerProject, "team-b"), 400},
+		"an Application that is no app":         {"?range=1h", with(as(member), headerApplication, "argocd-system:team-a-pipelines"), 404},
+		"a query in the name of an Application": {"?range=1h", with(as(member), headerApplication, `argocd-system:x"} or {team="team-b-prod`), 404},
+		"no range":                              {"", as(member), 400},
+		"a range that is not offered":           {"?range=365d", as(member), 400},
+		"a query in the range":                  {`?range=1h"}[1h])%20or%20up`, as(member), 400},
+		"a query of its own":                    {"?range=1h&query=up", as(member), 400},
+		"a team of its own":                     {"?range=1h&extra_label=team%3Dteam-b", as(member), 400},
+		"two ranges":                            {"?range=1h&range=6h", as(member), 400},
+	} {
+		for path := range strings.FieldsSeq(appPaths) {
+			t.Run(name+" "+path, func(t *testing.T) {
+				f := newFakeCluster(t)
+				status, body := f.send(testRequest{"GET", path + test.query, "", test.header})
+				if status != test.status {
+					t.Errorf("got status %d, want %d: %s", status, test.status, body)
+				}
+				if status != http.StatusOK && len(f.queries) > 0 {
+					t.Errorf("refused, and asked the store all the same: %v", f.queries)
+				}
+			})
+		}
+	}
+}
+
+func adding(header http.Header, name, value string) http.Header {
+	changed := header.Clone()
+	changed.Add(name, value)
+	return changed
+}
+
+func TestQueriesStayInTheNamespace(t *testing.T) {
+	for application, want := range map[string]struct{ namespace, pods, app string }{
+		"shop-staging":      {"team-a-staging", `shop-[0-9a-z]+-[0-9a-z]{5}`, "shop"},
+		"shop-prod":         {"team-a-prod", `shop-[0-9a-z]+-[0-9a-z]{5}`, "shop"},
+		"my-staging-prod":   {"team-a-prod", `my-staging-[0-9a-z]+-[0-9a-z]{5}`, "my-staging"},
+		"shop-preview-12":   {"team-a-preview", `shop-pr-12-[0-9a-z]+-[0-9a-z]{5}`, "shop"},
+		"x-preview-1-prod":  {"team-a-prod", `x-preview-1-[0-9a-z]+-[0-9a-z]{5}`, "x-preview-1"},
+		"team-b-prod-stage": {},
+	} {
+		t.Run(application, func(t *testing.T) {
+			header := with(as("team-a@idm"), headerApplication, "argocd-system:"+application)
+			f := newFakeCluster(t)
+			for path := range strings.FieldsSeq(appPaths) {
+				status, body := f.send(testRequest{"GET", path + "?range=6h", "", header})
+				if (status == http.StatusOK) != (want.app != "") {
+					t.Fatalf("got status %d: %s", status, body)
+				}
+			}
+			if want.app == "" {
+				return
+			}
+			if len(f.queries) != len(panels)+2 {
+				t.Fatalf("got %d queries, want %d", len(f.queries), len(panels)+2)
+			}
+			for _, query := range f.queries[:len(panels)] {
+				if !slices.Equal(query["extra_label"], []string{"team=team-a", "namespace=" + want.namespace}) {
+					t.Errorf("got filters %v", query["extra_label"])
+				}
+				text := query.Get("query")
+				if strings.Count(text, "{") != strings.Count(text, `namespace="`+want.namespace+`",pod=~"`+want.pods+`"`)+strings.Count(text, "{5}")+strings.Count(text, "${1}") {
+					t.Errorf("a selector without its namespace and pods: %s", text)
+				}
+				for _, placeholder := range []string{"REQUESTS", "PODS", "WINDOW", "STEP"} {
+					if strings.Contains(text, placeholder) {
+						t.Errorf("%s is not filled in: %s", placeholder, text)
+					}
+				}
+			}
+			for _, query := range f.queries[len(panels):] {
+				if got := query.Get("extra_stream_filters"); got != `{kubernetes.pod_namespace="`+want.namespace+`"}` {
+					t.Errorf("got filter %s", got)
+				}
+			}
+		})
+	}
+}
+
+func TestLinesAreNewestFirstAndShort(t *testing.T) {
+	_, body := newFakeCluster(t).send(testRequest{"GET", "/app/logs?range=1h", "", as("team-a@idm")})
+	var result lines
+	if err := json.Unmarshal([]byte(body), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Lines) != 2 || result.Lines[0].Source != "Pod/shop-1" || result.Lines[1].Source != "shop-1" {
+		t.Fatalf("got %+v", result.Lines)
+	}
+	if got := len(result.Lines[0].Message); got > maxText+len(" …") {
+		t.Errorf("a message of %d bytes", got)
+	}
+	if fields := result.Lines[1].Fields; len(fields) != 1 || fields["status"] != "200" {
+		t.Errorf("got fields %v", fields)
+	}
+}
