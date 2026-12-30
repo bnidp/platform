@@ -1691,6 +1691,290 @@
     "w": 24,
     "h": 8
    }
+  },
+  {
+   "type": "row",
+   "title": "Cost of the team, all environments",
+   "collapsed": false,
+   "panels": [],
+   "id": 23,
+   "gridPos": {
+    "x": 0,
+    "y": 78,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "type": "table",
+   "title": "Per app",
+   "description": "Charged for what a container requests, or uses when that is more, at the prices of components/opencost/prices.json. A month has 730 hours. Every environment and every database counts. The month is what it would cost at the rate of now",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "730 * sum by (app, env) (cost:hourly{team=\"$team\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "730 * sum by (app, env) (cost:hourly{team=\"$team\",resource=\"cpu\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "730 * sum by (app, env) (cost:hourly{team=\"$team\",resource=\"memory\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "730 * sum by (app, env) (cost:hourly{team=\"$team\",resource=\"storage\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "E",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "sum by (app, env) (integrate(cost:hourly{team=\"$team\"}[7d])) / 3600",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "app",
+        "env",
+        "Value #A",
+        "Value #B",
+        "Value #C",
+        "Value #D",
+        "Value #E"
+       ]
+      }
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "app": "App",
+       "env": "Environment",
+       "Value #A": "Per month",
+       "Value #B": "of it CPU",
+       "Value #C": "of it memory",
+       "Value #D": "of it storage",
+       "Value #E": "Last 7 days"
+      },
+      "indexByName": {
+       "app": 0,
+       "env": 1,
+       "Value #A": 2,
+       "Value #B": 3,
+       "Value #C": 4,
+       "Value #D": 5,
+       "Value #E": 6
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Per month"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyEUR"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "of it CPU"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyEUR"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "of it memory"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyEUR"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "of it storage"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyEUR"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Last 7 days"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyEUR"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 24,
+   "gridPos": {
+    "x": 0,
+    "y": 79,
+    "w": 16,
+    "h": 9
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Per month, by app",
+   "description": "Charged for what a container requests, or uses when that is more, at the prices of components/opencost/prices.json. A month has 730 hours",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "730 * sum by (app) (cost:hourly{team=\"$team\"})",
+     "legendFormat": "{{app}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyEUR",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 25,
+   "gridPos": {
+    "x": 16,
+    "y": 79,
+    "w": 8,
+    "h": 9
+   }
   }
  ]
 }

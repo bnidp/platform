@@ -1,0 +1,34 @@
+# What everything costs, in EUR per hour, from what OpenCost says about containers, volumes and prices. A team may not see
+# the price of the node, because that belongs to no team: so the product is made here, with the label `team` of the
+# namespace. docs/contracts.md, Cost.
+groups:
+  - name: cost
+    interval: 60s
+    rules:
+      # By pod first: a container is charged for what it requests, or for what it uses when that is more.
+      - record: cost:pod:hourly
+        expr: |
+          sum by (team, env, namespace, pod, node) (container_cpu_allocation) * on (node) group_left () max by (node) (node_cpu_hourly_cost)
+        labels: {resource: cpu}
+      - record: cost:pod:hourly
+        expr: |
+          sum by (team, env, namespace, pod, node) (container_memory_allocation_bytes) / 2^30 * on (node) group_left () max by (node) (node_ram_hourly_cost)
+        labels: {resource: memory}
+      - record: cost:pod:hourly
+        expr: |
+          sum by (team, env, namespace, pod, persistentvolume) (pod_pvc_allocation) / 2^30 * on (persistentvolume) group_left () max by (persistentvolume) (pv_hourly_cost)
+        labels: {resource: storage}
+      # The app is in the name of the pod: <app>[-pr-<n>]-<hash>-<id>, and <app>-db-<n> for its database.
+      - record: cost:hourly
+        expr: |
+          sum by (team, env, namespace, app, resource) (
+            label_replace(label_replace(cost:pod:hourly{team!=""},
+              "app", "$1", "pod", "(.+?)(-pr-[0-9]+)?-[0-9a-z]+-[0-9a-z]{5}"),
+              "app", "$1", "pod", "(.+?)(-pr-[0-9]+)?-db-[0-9]+")
+          )
+          or sum by (namespace, resource) (cost:pod:hourly{team=""})
+      # The whole node, whoever uses it: what is left is idle.
+      - record: cost:node:hourly
+        expr: |
+          sum by (node) (kube_node_status_capacity{resource="cpu"}) * on (node) max by (node) (node_cpu_hourly_cost)
+          + on (node) sum by (node) (kube_node_status_capacity{resource="memory"}) / 2^30 * on (node) max by (node) (node_ram_hourly_cost)

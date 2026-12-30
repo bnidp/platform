@@ -200,6 +200,17 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
+  name: opencost
+  namespace: flux-system
+spec:
+  path: ./components/opencost
+  dependsOn:
+    # It ends when the store does not answer at its start.
+    - name: victoria-metrics
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
   name: vmauth
   namespace: flux-system
 spec:

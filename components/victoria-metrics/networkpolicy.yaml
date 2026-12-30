@@ -19,6 +19,9 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: vmauth-system
             app.kubernetes.io/name: vmauth
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: opencost-system
+            app.kubernetes.io/name: opencost
         # It holds a team to its own app itself (extensions/kargo/bridge/observe.go).
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: argocd-system

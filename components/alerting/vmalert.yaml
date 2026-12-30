@@ -26,7 +26,7 @@ spec:
         - name: vmalert
           image: ${versions.victoria-metrics.alert}
           args:
-            - -rule=/etc/vmalert/rules.yaml
+            - -rule=/etc/vmalert/*.yaml
             - -evaluationInterval=30s
             - -datasource.url=http://victoria-metrics.victoria-metrics-system.svc:8428
             - -remoteWrite.url=http://victoria-metrics.victoria-metrics-system.svc:8428

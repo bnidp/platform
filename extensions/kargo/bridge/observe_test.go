@@ -99,10 +99,10 @@ func TestQueriesStayInTheNamespace(t *testing.T) {
 					t.Errorf("got filters %v", query["extra_label"])
 				}
 				text := query.Get("query")
-				if strings.Count(text, "{") != strings.Count(text, `namespace="`+want.namespace+`",pod=~"`+want.pods+`"`)+strings.Count(text, "{5}")+strings.Count(text, "${1}") {
+				if strings.Count(text, "{") != strings.Count(text, `namespace="`+want.namespace+`",pod=~"`+want.pods)+strings.Count(text, "{5}")+strings.Count(text, "${1}") {
 					t.Errorf("a selector without its namespace and pods: %s", text)
 				}
-				for _, placeholder := range []string{"REQUESTS", "PODS", "WINDOW", "STEP"} {
+				for _, placeholder := range []string{"REQUESTS", "PODS", "WINDOW", "STEP", "COST"} {
 					if strings.Contains(text, placeholder) {
 						t.Errorf("%s is not filled in: %s", placeholder, text)
 					}

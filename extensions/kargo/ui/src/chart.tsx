@@ -15,6 +15,8 @@ export function valueText(unit: string, value: number): string {
             return `${decimal.format(value)} %`;
         case 'seconds':
             return value < 1 ? `${decimal.format(value * 1000)} ms` : `${decimal.format(value)} s`;
+        case 'EUR per month':
+            return `€${value.toFixed(2)}`;
         case 'per second':
             return `${decimal.format(value)}/s`;
         default:
@@ -34,7 +36,7 @@ function ceiling(unit: string, highest: number): number {
 }
 
 // A status keeps its colour, whichever others there are. What a pod asked for is a line to compare with, not data.
-const TONES: Partial<Record<string, string>> = {'2xx': '1', '3xx': '3', '4xx': '4', '5xx': 'bad', used: '1', requested: 'limit', limit: 'limit', '50 %': '1', '95 %': '2', '99 %': '3'};
+const TONES: Partial<Record<string, string>> = {'2xx': '1', '3xx': '3', '4xx': '4', '5xx': 'bad', used: '1', requested: 'limit', limit: 'limit', '50 %': '1', '95 %': '2', '99 %': '3', cpu: '1', memory: '2', storage: '3'};
 
 function toneOf(series: Series): string {
     return `kargo-ui__series--${TONES[series.name] ?? '1'}`;

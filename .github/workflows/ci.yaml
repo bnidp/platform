@@ -99,7 +99,7 @@ jobs:
           docker run --rm --volume "$RUNNER_TEMP/stage/components/vmauth:/etc/check:ro" "$(image victoria-metrics.auth)" \
             -auth.config=/etc/check/auth.yaml -dryRun
           docker run --rm --volume "$RUNNER_TEMP/stage/components/alerting:/etc/check:ro" "$(image victoria-metrics.alert)" \
-            -rule=/etc/check/rules.yaml -dryRun
+            -rule=/etc/check/rules.yaml -rule=/etc/check/cost.yaml -dryRun
           docker run --rm --volume "$RUNNER_TEMP/stage/components/alerting:/etc/check:ro" --entrypoint amtool "$(image alertmanager.server)" \
             check-config /etc/check/receivers.yaml
       - name: Check that every alert has its section in the runbook

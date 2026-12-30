@@ -2314,6 +2314,283 @@
     "w": 24,
     "h": 8
    }
+  },
+  {
+   "type": "row",
+   "title": "Cost",
+   "collapsed": false,
+   "panels": [],
+   "id": 39,
+   "gridPos": {
+    "x": 0,
+    "y": 95,
+    "w": 24,
+    "h": 1
+   }
+  },
+  {
+   "type": "table",
+   "title": "Per team",
+   "description": "The node costs the same whoever uses it: idle is what nobody asked for. Charged for what a container requests, or uses when that is more, at the prices of components/opencost/prices.json. A month has 730 hours. The month is what it would cost at the rate of now",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "730 * sum by (team) (union(cost:hourly{team!=\"\"}, label_set(cost:hourly{team=\"\",resource!=\"storage\"}, \"team\", \"the platform\"), label_set(sum(cost:node:hourly) - sum(cost:hourly{resource!=\"storage\"}), \"team\", \"idle\")))",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "sum by (team) (integrate(cost:hourly{team!=\"\"}[7d])) / 3600 or label_set(sum(integrate(cost:hourly{team=\"\",resource!=\"storage\"}[7d])) / 3600, \"team\", \"the platform\")",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "team",
+        "Value #A",
+        "Value #B"
+       ]
+      }
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "team": "Team",
+       "Value #A": "Per month",
+       "Value #B": "Last 7 days"
+      },
+      "indexByName": {
+       "team": 0,
+       "Value #A": 1,
+       "Value #B": 2
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Per month"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyEUR"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Last 7 days"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyEUR"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 40,
+   "gridPos": {
+    "x": 0,
+    "y": 96,
+    "w": 8,
+    "h": 9
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Per month, by team",
+   "description": "Charged for what a container requests, or uses when that is more, at the prices of components/opencost/prices.json. A month has 730 hours",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "730 * sum by (team) (union(cost:hourly{team!=\"\"}, label_set(cost:hourly{team=\"\",resource!=\"storage\"}, \"team\", \"the platform\"), label_set(sum(cost:node:hourly) - sum(cost:hourly{resource!=\"storage\"}), \"team\", \"idle\")))",
+     "legendFormat": "{{team}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyEUR",
+     "min": 0,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 41,
+   "gridPos": {
+    "x": 8,
+    "y": 96,
+    "w": 8,
+    "h": 9
+   }
+  },
+  {
+   "type": "table",
+   "title": "Per namespace of the platform",
+   "description": "Charged for what a container requests, or uses when that is more, at the prices of components/opencost/prices.json. A month has 730 hours. The month is what it would cost at the rate of now",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "730 * sum by (namespace) (cost:hourly{team=\"\"})",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "merge",
+     "options": {}
+    },
+    {
+     "id": "filterFieldsByName",
+     "options": {
+      "include": {
+       "names": [
+        "namespace",
+        "Value"
+       ]
+      }
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "renameByName": {
+       "namespace": "Namespace",
+       "Value": "Per month"
+      },
+      "indexByName": {
+       "namespace": 0,
+       "Value": 1
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Per month"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyEUR"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 42,
+   "gridPos": {
+    "x": 16,
+    "y": 96,
+    "w": 8,
+    "h": 9
+   }
   }
  ]
 }
