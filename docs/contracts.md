@@ -474,7 +474,8 @@ It is one pod of 60 MiB, up to 512 MiB while it scans, which is also the limit f
 and nothing else, no Secret in particular, so an image that needs a login cannot be scanned: here none does. The results
 are metrics. ~~The operator of Trivy~~: 11 more kinds, a report per workload in etcd, a Job per scan.
 
-Its two databases take 3.5 GB on the disk of the node; with an `emptyDir` a new pod fetches them again. Two tools do not
+Its two databases take 3.5 GB on the disk of the node, and up to 7 GB while new ones arrive: some 100 MB every day, 1 GB for
+Java every few days. A new pod fetches them again, and has every result after about ten minutes. Two tools do not
 always agree about severity or fix: they use different sources. Neither says whether an app uses the broken code.
 
 ## Canary

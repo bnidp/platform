@@ -11,6 +11,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import ssl
 import subprocess
 import threading
@@ -29,6 +30,7 @@ SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM")
 # Every one is a time series, and an image can bring as many as it likes. The counts are always complete.
 MAX_LISTED = 50
 CACHE = Path("/cache")
+TEMPORARY = Path(os.environ["TMPDIR"])
 RESULTS = CACHE / "results"
 ACCOUNT = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 TRIVY = [
@@ -131,6 +133,9 @@ def scan(reference: str) -> None:
     # As failed first: a scan that takes the container down with it is not started again at once, and for ever.
     known = {key: before[key] for key in ("scanned", "counts", "fixable")} if before else {"scanned": 0, "counts": [], "fixable": []}
     write_result(reference, {**known, "tried": time.time(), "failed": True})
+    # What a scan that was killed has left.
+    shutil.rmtree(TEMPORARY, ignore_errors=True)
+    TEMPORARY.mkdir()
     done = subprocess.run([*TRIVY, reference], capture_output=True, text=True, timeout=SCAN_TIMEOUT + 60, check=False)
     if done.returncode != 0:
         print(f"{reference}: not scanned: {done.stderr.strip()[-1000:]}", flush=True)
@@ -207,7 +212,6 @@ def serve(scanner: Scanner) -> None:
 
 def main() -> None:
     RESULTS.mkdir(exist_ok=True)
-    Path(os.environ["TMPDIR"]).mkdir(exist_ok=True)
     scanner = Scanner()
     threading.Thread(target=serve, args=(scanner,), daemon=True).start()
     while True:
