@@ -3,8 +3,9 @@
 | What | How | How often | Kept |
 |---|---|---|---|
 | Databases of prod, and of staging where a team sets `backup: true` | Barman Cloud plugin of CloudNativePG: base backup and every change since (WAL) | changes: at the latest every 5 minutes. Base: daily from 01:00 UTC, and at once for a new database | every point of the last 14 days |
+| The database of Grafana: who is signed in, and what is saved there | the same | the same | the same |
 | OpenBao | copy of its volume while it is stopped: its PebbleDB storage has no online backup | daily from 01:00 UTC, about 10 seconds without OpenBao | 14 days, at least 7 copies |
-| Kanidm: people, passwords, groups | the same, about 10 seconds without sign-in | the same | the same |
+| Kanidm: people, passwords, groups | like OpenBao, about 10 seconds without sign-in | like OpenBao | like OpenBao |
 
 `mise run lab:down` backs all of it up once more and does not delete the cluster when that fails. If the cluster is
 lost without it, the last 5 minutes of a database and the last day of OpenBao and Kanidm are gone.
@@ -17,6 +18,10 @@ lost without it, the last 5 minutes of a database and the last day of OpenBao an
   storage has a copy that they cannot read.
 - **A database** that is made while the storage has an archive of its name starts from the end of the last one.
   Admission sees to that (`policies/databases.yaml`), so git says nothing about it.
+
+- **Grafana** starts again and again until its database is there, about a minute. What it encrypts there it encrypts with a key
+  that the keeper derives from `encryption.key` (`data-key` in Secret `backup-storage`), so the database of before can be read. Even
+  who was signed in still is.
 
 An empty database never replaces one with data unnoticed:
 
@@ -41,6 +46,8 @@ mise run db:copy notes-prod/notes-api 2026-12-30T14:05:00Z
 # in place: the app is down for about a minute, then runs with the data of that time
 mise run db:restore notes-prod/notes-api 2026-12-30T14:05:00Z
 ```
+
+The database of Grafana is `grafana-system/grafana`. In place, nobody can look at dashboards for a few minutes.
 
 `db:copy` prints how to look into the copy and how to delete it. `db:restore` prints the time that undoes it.
 

@@ -1,0 +1,25 @@
+# What the backup keeper and the plugin of the operator may do here, the same as in the namespace of a team. The keeper
+# has to prepare an archive before admission accepts the database.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backup-keeper-tenant
+  namespace: grafana-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: backup-keeper-tenant
+subjects:
+  - {kind: ServiceAccount, name: keeper, namespace: backup-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: barman-cloud-tenant
+  namespace: grafana-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: barman-cloud-tenant
+subjects:
+  - {kind: ServiceAccount, name: barman-cloud, namespace: cloudnative-pg-system}

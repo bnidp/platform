@@ -4,8 +4,8 @@
 
 # parse_database <namespace>/<app> <time>: sets namespace, database and target.
 parse_database() {
-  [[ $# -eq 2 && "$1" =~ ^[a-z][a-z0-9-]*-(prod|staging)/[a-z][a-z0-9-]*$ ]] ||
-    die "want <team>-prod/<app> or <team>-staging/<app>, and a time"
+  [[ $# -eq 2 && "$1" =~ ^([a-z][a-z0-9-]*-(prod|staging)/[a-z][a-z0-9-]*|grafana-system/grafana)$ ]] ||
+    die "want <team>-prod/<app>, <team>-staging/<app> or grafana-system/grafana, and a time"
   [[ "$2" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] ||
     die "'$2' is not a time in UTC like 2026-12-30T14:05:00Z"
   [[ ! "$2" > "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]] || die "$2 is in the future"
@@ -53,5 +53,5 @@ wait_healthy() {
     esac
     sleep 5
   done
-  die "$1/$2 is not healthy after 10 minutes: ${phase:-Argo CD did not make it}"
+  die "$1/$2 is not healthy after 10 minutes: ${phase:-nothing made it}"
 }

@@ -5,3 +5,6 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: restricted
     platform.bnidp.io/idm-client: "true"
+  annotations:
+    # The database of Grafana is in it. Whatever moves in git, Flux does not delete it.
+    kustomize.toolkit.fluxcd.io/prune: disabled

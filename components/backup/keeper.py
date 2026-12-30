@@ -1,7 +1,7 @@
 """Keeps the backup storage and the cluster in step, once every INTERVAL seconds.
 
 For every namespace with something to back up: a bucket, a user that reaches only this bucket, and the
-Secret backup-storage. For every database: where its next archive goes, whether it starts from an older
+Secret backup-storage, for a database of the platform also with the key its application encrypts with. For every database: where its next archive goes, whether it starts from an older
 one, and a base backup a day. For OpenBao and Kanidm: a restart a day, because they are copied while they
 do not run (snapshot.py). What is wrong goes to ConfigMap backup-system/status and to /metrics.
 
@@ -124,7 +124,7 @@ class Storage:
         self.complete: dict[str, datetime] = {}
 
     def encryption_key(self, bucket: str) -> bytes:
-        """The key of a bucket. It is derived, so it is the same after the cluster is gone."""
+        """The key of a bucket, or of something else. It is derived, so it is the same after the cluster is gone."""
         return hmac.digest(setting("encryption-master").encode(), bucket.encode(), hashlib.sha256)
 
     def ensure_user(self, bucket: str, may_delete: bool) -> None:
@@ -220,7 +220,7 @@ class Keeper:
         self.finished = 0.0
         self.users: set[str] = set()
 
-    def ensure_access(self, namespace: str, may_delete: bool) -> None:
+    def ensure_access(self, namespace: str, may_delete: bool, more: dict[str, str]) -> None:
         if namespace not in self.users:
             self.storage.ensure_user(namespace, may_delete)
             self.users.add(namespace)
@@ -236,7 +236,7 @@ class Keeper:
                 "ACCESS_KEY_ID": access, "ACCESS_SECRET_KEY": key, "ca.crt": setting("ca.crt"),
                 "encryption-key": base64.b64encode(self.storage.encryption_key(namespace)).decode(),
                 "bucket": namespace, "endpoint": setting("endpoint"), "region": setting("region"),
-            },
+            } | more,
         })
         print(f"{namespace}: new credentials for its bucket", flush=True)
 
@@ -377,7 +377,7 @@ class Keeper:
     def tenant(self, namespace: Object) -> None:
         name = namespace["metadata"]["name"]
         env = namespace["metadata"]["labels"]["platform.bnidp.io/env"]
-        self.ensure_access(name, True)
+        self.ensure_access(name, True, {})
         if self.kubernetes.find(BARMAN) is None:
             return
         clusters = {c["metadata"]["name"]: c for c in self.kubernetes.items(f"{CNPG}/namespaces/{name}/clusters")}
@@ -390,10 +390,19 @@ class Keeper:
             if database.removesuffix("-db") not in apps.split(",") and database not in clusters:
                 self.guard(f"{name}/{database}", self.remove_unused, name, store)
 
+    def platform_database(self, namespace: str, name: str) -> None:
+        # The key its application encrypts with, always the same: what comes back from a backup must be readable.
+        data_key = self.storage.encryption_key(f"{namespace}/data-key").hex()
+        self.ensure_access(namespace, True, {"data-key": data_key})
+        if self.kubernetes.find(BARMAN) is None:
+            return
+        clusters = {c["metadata"]["name"]: c for c in self.kubernetes.items(f"{CNPG}/namespaces/{namespace}/clusters")}
+        self.database(namespace, "prod", name, clusters.get(name))
+
     # --- OpenBao and Kanidm
 
     def server(self, namespace: str, pod: str) -> None:
-        self.ensure_access(namespace, False)
+        self.ensure_access(namespace, False, {})
         snapshots = sorted(self.storage.objects(namespace, "snapshots/"), key=lambda s: s["Key"])
         old = [s for s in snapshots[:-KEEP_SNAPSHOTS] if s["LastModified"] < now() - RETENTION]
         self.storage.delete(namespace, old)
@@ -426,6 +435,8 @@ class Keeper:
         self.storage.s3.list_buckets()
         for server in filter(None, os.environ["SERVERS"].split(",")):
             self.guard(server.split("/")[0], self.server, *server.split("/"))
+        for database in filter(None, os.environ["DATABASES"].split(",")):
+            self.guard(database, self.platform_database, *database.split("/"))
         selector = urllib.request.quote(os.environ["TENANTS"])
         for namespace in self.kubernetes.items(f"/api/v1/namespaces?labelSelector={selector}"):
             self.guard(namespace["metadata"]["name"], self.tenant, namespace)

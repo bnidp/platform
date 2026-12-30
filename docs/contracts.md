@@ -273,7 +273,8 @@ them (`kubectl -n <team>-prod delete cluster.postgresql.cnpg.io <app>-db`); its 
 from them. In staging the database goes with the
 setting. Removing a **team** from the catalog deletes its namespaces, and with them every database of the team; the backups stay.
 
-The operator and its backup plugin have rights in the namespaces of teams only, which `platform:pack` lists from the catalog.
+The operator and its backup plugin have rights in the namespaces of teams, which `platform:pack` lists from the catalog, and in that of
+Grafana, whose own database is made and backed up in the same way.
 
 ### Calls
 
@@ -373,7 +374,8 @@ what runs next to what this checkout wants.
 
 **kind and SeaweedFS** do not run in the cluster. `lab:up` moves SeaweedFS; a new node image needs `lab:down` first.
 
-**PostgreSQL** is also in `charts/app`, which Argo CD renders from git; CI compares the two. Databases go on
+**PostgreSQL** is also in `charts/app`, which Argo CD renders from git; CI compares the two. The database of Grafana has the new image
+at once, and restarts. Databases go on
 running the image of before until their environment has the new chart, so admission must accept both:
 
 1. In one pull request change `postgresql.image` and `charts/app`, keep the old line as `postgresql.previous`, and
@@ -465,6 +467,11 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 
 In Argo CD the tab `Metrics & Logs` shows the same for one app, or for one of its resources. It does not go through vmauth: its backend knows the
 person from Argo CD, and [adds the filters itself](kargo-ui.md#security).
+
+**What Grafana keeps** (people, sessions, what is saved there) is in a PostgreSQL of its own, `grafana-db`, with a
+[backup](backup.md). A new pod of Grafana signs nobody out, and takes over before the old one stops. It is not a cache: nothing about
+metrics or logs is in it, and Grafana needs none. What it caches for itself, a few entries, is in the same database; Redis would only be worth its memory
+with several replicas. Two replicas are possible now, and one is enough here.
 
 The stores have no login of their own. Whoever reaches their port reads everything and can delete it, so their
 network policies name each caller.
