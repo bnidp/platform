@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,6 +28,8 @@ const (
 	queryTimeout = 10 * time.Second
 	// The answer to a fixed query has at most a handful of series with 170 points each.
 	maxMetrics = 4 << 20
+	// components/vmauth has the same number.
+	maxQueriesPerTeam = 4
 )
 
 // workload is what an Application deploys, as metrics and logs know it.
@@ -170,49 +173,76 @@ type stores struct {
 	metricsURL string
 	logsURL    string
 	client     *http.Client
+	turns      *turns
+}
+
+// turns lets each team have a few queries at a time, as vmauth does for Grafana: the stores work on a few, and one team
+// must not take all of them.
+type turns struct {
+	mutex sync.Mutex
+	teams map[string]chan struct{}
+}
+
+var busy = problem{http.StatusTooManyRequests, "busy", "Your team asks for too much at once. Try again in a moment."}
+
+// take waits for a turn of the team, and returns how to give it back.
+func (t *turns) take(ctx context.Context, team string) (func(), error) {
+	t.mutex.Lock()
+	places, found := t.teams[team]
+	if !found {
+		places = make(chan struct{}, maxQueriesPerTeam)
+		t.teams[team] = places
+	}
+	t.mutex.Unlock()
+	select {
+	case places <- struct{}{}:
+		return func() { <-places }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("wait for a turn of team %s: %w", team, ctx.Err())
+	case <-time.After(queryTimeout):
+		return nil, errors.Join(busy, fmt.Errorf("no turn for team %s in %s", team, queryTimeout))
+	}
 }
 
 func newStores(metricsURL, logsURL string) stores {
-	return stores{metricsURL: metricsURL, logsURL: logsURL, client: &http.Client{
+	return stores{metricsURL: metricsURL, logsURL: logsURL, turns: &turns{teams: map[string]chan struct{}{}}, client: &http.Client{
 		Timeout:       queryTimeout + 2*time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
 
-func (s stores) query(ctx context.Context, base, path string, arguments url.Values) (*http.Response, error) {
+// query asks a store for a team, and hands the answer to read.
+func (s stores) query(ctx context.Context, team, base, path string, arguments url.Values, read func(io.Reader) error) error {
+	giveBack, err := s.turns.take(ctx, team)
+	if err != nil {
+		return err
+	}
+	defer giveBack()
 	arguments.Set("timeout", strconv.Itoa(int(queryTimeout.Seconds()))+"s")
 	target, err := url.JoinPath(base, path)
 	if err != nil {
-		return nil, fmt.Errorf("build the URL of %s%s: %w", base, path, err)
+		return fmt.Errorf("build the URL of %s%s: %w", base, path, err)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target+"?"+arguments.Encode(), nil)
 	if err != nil {
-		return nil, fmt.Errorf("build the request to %s: %w", target, err)
+		return fmt.Errorf("build the request to %s: %w", target, err)
 	}
 	response, err := s.client.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("query %s: %w", target, err)
+		return fmt.Errorf("query %s: %w", target, err)
 	}
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		body, err := io.ReadAll(io.LimitReader(response.Body, 2048))
-		return nil, errors.Join(fmt.Errorf("query %s?%s: status %d: %s", target, arguments.Encode(), response.StatusCode, body), err, response.Body.Close())
+		return errors.Join(fmt.Errorf("query %s?%s: status %d: %s", target, arguments.Encode(), response.StatusCode, body), err)
 	}
-	return response, nil
+	if err := read(response.Body); err != nil {
+		return fmt.Errorf("read the answer to %s: %w", arguments.Get("query"), err)
+	}
+	return nil
 }
 
 func (s stores) measure(ctx context.Context, w workload, query string, start, end time.Time, step time.Duration) ([]series, error) {
-	response, err := s.query(ctx, s.metricsURL, "/api/v1/query_range", url.Values{
-		"query": {query},
-		"start": {strconv.FormatInt(start.Unix(), 10)},
-		"end":   {strconv.FormatInt(end.Unix(), 10)},
-		"step":  {strconv.Itoa(int(step.Seconds()))},
-		// The second barrier: the store adds these to every selector, whatever the query says.
-		"extra_label": {"team=" + w.team, "namespace=" + w.namespace},
-	})
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = response.Body.Close() }()
 	var answer struct {
 		Data struct {
 			Result []struct {
@@ -221,8 +251,16 @@ func (s stores) measure(ctx context.Context, w workload, query string, start, en
 			} `json:"result"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, maxMetrics)).Decode(&answer); err != nil {
-		return nil, fmt.Errorf("read the answer to %s: %w", query, err)
+	err := s.query(ctx, w.team, s.metricsURL, "/api/v1/query_range", url.Values{
+		"query": {query},
+		"start": {strconv.FormatInt(start.Unix(), 10)},
+		"end":   {strconv.FormatInt(end.Unix(), 10)},
+		"step":  {strconv.Itoa(int(step.Seconds()))},
+		// The second barrier: the store adds these to every selector, whatever the query says.
+		"extra_label": {"team=" + w.team, "namespace=" + w.namespace},
+	}, func(body io.Reader) error { return json.NewDecoder(io.LimitReader(body, maxMetrics)).Decode(&answer) })
+	if err != nil {
+		return nil, err
 	}
 	result := make([]series, 0, len(answer.Data.Result))
 	for _, found := range answer.Data.Result {
@@ -287,7 +325,8 @@ func lineOf(record map[string]string) line {
 }
 
 func (s stores) read(ctx context.Context, w workload, query string, start, end time.Time) (lines, error) {
-	response, err := s.query(ctx, s.logsURL, "/select/logsql/query", url.Values{
+	result := lines{Lines: []line{}, Limit: maxLines}
+	err := s.query(ctx, w.team, s.logsURL, "/select/logsql/query", url.Values{
 		"query": {query},
 		"start": {start.UTC().Format(time.RFC3339)},
 		"end":   {end.UTC().Format(time.RFC3339)},
@@ -295,22 +334,19 @@ func (s stores) read(ctx context.Context, w workload, query string, start, end t
 		"limit": {strconv.Itoa(maxLines)},
 		// The second barrier, as for metrics.
 		"extra_stream_filters": {fmt.Sprintf(`{kubernetes.pod_namespace=%q}`, w.namespace)},
+	}, func(body io.Reader) error {
+		for decoder := json.NewDecoder(body); ; {
+			var record map[string]string
+			if err := decoder.Decode(&record); errors.Is(err, io.EOF) {
+				return nil
+			} else if err != nil {
+				return err
+			}
+			result.Lines = append(result.Lines, lineOf(record))
+		}
 	})
 	if err != nil {
 		return lines{}, err
-	}
-	defer func() { _ = response.Body.Close() }()
-	result := lines{Lines: []line{}, Limit: maxLines}
-	for decoder := json.NewDecoder(response.Body); ; {
-		var record map[string]string
-		err := decoder.Decode(&record)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return lines{}, fmt.Errorf("read the answer to %s: %w", query, err)
-		}
-		result.Lines = append(result.Lines, lineOf(record))
 	}
 	slices.SortStableFunc(result.Lines, func(a, b line) int { return cmp.Compare(b.Time, a.Time) })
 	return result, nil
@@ -342,7 +378,7 @@ func (h handler) appMetrics(r *http.Request, c caller, p project) (any, error) {
 	for _, panel := range panels {
 		found, err := h.stores.measure(r.Context(), w, panel.fill(w, chosen.step), start, end, chosen.step)
 		if err != nil {
-			return nil, errors.Join(problem{http.StatusBadGateway, "metrics-unavailable", "The metrics are not available. Try again in a moment."}, err)
+			return nil, errors.Join(err, problem{http.StatusBadGateway, "metrics-unavailable", "The metrics are not available. Try again in a moment."})
 		}
 		result.Charts = append(result.Charts, chart{ID: panel.id, Title: panel.title, Unit: panel.unit, Series: found})
 	}
@@ -372,7 +408,7 @@ func (h handler) lines(r *http.Request, c caller, p project, query func(workload
 	end := time.Now()
 	found, err := h.stores.read(r.Context(), w, query(w), end.Add(-chosen.length), end)
 	if err != nil {
-		return nil, errors.Join(problem{http.StatusBadGateway, "logs-unavailable", "The logs are not available. Try again in a moment."}, err)
+		return nil, errors.Join(err, problem{http.StatusBadGateway, "logs-unavailable", "The logs are not available. Try again in a moment."})
 	}
 	slog.Info("logs read", "user", c.user, "project", c.project, "application", c.application, "path", r.URL.Path)
 	return found, nil

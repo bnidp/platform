@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -126,4 +127,23 @@ func TestLinesAreNewestFirstAndShort(t *testing.T) {
 	if fields := result.Lines[1].Fields; len(fields) != 1 || fields["status"] != "200" {
 		t.Errorf("got fields %v", fields)
 	}
+}
+
+func TestATeamTakesOnlyItsTurns(t *testing.T) {
+	waiting := &turns{teams: map[string]chan struct{}{}}
+	for range maxQueriesPerTeam {
+		if _, err := waiting.take(t.Context(), "team-a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := waiting.take(gone, "team-a"); err == nil {
+		t.Error("one more than its turns")
+	}
+	giveBack, err := waiting.take(t.Context(), "team-b")
+	if err != nil {
+		t.Fatalf("the other team has to wait: %v", err)
+	}
+	giveBack()
 }

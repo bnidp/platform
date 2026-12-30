@@ -49,6 +49,7 @@ users, so what the bridge asks decides what is seen:
   else in it is refused, not cleaned.
 - The filter of the namespace is in every selector, and a second time as `extra_label` and `extra_stream_filters`,
   which the stores put on every part of a query.
+- A team has 4 queries at a time, the number of `components/vmauth`; more wait for 10 seconds.
 - The answer has at most 200 lines, each cut at 2000 characters, and the page shows them as text.
 - Every look is logged with the person. An event has no label of the app, so the events of an app whose name
   continues that of another one (`shop`, `shop-api`) show in both; they are of the same team.
