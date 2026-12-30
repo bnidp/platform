@@ -21,6 +21,10 @@ const (
 	// same name.
 	orderAgain = 3 * time.Minute
 	slowAfter  = 30 * time.Minute
+
+	// outdated finds these two again on the ticket.
+	planTitle    = "The platform team has to approve this:"
+	approvedText = "Approved. The change is on its way."
 )
 
 // engine takes one ticket one step further, as often as it is called. Every step may be repeated: what it did is
@@ -200,7 +204,7 @@ func (v *visit) accept(ctx context.Context, p pending) error {
 		}
 		return v.start(ctx, p)
 	}
-	blocks := []jira.Node{jira.Paragraph(jira.Text("The platform team has to approve this:")), jira.Code(planLines(p.Request))}
+	blocks := []jira.Node{jira.Paragraph(jira.Text(planTitle)), jira.Code(planLines(p.Request))}
 	for _, member := range accounts(p.Request) {
 		blocks = append(blocks, jira.Paragraph(jira.Mention(member.JiraAccount), jira.Text(" signs in as "+member.Name+" and gets the link for it.")))
 	}
@@ -361,6 +365,9 @@ func (v *visit) decide(ctx context.Context, c comment, approved bool) error {
 	if c.number <= p.Plan {
 		return v.answer(ctx, c, "The request has changed since. Please look at it again, and then approve or reject it once more.")
 	}
+	if v.outdated(*p) {
+		return v.accept(ctx, *p)
+	}
 	if !approved {
 		v.state.Phase, v.state.Pending = phaseRejected, nil
 		v.metrics.outcome(string(p.Request.Action), "rejected")
@@ -386,10 +393,28 @@ func (v *visit) decide(ctx context.Context, c comment, approved bool) error {
 		return err
 	}
 	p.Approval = request.ByPlatformTeam
-	if err := v.answer(ctx, c, "Approved. The change is on its way."); err != nil {
+	if err := v.answer(ctx, c, approvedText); err != nil {
 		return err
 	}
 	return v.start(ctx, *p)
+}
+
+// outdated tells whether the ticket went on after this request was shown: another one was shown, or this one was
+// approved and more was said since. The signature of a state does not say that it is the last one, and whoever may
+// edit the ticket can put an old one back. What the service said, they can neither change nor delete.
+func (v *visit) outdated(p pending) bool {
+	approved := false
+	for _, c := range v.ticket.comments {
+		if c.Author.AccountID != v.tickets.self || c.number <= p.Plan {
+			continue
+		}
+		lines, err := jira.Lines(c.Body)
+		if approved || err != nil || slices.Contains(lines, planTitle) {
+			return true
+		}
+		approved = slices.Contains(lines, approvedText)
+	}
+	return false
 }
 
 // progress follows the order through GitHub and the cluster.

@@ -131,6 +131,54 @@ func TestApprovalIsForWhatWasShown(t *testing.T) {
 	}
 }
 
+func TestOldStateIsPutBack(t *testing.T) {
+	t.Run("to move an approval to another request", func(t *testing.T) {
+		w := newWorld(t)
+		ticket := w.open(dave, typeNewTeam, teamForm())
+		ticket.form.Team = "harmful"
+		w.step(ticket)
+		kept := ticket.property
+		ticket.form.Team = "harmless"
+		w.step(ticket)
+		w.write(ticket, approver, "/approve")
+		ticket.property, ticket.form.Team = kept, "harmful"
+		w.step(ticket)
+		w.want(ticket, jira.StatusWaiting, 0, "team harmful")
+		w.step(ticket)
+		w.want(ticket, jira.StatusWaiting, 0, "team harmful")
+		w.write(ticket, approver, "/approve")
+		w.step(ticket)
+		w.want(ticket, jira.StatusProgress, 1, "Approved")
+	})
+	t.Run("to carry out an approved request again", func(t *testing.T) {
+		w := newWorld(t)
+		w.ready = true
+		ticket := w.open(dave, typeAddApp, appForm("payments", "refunds"))
+		w.step(ticket)
+		kept := ticket.property
+		w.write(ticket, approver, "/approve")
+		w.step(ticket)
+		w.step(ticket)
+		w.want(ticket, jira.StatusDone, 1, "Done")
+		w.catalog[0].Apps = w.catalog[0].Apps[:1] // the platform team removed it later
+		w.runs = nil
+		ticket.property = kept
+		w.step(ticket)
+		w.want(ticket, jira.StatusWaiting, 1, "+ app refunds")
+	})
+	t.Run("not when the pod stopped right after the approval", func(t *testing.T) {
+		w := newWorld(t)
+		ticket := w.open(dave, typeNewTeam, teamForm())
+		w.step(ticket)
+		kept := ticket.property
+		w.write(ticket, approver, "/approve")
+		w.comment(ticket, bot, jira.Document(jira.Paragraph(jira.Text("Approved. The change is on its way."))))
+		ticket.property = kept
+		w.step(ticket)
+		w.want(ticket, jira.StatusProgress, 1, "Approved")
+	})
+}
+
 func TestEditedAndForged(t *testing.T) {
 	t.Run("a comment that somebody else edited", func(t *testing.T) {
 		w := newWorld(t)
