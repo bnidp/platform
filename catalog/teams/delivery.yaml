@@ -5,3 +5,4 @@ members:
 quota: {cpu: "2", memory: 4Gi, pods: 30}
 apps:
   - {name: notifier, repository: demo-apps, path: apps/notifier}
+  - {name: shipping, repository: demo-apps, path: apps/shipping}
