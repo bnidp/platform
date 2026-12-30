@@ -82,7 +82,7 @@ proves it, not that a team cannot undo it.
 | Base images by digest, moved by a bot | template | Containerfile, Renovate preset | |
 | Quota and default limits per namespace | platform | `charts/team` | |
 | Progressive delivery, abort by metrics | platform | [Canary](contracts.md#canary) | an idle canary passes untested |
-| Pods start quickly | platform | | the signature check takes 10 s per container, every time; with three containers it reaches its limit of 30 s and pods are refused |
+| Pods start quickly | platform | the signature check asks the newest signer first; measured: 0.2 s when it has checked a matching image before | a signer that does not match costs 5 s per container, every time; at 30 s pods are refused |
 | Backups | platform | [backup.md](backup.md) | see there |
 
 `terminationGracePeriodSeconds` can be set, and nothing in the chart compares it with the app's delay and timeout;
