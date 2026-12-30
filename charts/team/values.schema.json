@@ -24,7 +24,8 @@
         "properties": {
           "name": {"type": "string", "pattern": "^[a-z][a-z0-9]{1,30}$", "description": "person name must match ^[a-z][a-z0-9]{1,30}$"},
           "displayName": {"type": "string", "minLength": 1},
-          "github": {"type": "string", "pattern": "^[a-zA-Z0-9](-?[a-zA-Z0-9]){0,38}$", "description": "GitHub login; without it the person is in no GitHub team"}
+          "github": {"type": "string", "pattern": "^[a-zA-Z0-9](-?[a-zA-Z0-9]){0,38}$", "description": "GitHub login; without it the person is in no GitHub team"},
+          "jira": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9:_-]{9,127}$", "description": "Atlassian account ID; without it the person can ask for nothing in Jira as a member"}
         }
       }
     },

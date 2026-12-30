@@ -1,0 +1,139 @@
+name: Catalog
+run-name: ${{ inputs.issue }} ${{ inputs.id }}
+
+# An order of the Jira service (extensions/jira) becomes a merged change of catalog/teams. The service has a token
+# that can start this workflow and write nothing. What it sends counts only with the signature of its own key, and
+# only when the code of this checkout finds the request valid again: docs/jira.md.
+#
+# The service finds the run by its name, and tells the ticket which step failed: keep the names of the steps.
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue: {description: Key of the Jira issue, required: true, type: string}
+      id: {description: Identifier of the order, required: true, type: string}
+      order: {description: The order as base64 of JSON, required: true, type: string}
+      signature: {description: Its Ed25519 signature, required: true, type: string}
+
+permissions: {}
+
+concurrency:
+  group: catalog-${{ inputs.issue }}
+  cancel-in-progress: false
+
+jobs:
+  change:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # push the branch, merge
+      pull-requests: write # open the pull request
+      actions: write # start CI on the branch, and the release after the merge
+      statuses: write # report the result of CI
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          version: 2026.12.21
+          install_args: --locked
+          cache: false
+
+      - name: Open the order
+        id: order
+        run: |
+          set -euo pipefail
+          (cd extensions/jira && mise install --locked)
+          mise-tasks/catalog/change > "$RUNNER_TEMP/order"
+          # The name of the run is how the service finds it: it must not lie.
+          [[ "$(mise x -- jq --raw-output '"\(.issue) \(.id)"' "$RUNNER_TEMP/order")" == "$ISSUE $ID" ]] ||
+            { echo "::error::the run is not named after its order"; exit 1; }
+          # Matched by the code that opened the order: no line can be added here.
+          mise x -- jq --raw-output '"issue=\(.issue)", "action=\(.request.action)", "team=\(.request.team)", "approval=\(.approval)",
+            "branch=jira/\(.issue | ascii_downcase)-\(.id)"' "$RUNNER_TEMP/order" >> "$GITHUB_OUTPUT"
+        env:
+          ISSUE: ${{ inputs.issue }}
+          ID: ${{ inputs.id }}
+          ORDER: ${{ inputs.order }}
+          SIGNATURE: ${{ inputs.signature }}
+          JIRA_PUBLIC_KEY: ${{ vars.JIRA_PUBLIC_KEY }}
+
+      - name: Render the catalog
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/stage"
+          mise run platform:pack "$RUNNER_TEMP/stage"
+
+      - name: Open the pull request
+        id: pr
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet --create "$BRANCH"
+          git add catalog/teams
+          [[ -z "$(git status --porcelain -- ':!catalog/teams')" ]] || { echo "::error::something outside the catalog changed"; exit 1; }
+          title="$ACTION $TEAM ($ISSUE)"
+          git commit --quiet --message "$title"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
+          case "$APPROVAL" in
+            platform-team) approval="The platform team approved it there." ;;
+            team-member) approval="A member of the team asked for it, and it changes only apps of the team." ;;
+            *) echo "::error::unknown approval"; exit 1 ;;
+          esac
+          url=$(gh pr create --label onboarding --base main --head "$BRANCH" --title "$title" \
+            --body "Requested in Jira, $ISSUE. $approval It is merged when CI has passed; Flux and Crossplane do the rest.")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.order.outputs.issue }}
+          ACTION: ${{ steps.order.outputs.action }}
+          TEAM: ${{ steps.order.outputs.team }}
+          APPROVAL: ${{ steps.order.outputs.approval }}
+          BRANCH: ${{ steps.order.outputs.branch }}
+
+      - name: Run CI
+        run: mise-tasks/platform/ci-branch "$BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.order.outputs.branch }}
+
+      # Another change may have been merged meanwhile. What no file knows alone, such as a name that two teams took,
+      # would only be found by the release, and stop it for everybody.
+      - name: Compare with main
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          git fetch --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" main
+          git merge --quiet --no-edit FETCH_HEAD
+          mkdir "$RUNNER_TEMP/merged"
+          mise run platform:pack "$RUNNER_TEMP/merged"
+          git reset --quiet --hard "$sha"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Merge
+        id: merge
+        run: |
+          set -euo pipefail
+          gh pr merge "$PR_URL" --squash --match-head-commit "$(git rev-parse HEAD)" --subject "$SUBJECT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          SUBJECT: ${{ steps.order.outputs.action }} ${{ steps.order.outputs.team }} (${{ steps.order.outputs.issue }})
+
+      # What the workflow token merges starts nothing by itself.
+      - name: Release
+        run: gh workflow run release.yaml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # A new order gets a pull request of its own.
+      - name: Close what was not merged
+        if: failure() && steps.pr.outputs.url != '' && steps.merge.outcome != 'success'
+        run: gh pr close "$PR_URL" --delete-branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ steps.pr.outputs.url }}

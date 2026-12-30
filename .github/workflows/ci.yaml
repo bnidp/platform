@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-  # onboarding.yaml starts it: a pull request made with the workflow token starts nothing by itself.
+  # onboarding.yaml and catalog.yaml start it: a pull request made with the workflow token starts nothing by itself.
   workflow_dispatch:
 
 permissions: {}
@@ -59,6 +59,15 @@ jobs:
           mise x -- npm test
       - name: Build the image of the Kargo extension
         run: docker build --file extensions/kargo/Containerfile extensions/kargo
+      - name: Check the Jira service
+        working-directory: extensions/jira
+        run: |
+          set -euo pipefail
+          mise install --locked
+          test -z "$(mise x -- gofmt -l .)" || { echo "::error::run gofmt"; exit 1; }
+          mise x -- go vet ./...
+          mise x -- staticcheck ./...
+          mise x -- go test ./...
       - name: Check that every signer has an attestor of its own
         run: |
           # With two identities in one attestor Kyverno refuses every image, and no pod of a team starts.

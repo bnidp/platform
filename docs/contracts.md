@@ -69,6 +69,9 @@ description: Notes product team
 members:                    # Kanidm persons; a person is in one team
   - {name: alice, displayName: Alice, github: alice-gh}   # github: login, optional; without it the
                             # person signs in to the platform but is in no GitHub team. One login may be in several teams
+  - {name: bob, displayName: Bob, jira: "712020:4f1c…"}   # jira: Atlassian account ID, optional: who asks in Jira
+                            # as this person. One account is one person. It is public like the rest of this file: the
+                            # ID is opaque, and tells a name only to who can sign in to the same Jira site
 githubTeamId: 1234          # only for a GitHub team that is older than its entry: it is used as it is
 quota: {cpu: "2", memory: 4Gi, pods: 30}   # per environment namespace
 apps:
