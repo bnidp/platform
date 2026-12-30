@@ -230,7 +230,7 @@ database `app`.
 | Connection | `postgresql://<user>:<password>@<host>:5432/app` in the file that `DATABASE_URL_FILE` names, in container `app` and in every container of a hook. The platform sets it, a team that sets it too is refused |
 | Order | the database is healthy before hooks with `when: before` run, and these are done before the app's pods start |
 | Migrations | in a hook. The version before keeps running during a canary and after an abort, so a migration only adds; what nothing uses any more goes in a later release |
-| Reached by | the app's pods and its hooks, nobody else. A team can read no Secret; in staging and previews, who opens a terminal in a pod has what the pod has |
+| Reached by | the app's pods and its hooks, nobody else. A team can read no Secret and open no terminal in a pod |
 | Preview | an empty one of its own, deleted with the preview |
 | Size | `storage`, 1Gi unless set. The lab's volumes cannot grow: another size later needs a new database |
 | Cost | 256Mi of memory per instance, one volume; both count in the team's quota. With 5 volumes per namespace, 5 previews at a time can have a database |
@@ -545,8 +545,8 @@ stays aborted until the next version, or until a platform admin retries it
   issuer `https://token.actions.githubusercontent.com`, workflow
   `bnidp/.github/.github/workflows/app-release.yaml` at an exact, listed commit. Not "any ref": a
   fork's commit is reachable through the parent repository, so any ref would accept a forged workflow.
-- The one image from elsewhere is a database: pods that the CloudNativePG operator itself makes may run its image
-  the plugin that makes the backups, and the PostgreSQL of `charts/app`, by digest, and no other pod may have a label `cnpg.io/`.
+- The one image from elsewhere is a database: pods that the CloudNativePG operator itself makes may run its image,
+  the plugin that makes the backups and the PostgreSQL of `charts/app`, by digest. No other pod may have a label `cnpg.io/`.
 - A team's network policies are those `charts/app` renders. Policy `tenant-network-policies` refuses any wider one.
 - Every version is in [one file](#versions) and pinned, by digest where a registry serves it. Actions are pinned by SHA.
 - Every container has requests and a memory limit, no CPU limit ([Resources](#resources)). The Docker VM has 12 GiB.

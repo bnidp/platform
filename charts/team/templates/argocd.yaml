@@ -45,15 +45,13 @@ spec:
       description: Members of the team group
       groups:
         - {{ include "team.group" . }}
-      # Prod changes through a merged pull request, so nobody syncs it by hand. Exec is
-      # allowed outside prod only (a missing policy line is a deny).
+      # Prod changes through a merged pull request, so nobody syncs it by hand (a missing
+      # policy line is a deny).
       policies:
         - p, proj:{{ $team }}:team, applications, get, {{ $team }}/*, allow
         - p, proj:{{ $team }}:team, logs, get, {{ $team }}/*, allow
         - p, proj:{{ $team }}:team, applications, sync, {{ $team }}/*-staging, allow
         - p, proj:{{ $team }}:team, applications, sync, {{ $team }}/*-preview-*, allow
-        - p, proj:{{ $team }}:team, exec, create, {{ $team }}/*-staging, allow
-        - p, proj:{{ $team }}:team, exec, create, {{ $team }}/*-preview-*, allow
 {{- if .Values.apps }}
 {{- range $env := list "staging" "prod" }}
 ---
