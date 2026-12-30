@@ -455,6 +455,28 @@ needs a filter per team, as metrics and logs have.
 **No operator.** The VictoriaMetrics operator and its chart would add 27 kinds with 3.4 MB of schemas to the 10 MB
 that the API server holds now, which costs it some 400 MiB: more than everything here together. The components are plain YAML.
 
+## Vulnerabilities
+
+`components/trivy` scans every image that runs, of teams and of the platform, once a day and one at a time.
+
+| | CI, Grype | Cluster, Trivy |
+|---|---|---|
+| Scans | an image, when it is released | the images that run, every day |
+| Finds | what was known on that day | what became known since |
+| Also | | images we do not release: databases, Kanidm, Argo CD |
+| Then | a critical one with a fix stops the release | the alert `FixableVulnerability`, for a team's own image in prod |
+
+Nothing is stopped or restarted because of it. A team sees the images in its namespaces: the counts and the fixable ones in
+Argo CD (tab `Metrics & Logs`) and in Grafana, by the same label `team` as all metrics. Platform admins see all. Medium ones are
+counted, low ones are left out. Of an image the first 50 critical and high ones that have a fix are listed by name.
+
+It is one pod of 60 MiB, up to 512 MiB while it scans, which is also the limit for all scans together. It may list pods
+and nothing else, no Secret in particular, so an image that needs a login cannot be scanned: here none does. The results
+are metrics. ~~The operator of Trivy~~: 11 more kinds, a report per workload in etcd, a Job per scan.
+
+Its two databases take 3.5 GB on the disk of the node; with an `emptyDir` a new pod fetches them again. Two tools do not
+always agree about severity or fix: they use different sources. Neither says whether an app uses the broken code.
+
 ## Canary
 
 Staging and prod: 20% for 60 s, 50% for 60 s, then 100%: about 2 minutes, plus the start of the new

@@ -1,0 +1,49 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: trivy
+  namespace: trivy-system
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: victoria-metrics
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+  egress:
+    - toEntities: [kube-apiserver]
+    # The registries of what runs here, and where each sends whoever wants a layer. An image from another registry
+    # needs its names here; until then VulnerabilityScanStale reports it.
+    - toFQDNs:
+        # also the databases of Trivy
+        - matchName: ghcr.io
+        - matchName: pkg-containers.githubusercontent.com
+        - matchName: auth.docker.io
+        - matchName: index.docker.io
+        - matchName: registry-1.docker.io
+        - matchName: production.cloudfront.docker.com
+        - matchPattern: "**.r2.cloudflarestorage.com"
+        - matchName: quay.io
+        - matchPattern: "cdn*.quay.io"
+        - matchName: registry.k8s.io
+        - matchPattern: "*.registry.k8s.io"
+        - matchPattern: "*.pkg.dev"
+        - matchName: reg.kyverno.io
+        - matchName: xpkg.crossplane.io
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}
+    # Cilium learns the addresses of those names from the answers it passes on.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}
+          rules:
+            dns:
+              - matchPattern: "*"

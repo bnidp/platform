@@ -1,0 +1,68 @@
+# Trivy itself, started by a small program for one image after the other: docs/contracts.md, Vulnerabilities.
+#
+# ~~The Trivy operator~~: 11 kinds in the API server, a report per workload in etcd, a Job per scan, and rights on Secrets
+# unless they are taken away. Nothing here needs its reports as objects.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trivy
+  namespace: trivy-system
+spec:
+  replicas: 1
+  # Two would download the databases twice at the same time.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trivy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: trivy
+    spec:
+      serviceAccountName: trivy
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: trivy
+          # Barman's image: it has Python, and the node has it already (components/backup).
+          image: ${versions.barman-cloud.sidecar}
+          command: [/venv/bin/python3, -u, /scan/scan.py]
+          env:
+            - {name: HOME, value: /cache}
+            # The layers of an image, while it is scanned.
+            - {name: TMPDIR, value: /cache/tmp}
+            - {name: GOMEMLIMIT, value: 350MiB}
+          ports:
+            - {name: metrics, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: metrics}
+          # One scan at a time runs in this container, so this is the limit of all of them.
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: scan, mountPath: /scan, readOnly: true}
+            - {name: trivy, mountPath: /trivy, subPath: usr/local/bin, readOnly: true}
+            - {name: cache, mountPath: /cache}
+      volumes:
+        - name: scan
+          configMap:
+            name: scan
+        - name: trivy
+          image:
+            reference: ${versions.trivy.cli}
+        # The two databases take 3.5 GB, and twice as much while a new one arrives. A new pod starts from nothing: it
+        # has every result after about ten minutes.
+        - name: cache
+          emptyDir: {sizeLimit: 10Gi}

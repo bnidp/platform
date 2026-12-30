@@ -2,7 +2,7 @@
 
 The platform is measured against LearnKube's
 [Kubernetes production readiness checklist](https://learnkube.com/production-best-practices) of 40 items, version of
-6 May 2026. The numbers are its order. **30 are met, 8 partly, 1 is open and 1 does not apply.**
+6 May 2026. The numbers are its order. **31 are met, 7 partly, 1 is open and 1 does not apply.**
 
 "Conformance" is `charts/app/conformance.sh`; "template" means the C#, Go, Java, Node.js, Python and Rust
 templates. An app that does not come from a template has to pass the same test. "Met" means that the platform or a template does it and something
@@ -45,7 +45,7 @@ proves it, not that a team cannot undo it.
 | 21 | Pod Security Standards | met | platform | `restricted` in every tenant namespace | |
 | 22 | ServiceAccount with minimal rights | met | platform | one per app, without a token: `charts/app`, `charts/team` | |
 | 23 | Network closed unless declared | met | platform | default-deny policies, `policies/` | |
-| 24 | Images scanned, from a trusted registry | partly | platform | scanned and signed at the release, with SBOM and provenance; policy `tenant-image-signature` | an image that runs is not scanned again |
+| 24 | Images scanned, from a trusted registry | met | platform | scanned and signed at the release, with SBOM and provenance; policy `tenant-image-signature`; what runs is [scanned every day](contracts.md#vulnerabilities) | a new finding stops nothing: the team is told |
 | 25 | Admission policies | met | platform | `policies/`, for everything in tenant namespaces | |
 | 26 | Workload identity for cloud resources | does not apply | | the lab uses no cloud. Tenants reach OpenBao with a ServiceAccount, not with a password | |
 | 27 | External secret store | met | platform | OpenBao, External Secrets | |

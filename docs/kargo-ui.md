@@ -7,7 +7,7 @@ retries and aborts. The sources are in `extensions/kargo`: `ui/` is an Argo CD U
 | Where | What |
 |---|---|
 | Application, tab `Pipeline` | versions, stages, the running promotion with its steps, errors, differences, history |
-| Application, tab `Metrics & Logs` | requests, errors, duration, CPU, memory, restarts, logs and events of this app in this environment, for 1 hour to 7 days |
+| Application, tab `Metrics & Logs` | requests, errors, duration, CPU, memory, restarts, logs and events of this app in this environment, for 1 hour to 7 days, and the [vulnerabilities](contracts.md#vulnerabilities) of the image that runs |
 | Application, header | one line about the promotion state; a click opens the pipeline |
 | Sidebar, `Pipelines` | every app of the team, also one that was never promoted |
 | Application `<team>-pipelines` | deploys nothing. Argo CD admits a request to a backend only for an Application the user may see, and this one exists from the first day (`charts/team/templates/pipelines.yaml`) |
@@ -45,7 +45,7 @@ users, so what the bridge asks decides what is seen:
 
 - Team, environment and app come from the name of the Application, which Argo CD has checked and no team can choose
   (`charts/team` makes them). The caller must be in the team, or be a platform admin.
-- The queries are fixed, in `bridge/observe.go`. The browser sends one of four time ranges. A request with anything
+- The queries are fixed, in `bridge/observe.go`. The browser sends one of four time ranges, or for vulnerabilities nothing. A request with anything
   else in it is refused, not cleaned.
 - The filter of the namespace is in every selector, and a second time as `extra_label` and `extra_stream_filters`,
   which the stores put on every part of a query.

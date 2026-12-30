@@ -11,6 +11,11 @@ import (
 
 // The second line of the log is older, and its message is markup that nobody may run.
 var storeAnswers = map[string]string{
+	"/api/v1/query": `{"data":{"result":[
+		{"metric":{"__name__":"trivy_scan_timestamp_seconds","image":"shop:v1"},"value":[1798640000,"1798630000"]},
+		{"metric":{"__name__":"trivy_image_vulnerabilities","image":"shop:v1","severity":"HIGH","fixable":"true"},"value":[1798640000,"2"]},
+		{"metric":{"__name__":"trivy_image_vulnerabilities","image":"shop:v1","severity":"HIGH","fixable":"false"},"value":[1798640000,"3"]},
+		{"metric":{"__name__":"trivy_vulnerability_info","image":"shop:v1","severity":"HIGH","vulnerability":"CVE-1","package":"zlib","installed":"1","fixed":"2"},"value":[1798640000,"1"]}]}}`,
 	"/api/v1/query_range": `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"series":"2xx"},"values":[[1798640000,"1.5"],[1798640030,"NaN"]]}]}}`,
 	"/select/logsql/query": `{"_time":"2026-12-30T14:00:00Z","_msg":"<script>alert(1)</script>","_stream":"{}","kubernetes.pod_name":"shop-1","level":"INFO","status":"200"}
 {"_time":"2026-12-30T14:00:01Z","_msg":"` + strings.Repeat("ä", maxText) + `","object":"Pod/shop-1","type":"Warning"}
@@ -146,4 +151,39 @@ func TestATeamTakesOnlyItsTurns(t *testing.T) {
 		t.Fatalf("the other team has to wait: %v", err)
 	}
 	giveBack()
+}
+
+func TestVulnerabilities(t *testing.T) {
+	const member = "team-a@idm"
+	for name, test := range map[string]struct {
+		path   string
+		header http.Header
+		status int
+	}{
+		"a member":                   {"/app/vulnerabilities", as(member), 200},
+		"a member of the other team": {"/app/vulnerabilities", as("team-b@idm"), 403},
+		"a query":                    {"/app/vulnerabilities?team=team-b", as(member), 400},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeCluster(t)
+			status, body := f.send(testRequest{"GET", test.path, "", test.header})
+			if status != test.status {
+				t.Fatalf("got status %d, want %d: %s", status, test.status, body)
+			}
+			if status != http.StatusOK {
+				if len(f.queries) > 0 {
+					t.Errorf("refused, and asked the store all the same: %v", f.queries)
+				}
+				return
+			}
+			want := `{"images":[{"image":"shop:v1","scanned":1798630000,"found":{"HIGH":5,"HIGH-fixable":2}}],` +
+				`"fixable":[{"image":"shop:v1","id":"CVE-1","severity":"HIGH","package":"zlib","installed":"1","fixed":"2"}]}`
+			if strings.TrimSpace(body) != want {
+				t.Errorf("got %s", body)
+			}
+			if got := f.queries[0]["extra_label"]; !slices.Equal(got, []string{"team=team-a", "namespace=team-a-staging"}) {
+				t.Errorf("got filters %v", got)
+			}
+		})
+	}
 }

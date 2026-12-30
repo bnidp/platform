@@ -1,5 +1,5 @@
 import {Page, Route, expect, test} from '@playwright/test';
-import type {Lines, Metrics} from '../src/types';
+import type {Lines, Metrics, Vulnerabilities} from '../src/types';
 import {answer, show} from './page';
 
 const END = 1798640040;
@@ -25,6 +25,11 @@ const metrics: Metrics = {
     ]
 };
 
+const vulnerabilities: Vulnerabilities = {
+    images: [{image: 'ghcr.io/bnidp/shop:v1.0.0', scanned: END, found: {CRITICAL: 1, 'CRITICAL-fixable': 1, HIGH: 3, 'HIGH-fixable': 0}}],
+    fixable: [{image: 'ghcr.io/bnidp/shop:v1.0.0', id: 'CVE-2026-1', severity: 'CRITICAL', package: 'zlib', installed: '1.0', fixed: '1.1'}]
+};
+
 const HOSTILE = '<img src=x onerror=alert(1)><script>alert(1)</script>';
 
 const logs: Lines = {
@@ -48,6 +53,9 @@ async function open(page: Page, metricsAnswer: (route: Route) => Promise<void>):
             case '/extensions/kargo/app/logs':
                 await answer(200, logs)(route);
                 return;
+            case '/extensions/kargo/app/vulnerabilities':
+                await answer(200, vulnerabilities)(route);
+                return;
             default:
                 await answer(200, {lines: [], limit: 200})(route);
         }
@@ -67,10 +75,9 @@ test('shows the metrics, and asks for nothing but a range', async ({page}) => {
     await expect(chart.getByRole('status')).toContainText('4/s 2xx');
 
     await page.getByRole('button', {name: '24h'}).click();
-    await expect.poll(() => asked.length).toBe(6);
-    expect(asked.map(request => request.url).sort()).toEqual(
-        ['1h', '24h'].flatMap(range => ['events', 'logs', 'metrics'].map(path => `/extensions/kargo/app/${path}?range=${range}`)).sort()
-    );
+    await expect.poll(() => asked.length).toBe(7);
+    const ranged = ['1h', '24h'].flatMap(range => ['events', 'logs', 'metrics'].map(path => `/extensions/kargo/app/${path}?range=${range}`));
+    expect(asked.map(request => request.url).sort()).toEqual([...ranged, '/extensions/kargo/app/vulnerabilities'].sort());
     for (const request of asked) {
         expect(request.headers).toMatchObject({'argocd-application-name': 'argocd-system:shop-staging', 'argocd-project-name': 'team-a'});
     }
@@ -89,6 +96,13 @@ test('shows what a program logs as text', async ({page}) => {
     await section.getByRole('searchbox').fill('status=200');
     await expect(section.getByRole('row')).toHaveCount(2);
     await expect(section).not.toContainText('onerror');
+});
+
+test('shows what is found in the image that runs', async ({page}) => {
+    await open(page, answer(200, metrics));
+    const section = page.getByRole('region', {name: 'Vulnerabilities'});
+    await expect(section.getByRole('row', {name: 'ghcr.io/bnidp/shop:v1.0.0'})).toContainText('1, 1 with a fix');
+    await expect(section.getByRole('row', {name: 'CVE-2026-1'})).toContainText('zlib');
 });
 
 test('says why it shows nothing', async ({page}) => {
