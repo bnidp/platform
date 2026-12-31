@@ -87,21 +87,16 @@ jobs:
           find "$RUNNER_TEMP/stage" -name kustomization.yaml -printf '%h\n' | while read -r dir; do
             mise x -- kubectl kustomize "$dir" > /dev/null || { echo "::error::$dir does not build"; exit 1; }
           done
-      # A file it cannot read would stop the store that canaries are judged by.
-      - name: Check the configuration of the monitoring
+      - name: Check the configuration of the collector of traces
         run: |
           set -euo pipefail
           image() { mise x -- yq ".$1" clusters/lab/versions.yaml; }
-          docker run --rm --volume "$RUNNER_TEMP/stage/components/victoria-logs:/etc/check:ro" "$(image fluent-bit.server)" \
-            --config=/etc/check/fluent-bit.yaml --dry-run
-          docker run --rm --volume "$RUNNER_TEMP/stage/components/node-agents:/etc/check:ro" "$(image fluent-bit.server)" \
-            --config=/etc/check/logs.yaml --dry-run
           docker run --rm --volume "$RUNNER_TEMP/stage/components/victoria-traces:/etc/check:ro" "$(image otel-collector.server)" \
             validate --config=/etc/check/otel-collector.yaml
-      - name: Check the objects of the monitoring, that metrics are kept, alerts arrive, and a team gets nothing of another
+      - name: Check the objects of the monitoring, that metrics are kept, alerts arrive, no line is lost, and a team gets nothing of another
         run: |
           set -euo pipefail
-          for check in operator metrics-kept alert-route separation; do
+          for check in operator metrics-kept alert-route logs separation; do
             mise run "check:$check"
           done
       - name: Check that every alert has a runbook, and every section of ours an alert

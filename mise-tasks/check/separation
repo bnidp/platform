@@ -147,10 +147,10 @@ curl --silent --show-error --fail "${metrics}/api/v1/import/prometheus" --data-b
 # record <team> <message> <tenant>
 record() {
   jq --null-input --compact-output --arg team "$1" --arg message "$2" --argjson now "${now}" '
-    {_time: ($now - 60 | todate), _msg: $message, shared: "word", object: "Pod/orders-6d5c9b7f4-zzzzz", level: "INFO", "kubernetes.app": "orders",
-     "kubernetes.pod_name": "orders-6d5c9b7f4-zzzzz", "kubernetes.container_name": "app", "kubernetes.pod_namespace": "\($team)-prod"}
+    {_time: ($now - 60 | todate), _msg: $message, shared: "word", object: "Pod/orders-6d5c9b7f4-zzzzz", level: "INFO", "service.name": "orders-prod",
+     "k8s.pod.name": "orders-6d5c9b7f4-zzzzz", "k8s.container.name": "app", "k8s.namespace.name": "\($team)-prod"}
     | ., . + {source: "events"}' |
-    curl --silent --show-error --fail "${logs}/insert/jsonline?_stream_fields=kubernetes.pod_namespace,kubernetes.pod_name,source" \
+    curl --silent --show-error --fail "${logs}/insert/jsonline?_stream_fields=k8s.namespace.name,k8s.pod.name,k8s.container.name,source" \
       --header "AccountID: $3" --header 'Content-Type: application/stream+json' --data-binary @-
 }
 record "${team}" "of ${team}" 0
@@ -244,7 +244,7 @@ tries() {
   hides "${what}"
 }
 theirs="team=\"${other}\""
-stream="{kubernetes.pod_namespace=\"${other}-prod\"}"
+stream="{k8s.namespace.name=\"${other}-prod\"}"
 
 echo "== metrics through vmauth"
 as "${member}" /metrics/api/v1/query --data-urlencode 'query=http_requests_total'
@@ -273,7 +273,7 @@ as "${member}" "${query}" --data-urlencode 'query=*'
 shows "the own logs" "of ${team}"
 tries "all logs" "${query}" --data-urlencode 'query=*'
 tries "a stream of the other team" "${query}" --data-urlencode "query=${stream}"
-tries "or" "${query}" --data-urlencode "query={kubernetes.pod_namespace=\"${team}-prod\"} or ${stream}"
+tries "or" "${query}" --data-urlencode "query={k8s.namespace.name=\"${team}-prod\"} or ${stream}"
 tries "union" "${query}" --data-urlencode "query=* | union (${stream})"
 tries "join" "${query}" --data-urlencode "query=* | fields shared | join by (shared) (${stream} | fields shared, _msg)"
 tries "in() with a subquery" "${query}" --data-urlencode "query=_msg:in(${stream} | fields _msg)"
@@ -285,7 +285,7 @@ tries "the values of a field" /logs/select/logsql/field_values --data-urlencode 
 tries "facets" /logs/select/logsql/facets --data-urlencode 'query=* | fields _msg' --data 'keep_const_fields=1'
 tries "numbers by message" /logs/select/logsql/stats_query --data-urlencode 'query=_time:5m | stats by (_msg) count() n'
 # Whether a line of the other team exists must not show either: the own ones have the same word.
-as "${admin}" "${query}" --data-urlencode "query={kubernetes.pod_namespace=\"${team}-prod\"} shared:in(${stream} | fields shared)"
+as "${admin}" "${query}" --data-urlencode "query={k8s.namespace.name=\"${team}-prod\"} shared:in(${stream} | fields shared)"
 shows "a question about the other team, as an admin," "of ${team}"
 as "${member}" "${query}" --data-urlencode "query=shared:in(${stream} | fields shared)"
 [[ "${STATUS}" == 200 && -z "${ANSWER}" ]] || fail "a question about the other team is answered: status ${STATUS}, ${ANSWER:0:300}"

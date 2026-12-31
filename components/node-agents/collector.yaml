@@ -1,0 +1,119 @@
+# What otel-collector.yaml configures, with budget.py next to it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: collector
+  namespace: node-agents-system
+---
+# The label of a pod with its app, and the events.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: node-agents-collector
+rules:
+  - apiGroups: [""]
+    resources: [events, pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: node-agents-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: node-agents-collector
+subjects:
+  - kind: ServiceAccount
+    name: collector
+    namespace: node-agents-system
+---
+# How far it has read each file and the events, and what VictoriaLogs has not taken yet. Without it a new pod sends all logs of
+# the node again. A volume serves one node: with more nodes this has to be a directory on each of them, and one of them the
+# leader for the events (k8s_leader_elector).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: collector
+  namespace: node-agents-system
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: collector
+  namespace: node-agents-system
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: collector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: collector
+    spec:
+      serviceAccountName: collector
+      # On every node, whatever it is reserved for.
+      tolerations:
+        - {operator: Exists, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        # The files belong to root and its group may read them. That is all it needs: no root, no capability.
+        runAsGroup: 0
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: ${versions.otel-collector.server}
+          args: [--config=/etc/collector/otel-collector.yaml]
+          env:
+            - name: NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - {name: GOMEMLIMIT, value: 200MiB}
+            - {name: GOMAXPROCS, value: "2"}
+          ports:
+            - {name: metrics, containerPort: 8888}
+            - {name: health, containerPort: 13133}
+          readinessProbe:
+            httpGet: {path: /, port: health}
+          resources:
+            requests: {cpu: 20m, memory: 96Mi}
+            limits: {memory: 320Mi}
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: config, mountPath: /etc/collector, readOnly: true}
+            - {name: state, mountPath: /state}
+            - {name: pods, mountPath: /var/log/pods, readOnly: true}
+        - name: budget
+          # Barman's image: it has Python, and the node has it already.
+          image: ${versions.barman-cloud.sidecar}
+          command: [/venv/bin/python3, -u, /etc/collector/budget.py]
+          ports:
+            - {name: prometheus, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /, port: prometheus}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {memory: 128Mi}
+          securityContext: *locked
+          volumeMounts:
+            - {name: config, mountPath: /etc/collector, readOnly: true}
+      volumes:
+        - name: config
+          configMap:
+            name: collector-config
+        - name: state
+          persistentVolumeClaim:
+            claimName: collector
+        - name: pods
+          hostPath: {path: /var/log/pods, type: Directory}

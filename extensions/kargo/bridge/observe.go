@@ -493,14 +493,14 @@ func clip(text string) string {
 func lineOf(record map[string]string) line {
 	result := line{
 		Time:    record["_time"],
-		Source:  cmp.Or(record["object"], record["kubernetes.pod_name"]),
+		Source:  cmp.Or(record["object"], record["k8s.pod.name"]),
 		Level:   clip(cmp.Or(record["level"], record["type"])),
 		Message: clip(record["_msg"]),
 		Fields:  map[string]string{},
 	}
 	names := make([]string, 0, len(record))
 	for name := range record {
-		if !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, "kubernetes.") && !slices.Contains([]string{"object", "level", "type", "source", "timestamp"}, name) {
+		if !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, "k8s.") && !slices.Contains([]string{"object", "level", "service.name", "source", "type"}, name) {
 			names = append(names, name)
 		}
 	}
@@ -520,7 +520,7 @@ func (s stores) read(ctx context.Context, w workload, query string, start, end t
 		// With a limit the newest lines come, in any order.
 		"limit": {strconv.Itoa(maxLines)},
 		// The second barrier, as for metrics.
-		"extra_stream_filters": {fmt.Sprintf(`{kubernetes.pod_namespace=%q}`, w.namespace)},
+		"extra_stream_filters": {fmt.Sprintf(`{k8s.namespace.name=%q}`, w.namespace)},
 	}, func(body io.Reader) error {
 		for decoder := json.NewDecoder(body); ; {
 			var record map[string]string
@@ -645,11 +645,13 @@ var loud = map[string]string{
 
 func (h handler) appLogs(r *http.Request, c caller, p project) (any, error) {
 	return h.lines(r, c, p, loud, func(looked scope, level string) string {
-		app := fmt.Sprintf("kubernetes.app:=%q", looked.app)
+		// The name that the collector gives it, as in a trace.
+		service := looked.app + "-" + looked.env
+		app := fmt.Sprintf("service.name:=%q", service)
 		if looked.unlabelled {
-			app = fmt.Sprintf(`kubernetes.app:in(%q,"")`, looked.app)
+			app = fmt.Sprintf(`service.name:in(%q,"")`, service)
 		}
-		query := fmt.Sprintf(`{kubernetes.pod_namespace=%q} %s kubernetes.pod_name:~%q`, looked.namespace, app, "^("+looked.logs+")$")
+		query := fmt.Sprintf(`{k8s.namespace.name=%q} %s k8s.pod.name:~%q`, looked.namespace, app, "^("+looked.logs+")$")
 		if level != "" {
 			query += fmt.Sprintf(` level:~%q`, level)
 		}
@@ -662,7 +664,7 @@ func (h handler) appLogs(r *http.Request, c caller, p project) (any, error) {
 func (h handler) appEvents(r *http.Request, c caller, p project) (any, error) {
 	// Kubernetes knows no other type but Normal.
 	return h.lines(r, c, p, map[string]string{"warning": "Warning"}, func(looked scope, level string) string {
-		query := fmt.Sprintf(`{source="events",kubernetes.pod_namespace=%q} object:~%q`, looked.namespace, "^("+looked.events+")$")
+		query := fmt.Sprintf(`{source="events",k8s.namespace.name=%q} object:~%q`, looked.namespace, "^("+looked.events+")$")
 		if level != "" {
 			query += fmt.Sprintf(` type:=%q`, level)
 		}

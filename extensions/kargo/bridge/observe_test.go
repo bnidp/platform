@@ -24,7 +24,7 @@ var storeAnswers = map[string]string{
 		{"metric":{"__name__":"trivy_image_secret_info","image":"shop:v1","rule":"private-key","severity":"HIGH","file":"/app/key.pem"},"value":[1798640000,"1"]},
 		{"metric":{"__name__":"trivy_scan_failed","image":"shop:v2"},"value":[1798640000,"0"]}]}}`,
 	"/api/v1/query_range": `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"series":"2xx"},"values":[[1798640000,"1.5"],[1798640030,"NaN"]]}]}}`,
-	"/select/logsql/query": `{"_time":"2026-12-30T14:00:00Z","_msg":"<script>alert(1)</script>","_stream":"{}","kubernetes.pod_name":"shop-1","level":"INFO","status":"200"}
+	"/select/logsql/query": `{"_time":"2026-12-30T14:00:00Z","_msg":"<script>alert(1)</script>","_stream":"{}","k8s.pod.name":"shop-1","level":"INFO","status":"200"}
 {"_time":"2026-12-30T14:00:01Z","_msg":"` + strings.Repeat("ä", maxText) + `","object":"Pod/shop-1","type":"Warning"}
 `,
 }
@@ -166,7 +166,7 @@ func TestQueriesStayInTheNamespace(t *testing.T) {
 				}
 			}
 			for _, query := range f.queries[len(panels)+1:] {
-				if got := query.Get("extra_stream_filters"); got != `{kubernetes.pod_namespace="`+want.namespace+`"}` {
+				if got := query.Get("extra_stream_filters"); got != `{k8s.namespace.name="`+want.namespace+`"}` {
 					t.Errorf("got filter %s", got)
 				}
 			}

@@ -19,9 +19,9 @@ Commands need `--context kind-bnidp`, left out here.
 | | |
 |---|---|
 | How an app is doing, with its last logs and events | Argo CD, the application, tab **Metrics & Logs** |
-| Logs of a pod, also one that is gone | Grafana, Team, **Logs**; or Explore with `{kubernetes.pod_name="<pod>"}`. 7 days, all restarts together |
+| Logs of a pod, also one that is gone | Grafana, Team, **Logs**; or Explore with `{k8s.pod.name="<pod>"}`. 7 days, all restarts together |
 | Logs of the container before the last restart | `kubectl -n <namespace> logs <pod> --previous` |
-| What Kubernetes did | Grafana, Team, **Events**; or `{source="events",kubernetes.pod_namespace="<namespace>"}` |
+| What Kubernetes did | Grafana, Team, **Events**; or `{source="events",k8s.namespace.name="<namespace>"}` |
 | What changed | the last pull requests in `gitops` under `apps/<team>/<app>`; for the platform the last merges in `platform` |
 | The whole platform | Grafana, dashboard Platform; `mise run lab:status` |
 
@@ -113,7 +113,7 @@ message. Mostly the check of `gitops` failed or its pull request was closed. Pro
 ### LogsDropped
 
 A namespace writes more logs than its [budget](contracts.md#monitoring), so lines of it are missing, of every app in it and not only of
-the loud one. `{kubernetes.pod_namespace="<namespace>"} source:=budget` in Grafana, Explore, names the containers and how
+the loud one. `{k8s.namespace.name="<namespace>"} source:=budget` in Grafana, Explore, names the containers and how
 many lines each lost. Mostly one repeats an error without a pause, or logs at `debug`. What it wrote last:
 `kubectl -n <namespace> logs <pod> --tail=20`. Stop that, or log less per request; the budget fills up again by itself.
 

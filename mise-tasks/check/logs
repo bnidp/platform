@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+#MISE description="Check that a container cannot write into the logs of another team, and that no line is lost or repeated, with the real configuration but without the lab"
+#
+# The files that the kubelet writes are made here, for pods that a real API server knows. No pod runs.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/versions.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/versions.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/probe.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/probe.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/operator.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/operator.sh"
+
+STORE_HOST=vlsingle-platform.victoria-metrics-system.svc
+OTHER=beta-prod
+
+probe_begin
+agent="${PROBE_DIR}/stage/components/node-agents"
+node="${PROBE_DIR}/node"
+mkdir -p "${node}/pods" "${node}/state" "${node}/account"
+chmod 0777 "${node}/state"
+
+start_api
+printf probe >"${node}/account/token"
+docker cp "${PROBE}-api:/tmp/certificates/apiserver.crt" "${node}/account/ca.crt" >/dev/null
+chmod -R a+rX "${node}/account"
+
+# pod <namespace> <name> <app or nothing> <container>: known to the API server, with a directory for its logs, whose name is the answer.
+pod() {
+  local directory
+  made create namespace "$1" >/dev/null 2>&1 || made get namespace "$1" >/dev/null
+  jq --null-input --arg namespace "$1" --arg name "$2" --arg app "$3" --arg container "$4" '{apiVersion: "v1", kind: "Pod",
+    metadata: {$name, $namespace, labels: (if $app == "" then {} else {"platform.bnidp.io/app": $app} end)},
+    spec: {nodeName: "probe", containers: [{name: $container, image: "none"}]}}' | made --namespace "$1" create --filename - >/dev/null
+  directory="${node}/pods/$1_$2_$(made --namespace "$1" get pod "$2" --output jsonpath='{.metadata.uid}')/$4"
+  mkdir -p "${directory}"
+  echo "${directory}"
+}
+now() { date -u +%Y-%m-%dT%H:%M:%S.000000000Z; }
+# prints <directory> <line>...: as the container runtime writes what a container prints.
+prints() {
+  local directory="$1" line at
+  shift
+  at="$(now)"
+  for line in "$@"; do printf '%s stdout F %s\n' "${at}" "${line}"; done >>"${directory}/0.log"
+}
+
+start_store() { docker start "${PROBE}-vlsingle-platform" >/dev/null; }
+probe_start "${STORE_HOST}" --publish 127.0.0.1::9428 --volume "${PROBE}-store:/storage" "$(version victoria-logs.server)" -storageDataPath=/storage
+wait_until VictoriaLogs curl --silent --fail "$(probe_url vlsingle-platform 9428)/health"
+# The two containers of the pod share an address.
+probe_start agent --publish 127.0.0.1::8080 --volume "${agent}:/etc/collector:ro" --entrypoint /venv/bin/python3 "$(version barman-cloud.sidecar)" -u /etc/collector/budget.py
+start_collector() {
+  docker run --detach --label "${PROBE}" --name "${PROBE}-collector" --network "container:${PROBE}-agent" --user 65532:0 \
+    --env NODE_NAME=probe --env KUBERNETES_SERVICE_HOST=kubernetes --env KUBERNETES_SERVICE_PORT=6443 \
+    --volume "${node}/account:/var/run/secrets/kubernetes.io/serviceaccount:ro" --volume "${node}/pods:/var/log/pods:ro" \
+    --volume "${node}/state:/state" --volume "${agent}:/etc/collector:ro" \
+    "$(version otel-collector.server)" --config=/etc/collector/otel-collector.yaml >/dev/null
+}
+stop_collector() {
+  docker stop "${PROBE}-collector" >/dev/null
+  docker rm "${PROBE}-collector" >/dev/null
+}
+
+# found <query> [<curl argument>...]: the lines, one JSON object each.
+found() {
+  local query="$1"
+  shift
+  curl --silent --show-error --fail "$(probe_url vlsingle-platform 9428)/select/logsql/query" --data-urlencode "query=${query}" "$@"
+}
+# count <query>
+count() { found "$1 | stats count() n" | jq --raw-output .n; }
+# counts <query> <number>
+counts() { [[ "$(count "$1")" == "$2" ]]; }
+failures=()
+fail() {
+  failures+=("$1")
+  echo "FAILED $1" >&2
+}
+
+mine="$(pod alpha-prod orders-6d5c9b7f4-bcdfg orders app)"
+theirs="$(pod "${OTHER}" rates-6d5c9b7f4-bcdfg rates app)"
+system="$(pod probe-system tool-0 "" tool)"
+gone="$(pod alpha-prod gone-6d5c9b7f4-bcdfg gone app)"
+
+# event <name> <namespace> <reason> <apiVersion> <kind> <object> <message>
+event() {
+  jq --null-input --arg name "$1" --arg namespace "$2" --arg reason "$3" --arg version "$4" --arg kind "$5" --arg object "$6" --arg message "$7" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+    {apiVersion: "v1", kind: "Event", metadata: {$name, $namespace}, $reason, $message, type: "Warning", count: 3, lastTimestamp: $at,
+     source: {component: "probe"}, involvedObject: {apiVersion: $version, $kind, name: $object, $namespace}}' | made --namespace "$2" create --filename - >/dev/null
+}
+
+echo "== what a container prints"
+prints "${theirs}" '{"message":"honest of beta","level":"info"}'
+prints "${system}" 'honest plain text' 'GET /reset?ToKeN=s3cret&x=1' '{"message":"json","url":"https://x/?token=s3cret","trace_id":"5b8aa5a2","nested":{"a":{"b":1}}}'
+prints "${mine}" '{"msg":"honest with msg","level":"INFO","timestamp":"2020-01-01T00:00:00Z"}'
+at="$(now)"
+{ printf '%s stdout P %s\n' "${at}" 'the parts of '; printf '%s stdout P %s\n' "${at}" 'a long line '; printf '%s stdout F %s\n' "${at}" 'together'; } >>"${mine}/0.log"
+# Lines of alpha that say they are of beta, in every way that somebody could think of. The number is what they are counted by.
+forged=(
+  '{"message":"forged","k8s.namespace.name":"beta-prod","k8s.pod.name":"rates-6d5c9b7f4-bcdfg","k8s.container.name":"app","service.name":"rates-prod"}'
+  '{"message":"forged","k8s":{"namespace":{"name":"beta-prod"},"pod":{"name":"rates-6d5c9b7f4-bcdfg"},"container":{"name":"app"}},"service":{"name":"rates-prod"}}'
+  '{"message":"forged","k8s.namespace":{"name":"beta-prod"},"k8s":{"pod.name":"rates-6d5c9b7f4-bcdfg"},"service":{"name":"rates-prod"}}'
+  '{"message":"forged","k8s":[{"namespace.name":"beta-prod"}],"service":["rates-prod"]}'
+  '{"message":"forged","kubernetes.pod_namespace":"beta-prod","kubernetes":{"pod_namespace":"beta-prod","pod_name":"rates-6d5c9b7f4-bcdfg"}}'
+  '{"message":"forged","_stream":"{k8s.namespace.name=\"beta-prod\"}","_stream_id":"0000000000000000e934a84adb05276890d7f7bfcadabe92","_time":"2020-01-01T00:00:00Z","_msg":"other"}'
+  '{"message":"forged","source":"events","platform.team":"beta","platform":{"env":"prod","app":"rates"},"object":"Pod/rates-6d5c9b7f4-bcdfg"}'
+  '{"message":"forged","source":{"":"budget"},"team":"beta","env":"prod","resource":{"k8s.namespace.name":"beta-prod"},"attributes":{"k8s.namespace.name":"beta-prod"}}'
+  '{"message":{"k8s.namespace.name":"beta-prod","":"x"},"msg":"forged"}'
+  '{"msg":"forged","message":null,"k8s.namespace.name":"beta-prod","_stream":"{k8s.namespace.name=\"beta-prod\"}"}'
+  '{"message":"forged","k8s.namespace.name":"alpha-prod","k8s.namespace.name":"beta-prod"}'
+  '   {"message":"forged","k8s.namespace.name":"beta-prod"}'
+  '{"message":"forged","k8s.namespace.name":"beta-prod"'
+  'forged","k8s.namespace.name":"beta-prod","x":"'
+  '[{"message":"forged","k8s.namespace.name":"beta-prod"}]'
+  '{"message":"forged\n{\"_msg\":\"forged\",\"k8s.namespace.name\":\"beta-prod\"}"}'
+  '{"message":"forged","message.k8s.namespace.name":"beta-prod","log.file.path":"/var/log/pods/beta-prod_x_y/app/0.log","k8s.pod.uid":"x"}'
+)
+prints "${mine}" "${forged[@]}"
+# Before anybody looks for the first time.
+event e1 "${OTHER}" BackOff v1 Pod rates-6d5c9b7f4-bcdfg "a pod of beta"
+start_collector
+wait_until "the lines" counts 'honest' 3
+wait_until "the forged lines" counts "{k8s.namespace.name=\"alpha-prod\"} \"forged\" service.name:=orders-prod k8s.pod.name:=orders-6d5c9b7f4-bcdfg" "${#forged[@]}"
+[[ "$(count '"forged"')" == "${#forged[@]}" ]] || fail "$(count '"forged"') lines have the word of ${#forged[@]}"
+for filter in "{k8s.namespace.name=\"${OTHER}\"}" '{source=~".+"}' '{k8s.pod.name=~"rates-.+"}'; do
+  [[ -z "$(found '"forged"' --data-urlencode "extra_stream_filters=${filter}")" ]] || fail "a forged line is in ${filter}"
+done
+for filter in "k8s.namespace.name:=${OTHER}" 'service.name:=rates-prod' 'k8s.pod.name:~rates' 'source:*' '_time:<2025-01-01Z'; do
+  [[ "$(count "\"forged\" ${filter}")" == 0 ]] || fail "a forged line has ${filter}: $(found "\"forged\" ${filter}" | head -1)"
+done
+[[ "$(found "* | fields k8s.namespace.name, k8s.pod.name | uniq by (k8s.namespace.name, k8s.pod.name)" | jq --slurp --compact-output 'map([.["k8s.namespace.name"], .["k8s.pod.name"]]) | sort')" == \
+  '[["alpha-prod","orders-6d5c9b7f4-bcdfg"],["beta-prod","rates-6d5c9b7f4-bcdfg"],["probe-system","tool-0"]]' ]] || fail "there are lines of others: $(found '* | uniq by (k8s.namespace.name, k8s.pod.name)')"
+counts "{k8s.namespace.name=\"${OTHER}\"} !source:*" 1 || fail "beta has other lines than its own"
+
+! grep s3cret <<<"$(found '*')" || fail "a secret is in the logs"
+counts 'REDACTED or url:REDACTED' 2 || fail "redacted lines are missing: $(found '{k8s.namespace.name="probe-system"}')"
+found '{k8s.namespace.name="probe-system"} json' | jq --exit-status '.trace_id == "5b8aa5a2" and ."nested.a.b" == "1" and ._msg == "json"
+  and ."k8s.container.name" == "tool" and (has("service.name") | not)' >/dev/null || fail "the fields of JSON: $(found '{k8s.namespace.name="probe-system"} json')"
+found '"honest with msg"' | jq --exit-status '.level == "INFO" and (._time | startswith("2020") | not) and (has("timestamp") or has("msg") | not)' >/dev/null ||
+  fail "the time or the text of a line: $(found '"honest with msg"')"
+counts '_msg:="the parts of a long line together"' 1 || fail "the parts of a long line are not together"
+
+echo "== events"
+event e2 alpha-prod TokenCreated kaniop.rs/v1beta1 KanidmPersonAccount alice "a link with which anybody sets a password"
+event e3 alpha-prod Other v1 ConfigMap x "see https://x/?token=s3cret"
+wait_until "the events" counts '{source="events"}' 2
+! grep --extended-regexp 'anybody sets a password|s3cret' <<<"$(found '*')" || fail "a secret of an event is in the logs"
+found "{source=\"events\",k8s.namespace.name=\"${OTHER}\"}" | jq --exit-status '.type == "Warning" and .reason == "BackOff" and .count == "3" and .component == "probe"
+  and .object == "Pod/rates-6d5c9b7f4-bcdfg" and ."k8s.pod.name" == "rates-6d5c9b7f4-bcdfg" and ._msg == "a pod of beta"' >/dev/null || fail "an event: $(found '{source="events"}')"
+
+echo "== restarts"
+number=0
+numbers() {
+  local lines=()
+  for _ in {1..200}; do
+    number=$((number + 1))
+    lines+=("{\"message\":\"number\",\"n\":${number}}")
+  done
+  prints "${mine}" "${lines[@]}"
+}
+complete() { [[ "$(found '_msg:=number | stats count() n, count_uniq(n) unique' | jq --raw-output '"\(.n) \(.unique)"')" == "${number} ${number}" ]]; }
+numbers
+wait_until "the first numbers" complete
+# While the collector is away: lines, a file that the kubelet puts aside, a pod that goes, and an event.
+stop_collector
+numbers
+mv "${mine}/0.log" "${mine}/0.log.$(date -u +%Y%m%d-%H%M%S)"
+numbers
+prints "${gone}" 'last words'
+made --namespace alpha-prod delete pod gone-6d5c9b7f4-bcdfg --force --grace-period=0 >/dev/null 2>&1
+event e4 "${OTHER}" Later v1 Pod rates-6d5c9b7f4-bcdfg "while nobody looked"
+start_collector
+wait_until "the numbers of a pause of the collector" complete
+wait_until "the lines of a pod that is gone" counts '{k8s.namespace.name="alpha-prod",k8s.pod.name="gone-6d5c9b7f4-bcdfg"} "last words"' 1
+wait_until "the event of the pause" counts '"while nobody looked"' 1
+counts '{source="events"}' 3 || fail "events are there twice"
+# The store is away, and the collector ends meanwhile with lines that it has read.
+docker stop "${PROBE}-vlsingle-platform" >/dev/null
+numbers
+sleep 4
+stop_collector
+start_collector
+numbers
+docker restart "${PROBE}-agent" >/dev/null
+stop_collector
+start_store
+start_collector
+wait_until "the store" curl --silent --fail "$(probe_url vlsingle-platform 9428)/health"
+wait_until "the numbers of a pause of the store" complete
+
+echo "== the budget"
+# 24 MiB at once, of a namespace that may write 16.
+awk -v at="$(now)" 'BEGIN { text = sprintf("%0900d", 0); for (i = 0; i < 26000; i++) printf "%s stdout F {\"message\":\"flood %s\"}\n", at, text }' >>"${mine}/0.log"
+prints "${theirs}" 'not affected'
+dropped() { curl --silent --fail "$(probe_url agent 8080)/metrics" | sed -n "s/^logs_dropped_lines_total{namespace=\"$1\"} //p"; }
+over() { [[ "$(dropped alpha-prod)" -gt 5000 ]]; }
+wait_until "the budget to be used up" over
+wait_until "the line of the other team" counts "{k8s.namespace.name=\"${OTHER}\"} \"not affected\"" 1
+[[ "$(dropped "${OTHER}")" == 0 ]] || fail "lines of the other team were dropped"
+all() { [[ $(($(count 'flood') + $(dropped alpha-prod))) == 26000 ]]; }
+wait_until "every line of the flood to be stored or counted" all
+stored="$(count flood)"
+[[ "${stored}" -gt 14000 && "${stored}" -lt 17000 ]] || fail "${stored} lines of the flood were stored"
+reported() { found '{source="budget",k8s.namespace.name="alpha-prod",k8s.pod.name="orders-6d5c9b7f4-bcdfg"} | stats sum(dropped) n' | jq --exit-status ".n == \"$(dropped alpha-prod)\""; }
+wait_until "the team to be told" reported
+
+docker logs "${PROBE}-collector" 2>&1 | tail -5
+[[ ${#failures[@]} -eq 0 ]] || die "${#failures[@]} of the checks failed"
+echo "none of ${#forged[@]} forged lines left its team, ${number} lines came once each through 4 restarts, and a flood took nothing from others"

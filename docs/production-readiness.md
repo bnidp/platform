@@ -67,7 +67,7 @@ proves it, not that a team cannot undo it.
 | # | Item | | Who | Evidence | Missing |
 |---|---|---|---|---|---|
 | 35 | Health is visible | partly | platform | state and pipeline in Argo CD; requests, errors, duration, logs and events of every app [in Grafana](contracts.md#monitoring), for its team; alerts; [traces](contracts.md#traces) through the apps of a team, without a setting | alerts reach nobody who does not look: the lab has nowhere to send them. An app sends traces from the release on that has the SDK |
-| 36 | Events collected | met | platform | [kept for 7 days](contracts.md#monitoring) next to the logs | those of the last hour are there twice after a restart of the collector |
+| 36 | Events collected | met | platform | [kept for 7 days](contracts.md#monitoring) next to the logs | |
 | 37 | Rollback or roll forward decided | met | platform | a canary goes back by itself when [errors rise](contracts.md#canary); an older version is promoted again in Kargo; a database only goes forward | the way back through Kargo has not been tried here |
 | 38 | Known what happens when a pod or node dies | partly | platform | live: a pod evicted under load, with one replica and with two; [backups](backup.md) restored | the loss of a node: this lab has one |
 | 39 | Runbook | met | platform | [runbook.md](runbook.md), a section for every alert: CI | written ahead: no incident has tested it |

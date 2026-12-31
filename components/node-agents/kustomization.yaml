@@ -2,9 +2,9 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
-  - fluent-bit.yaml
+  - collector.yaml
   - networkpolicy.yaml
 configMapGenerator:
-  - name: logs-config
+  - name: collector-config
     namespace: node-agents-system
-    files: [logs.yaml]
+    files: [otel-collector.yaml, budget.py]
