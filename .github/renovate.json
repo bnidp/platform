@@ -78,8 +78,26 @@
       "allowedVersions": "/^v/"
     },
     {
-      "matchPackageNames": ["docker.io/victoriametrics/victoria-metrics", "docker.io/victoriametrics/vmalert", "docker.io/victoriametrics/vmauth"],
+      "description": "The chart names the operator that it was made for, and that one the programs that it knows.",
+      "matchPackageNames": [
+        "ghcr.io/victoriametrics/helm-charts/victoria-metrics-k8s-stack",
+        "docker.io/victoriametrics/operator",
+        "docker.io/victoriametrics/victoria-metrics",
+        "docker.io/victoriametrics/vmalert",
+        "docker.io/victoriametrics/vmauth"
+      ],
       "groupName": "victoria-metrics"
+    },
+    {
+      "description": "Two images with the same name: this one puts new configuration into what the operator makes.",
+      "matchPackageNames": ["docker.io/victoriametrics/operator"],
+      "matchCurrentValue": "/^config-reloader-v/",
+      "versioning": "regex:^config-reloader-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "description": "The API server of the checks is that of the node.",
+      "matchPackageNames": ["registry.k8s.io/kube-apiserver", "registry.k8s.io/etcd"],
+      "groupName": "kind"
     },
     {
       "description": "Kaniop refuses a Kanidm that is newer than itself.",

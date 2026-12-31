@@ -1,256 +1,255 @@
-scrape_configs:
-  - job_name: victoria-metrics
-    scrape_interval: 30s
-    static_configs:
-      - targets: [localhost:8428]
-    metric_relabel_configs:
-      - action: keep_metrics
-        regex:
-          - process_(cpu_seconds_total|resident_memory_bytes)
-          - vm_(data_size_bytes|free_disk_space_bytes|new_timeseries_created_total|rows_inserted_total|slow_row_inserts_total)
-          - vm_cache_entries
-          - vm_promscrape_(config_last_reload_successful|scrapes_failed_total|scrapes_total)
-  # The platform's own components, whatever they are: every container port with one of these names in a namespace
-  # that is not a team's. Only the metrics listed below are kept: what the dashboards and alerts use, a tenth of
-  # what is offered. Add a name here before a dashboard asks for it.
-  - job_name: platform
-    scrape_interval: 30s
-    # These exporters tell the namespace, pod and name of what they report about.
-    honor_labels: true
-    kubernetes_sd_configs: &pods
-      - role: pod
-        attach_metadata: {namespace: true}
-    relabel_configs:
-      - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
-        regex: ""
-        action: keep
-      - source_labels: [__meta_kubernetes_pod_container_port_name]
-        regex: metrics|http-metrics|http-prom|metrics-port|prometheus
-        action: keep
-      # Finished pods answer nothing.
-      - source_labels: [__meta_kubernetes_pod_phase]
-        regex: Succeeded|Failed
-        action: drop
-      # The database of Grafana: its network policy admits nobody to its metrics, like those of the apps below.
-      - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
-        regex: ""
-        action: keep
-      # It declares the port and does not listen on it.
-      - source_labels: [__meta_kubernetes_pod_label_pkg_crossplane_io_function]
-        regex: python
-        action: drop
-      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component, __meta_kubernetes_namespace]
-        regex: proxy;envoy-gateway-system
-        target_label: __metrics_path__
-        replacement: /stats/prometheus
-      - source_labels: [__meta_kubernetes_pod_container_name, __meta_kubernetes_pod_container_port_name]
-        regex: fluent-bit;metrics
-        target_label: __metrics_path__
-        replacement: /api/v2/metrics/prometheus
-      - source_labels: [__meta_kubernetes_namespace]
-        target_label: namespace
-      - source_labels: [__meta_kubernetes_pod_name]
-        target_label: pod
-      - source_labels: [__meta_kubernetes_pod_container_name]
-        target_label: container
-    metric_relabel_configs:
-      - action: keep_metrics
-        regex:
-          # any component
-          - process_(cpu_seconds_total|resident_memory_bytes)
-          - controller_runtime_reconcile_errors_total
-          # kube-state-metrics, which has a list of its own
-          - kube_.+
-          - rollout_stable
-          - kargo_stage_info
-          # node-exporter
-          - node_cpu_seconds_total
-          - node_disk_(io_time_seconds|read_bytes|written_bytes)_total
-          - node_load1
-          - node_memory_(MemAvailable|MemTotal|SwapFree|SwapTotal)_bytes
-          - node_pressure_.+
-          - node_vmstat_oom_kill
-          # delivery
-          - flux_(instance|resource)_info
-          - argocd_app_info
-          - argocd_app_sync_total
-          - rollout_info(_replicas_(available|desired))?
-          - rollout_events_total
-          # network
-          - envoy_cluster_upstream_rq_(xx|timeout)
-          - envoy_http_downstream_(cx_active|rq_xx)
-          - cilium_(drop_count_total|endpoint_state|policy_change_total)
-          - cilium_operator_unmanaged_pods
-          - coredns_dns_responses_total
-          - coredns_panics_total
-          # certificates, secrets, identity, admission, GitHub, backups
-          - certmanager_certificate_(expiration_timestamp_seconds|ready_status)
-          - externalsecret_status_condition
-          - secretstore_status_condition
-          - kaniop_(ready|reconcile_failures_total)
-          - kyverno_(image_validating|mutating|validating)_policy_results_total
-          - crossplane_managed_resource_(exists|ready|synced)
-          - backup_.+
-          - jira_service_.+
-          - trivy_(image_secret_info|image_secrets|image_vulnerabilities|medium_vulnerability_info|scan_failed|scan_timestamp_seconds|vulnerability_info)
-          # monitoring itself
-          - vl_(data_size_bytes|free_disk_space_bytes|rows_dropped_total|rows_ingested_total)
-          - vmalert_(alerting_rules_error|alerts_firing|iteration_missed_total|alerts_send_errors_total)
-          - alertmanager_(alerts|notifications_failed_total)
-          - fluentbit_output_(dropped_records_total|errors_total|proc_records_total)
-          - logs_dropped_lines_total
-          - vt_(data_size_bytes|rows_dropped_total|rows_ingested_total)
-          - otelcol_exporter_(enqueue_failed_spans|send_failed_spans)
-          - otelcol_processor_filter_spans_filtered
-          - otelcol_processor_tail_sampling_(count_traces_sampled|sampling_trace_dropped_too_early|traces_dropped_too_large)
-          - otelcol_receiver_(accepted|refused)_spans
-      # The object is in the namespace it is deployed to, not in Argo CD's.
-      - if: argocd_app_info
-        source_labels: [dest_namespace]
-        target_label: namespace
-      - source_labels: [envoy_cluster_name]
-        regex: httproute/([^/]+)/([^/]+)/.+
-        target_label: namespace
-      - source_labels: [envoy_cluster_name]
-        regex: httproute/([^/]+)/([^/]+)/.+
-        target_label: httproute
-        replacement: $2
-      # The budgets of traces are named after the namespace: <namespace>.rest.
-      - source_labels: [policy]
-        regex: (.+)[.](failed-or-slow|rest)
-        target_label: namespace
-      # What is about a team's namespace has the labels that its own metrics have. Admission and the schema of the
-      # catalog keep these endings for teams.
-      - &team
-        source_labels: [namespace]
-        regex: (.+)-(staging|prod|preview)
-        target_label: team
-      - &env
-        source_labels: [namespace]
-        regex: (.+)-(staging|prod|preview)
-        target_label: env
-        replacement: $2
-  - job_name: kubelet
-    scrape_interval: 30s
-    scheme: https
-    authorization: &token
-      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
-    # It signs its certificate itself, for the name of the node only: components/metrics-server.
-    tls_config: &kubelet {ca_file: /etc/kubelet-ca/ca.crt}
-    kubernetes_sd_configs: &nodes
-      - role: node
-    relabel_configs: &node
-      - source_labels: [__meta_kubernetes_node_name]
-        target_label: __address__
-        replacement: $1:10250
-      - source_labels: [__meta_kubernetes_node_name]
-        target_label: node
-    metric_relabel_configs:
-      - action: keep_metrics
-        regex:
-          - kubelet_(running_pods|volume_stats_(available|capacity|used)_bytes)
-          - process_(cpu_seconds_total|resident_memory_bytes)
-      - *team
-      - *env
-  - job_name: cadvisor
-    scrape_interval: 30s
-    metrics_path: /metrics/cadvisor
-    scheme: https
-    authorization: *token
-    tls_config: *kubelet
-    # A sample can be older than the last one, when cAdvisor has not looked again.
-    honor_timestamps: false
-    kubernetes_sd_configs: *nodes
-    relabel_configs: *node
-    metric_relabel_configs:
-      - action: keep_metrics
-        regex:
-          - container_cpu_usage_seconds_total
-          - container_memory_(rss|working_set_bytes)
-          - container_oom_events_total
-          - container_network_(receive|transmit)_bytes_total
-          - container_fs_(limit|usage)_bytes
-      # Containers, and the node (id "/"). Not the control groups between them; of the network only eth0 of pods.
-      - {action: drop, if: '{pod="",id!="/"}'}
-      - {action: drop, if: '{pod="",__name__=~"container_network_.+"}'}
-      - {action: drop, if: '{interface!~"|eth0"}'}
-      - {action: drop, if: '{pod!="",container="",__name__!~"container_network_.+"}'}
-      # Of the disks only real ones: every pod has a shm and an overlay, which repeat the disk of the node.
-      - {action: drop, if: '{__name__=~"container_fs_.+",device!~"/dev/[a-z]+[0-9a-z]*"}'}
-      - {action: drop, if: '{__name__=~"container_fs_.+",device="/dev/shm"}'}
-      - {action: labeldrop, regex: id|image|name}
-      - *team
-      - *env
-  # It offers 110,000 samples in 16 MB; these are about 1500.
-  - job_name: apiserver
-    scrape_interval: 60s
-    scrape_timeout: 20s
-    max_scrape_size: 64MiB
-    stream_parse: true
-    scheme: https
-    authorization: *token
-    tls_config: {ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt}
-    static_configs:
-      - targets: [kubernetes.default.svc:443]
-    metric_relabel_configs:
-      - action: keep_metrics
-        regex:
-          - apiserver_request_total
-          - apiserver_current_inflight_requests
-          - apiserver_admission_webhook_(fail_open_count|rejection_count)
-          - process_(cpu_seconds_total|resident_memory_bytes)
-  # A job of its own, because it also offers a second copy of what kube-state-metrics says.
-  - job_name: opencost
-    scrape_interval: 60s
-    scrape_timeout: 20s
-    # The namespace, pod and container that it reports about.
-    honor_labels: true
-    static_configs:
-      - targets: [opencost.opencost-system.svc:9003]
-    metric_relabel_configs:
-      - action: keep_metrics
-        regex:
-          - container_(cpu_allocation|memory_allocation_bytes)
-          - node_(cpu|ram)_hourly_cost
-          - pod_pvc_allocation
-          - pv_hourly_cost
-      - {action: labeldrop, regex: uid}
-      - *team
-      - *env
-  - job_name: tenants
-    # Short, because a canary step lasts one minute (charts/app).
-    scrape_interval: 5s
-    scrape_timeout: 4s
-    # A label the app exposes itself never replaces one set below; it becomes exported_<name>.
-    honor_labels: false
-    honor_timestamps: false
-    # The targets are tenant code: it must not send the scraper elsewhere or fill the storage.
-    follow_redirects: false
-    sample_limit: 5000
-    kubernetes_sd_configs: *pods
-    relabel_configs:
-      # Only charts/team puts this label on a namespace.
-      - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
-        regex: .+
-        action: keep
-      - source_labels: [__meta_kubernetes_pod_container_port_name]
-        regex: metrics
-        action: keep
-      # A database: its network policy (charts/app) admits nobody to its metrics.
-      - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
-        regex: ""
-        action: keep
-      # team and env come from the namespace, which a team cannot label.
-      - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_team]
-        target_label: team
-      - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
-        target_label: env
-      - source_labels: [__meta_kubernetes_namespace]
-        target_label: namespace
-      - source_labels: [__meta_kubernetes_pod_name]
-        target_label: pod
-      - source_labels: [__meta_kubernetes_pod_label_platform_bnidp_io_app]
-        target_label: app
-      # Tells the pods of a canary from the stable ones.
-      - source_labels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
-        target_label: pod_template_hash
+- job_name: victoria-metrics
+  scrape_interval: 30s
+  static_configs:
+    - targets: [localhost:8428]
+  metric_relabel_configs:
+    - action: keep_metrics
+      regex:
+        - process_(cpu_seconds_total|resident_memory_bytes)
+        - vm_(data_size_bytes|free_disk_space_bytes|new_timeseries_created_total|rows_inserted_total|slow_row_inserts_total)
+        - vm_cache_entries
+        - vm_promscrape_(config_last_reload_successful|scrapes_failed_total|scrapes_total)
+# The platform's own components, whatever they are: every container port with one of these names in a namespace
+# that is not a team's. Only the metrics listed below are kept: what the dashboards and alerts use, a tenth of
+# what is offered. Add a name here before a dashboard asks for it.
+- job_name: platform
+  scrape_interval: 30s
+  # These exporters tell the namespace, pod and name of what they report about.
+  honor_labels: true
+  kubernetes_sd_configs: &pods
+    - role: pod
+      attach_metadata: {namespace: true}
+  relabel_configs:
+    - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
+      regex: ""
+      action: keep
+    - source_labels: [__meta_kubernetes_pod_container_port_name]
+      regex: metrics|http-metrics|http-prom|metrics-port|prometheus
+      action: keep
+    # Finished pods answer nothing.
+    - source_labels: [__meta_kubernetes_pod_phase]
+      regex: Succeeded|Failed
+      action: drop
+    # The database of Grafana: its network policy admits nobody to its metrics, like those of the apps below.
+    - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
+      regex: ""
+      action: keep
+    # It declares the port and does not listen on it.
+    - source_labels: [__meta_kubernetes_pod_label_pkg_crossplane_io_function]
+      regex: python
+      action: drop
+    - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component, __meta_kubernetes_namespace]
+      regex: proxy;envoy-gateway-system
+      target_label: __metrics_path__
+      replacement: /stats/prometheus
+    - source_labels: [__meta_kubernetes_pod_container_name, __meta_kubernetes_pod_container_port_name]
+      regex: fluent-bit;metrics
+      target_label: __metrics_path__
+      replacement: /api/v2/metrics/prometheus
+    - source_labels: [__meta_kubernetes_namespace]
+      target_label: namespace
+    - source_labels: [__meta_kubernetes_pod_name]
+      target_label: pod
+    - source_labels: [__meta_kubernetes_pod_container_name]
+      target_label: container
+  metric_relabel_configs:
+    - action: keep_metrics
+      regex:
+        # any component
+        - process_(cpu_seconds_total|resident_memory_bytes)
+        - controller_runtime_reconcile_errors_total
+        # kube-state-metrics, which has a list of its own
+        - kube_.+
+        - rollout_stable
+        - kargo_stage_info
+        # node-exporter
+        - node_cpu_seconds_total
+        - node_disk_(io_time_seconds|read_bytes|written_bytes)_total
+        - node_load1
+        - node_memory_(MemAvailable|MemTotal|SwapFree|SwapTotal)_bytes
+        - node_pressure_.+
+        - node_vmstat_oom_kill
+        # delivery
+        - flux_(instance|resource)_info
+        - argocd_app_info
+        - argocd_app_sync_total
+        - rollout_info(_replicas_(available|desired))?
+        - rollout_events_total
+        # network
+        - envoy_cluster_upstream_rq_(xx|timeout)
+        - envoy_http_downstream_(cx_active|rq_xx)
+        - cilium_(drop_count_total|endpoint_state|policy_change_total)
+        - cilium_operator_unmanaged_pods
+        - coredns_dns_responses_total
+        - coredns_panics_total
+        # certificates, secrets, identity, admission, GitHub, backups
+        - certmanager_certificate_(expiration_timestamp_seconds|ready_status)
+        - externalsecret_status_condition
+        - secretstore_status_condition
+        - kaniop_(ready|reconcile_failures_total)
+        - kyverno_(image_validating|mutating|validating)_policy_results_total
+        - crossplane_managed_resource_(exists|ready|synced)
+        - backup_.+
+        - jira_service_.+
+        - trivy_(image_secret_info|image_secrets|image_vulnerabilities|medium_vulnerability_info|scan_failed|scan_timestamp_seconds|vulnerability_info)
+        # monitoring itself
+        - vl_(data_size_bytes|free_disk_space_bytes|rows_dropped_total|rows_ingested_total)
+        - vmalert_(alerting_rules_error|alerts_firing|iteration_missed_total|alerts_send_errors_total)
+        - alertmanager_(alerts|notifications_failed_total)
+        - fluentbit_output_(dropped_records_total|errors_total|proc_records_total)
+        - logs_dropped_lines_total
+        - vt_(data_size_bytes|rows_dropped_total|rows_ingested_total)
+        - otelcol_exporter_(enqueue_failed_spans|send_failed_spans)
+        - otelcol_processor_filter_spans_filtered
+        - otelcol_processor_tail_sampling_(count_traces_sampled|sampling_trace_dropped_too_early|traces_dropped_too_large)
+        - otelcol_receiver_(accepted|refused)_spans
+    # The object is in the namespace it is deployed to, not in Argo CD's.
+    - if: argocd_app_info
+      source_labels: [dest_namespace]
+      target_label: namespace
+    - source_labels: [envoy_cluster_name]
+      regex: httproute/([^/]+)/([^/]+)/.+
+      target_label: namespace
+    - source_labels: [envoy_cluster_name]
+      regex: httproute/([^/]+)/([^/]+)/.+
+      target_label: httproute
+      replacement: $2
+    # The budgets of traces are named after the namespace: <namespace>.rest.
+    - source_labels: [policy]
+      regex: (.+)[.](failed-or-slow|rest)
+      target_label: namespace
+    # What is about a team's namespace has the labels that its own metrics have. Admission and the schema of the
+    # catalog keep these endings for teams.
+    - &team
+      source_labels: [namespace]
+      regex: (.+)-(staging|prod|preview)
+      target_label: team
+    - &env
+      source_labels: [namespace]
+      regex: (.+)-(staging|prod|preview)
+      target_label: env
+      replacement: $2
+- job_name: kubelet
+  scrape_interval: 30s
+  scheme: https
+  authorization: &token
+    credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+  # It signs its certificate itself, for the name of the node only: components/metrics-server.
+  tls_config: &kubelet {ca_file: /etc/kubelet-ca/ca.crt}
+  kubernetes_sd_configs: &nodes
+    - role: node
+  relabel_configs: &node
+    - source_labels: [__meta_kubernetes_node_name]
+      target_label: __address__
+      replacement: $1:10250
+    - source_labels: [__meta_kubernetes_node_name]
+      target_label: node
+  metric_relabel_configs:
+    - action: keep_metrics
+      regex:
+        - kubelet_(running_pods|volume_stats_(available|capacity|used)_bytes)
+        - process_(cpu_seconds_total|resident_memory_bytes)
+    - *team
+    - *env
+- job_name: cadvisor
+  scrape_interval: 30s
+  metrics_path: /metrics/cadvisor
+  scheme: https
+  authorization: *token
+  tls_config: *kubelet
+  # A sample can be older than the last one, when cAdvisor has not looked again.
+  honor_timestamps: false
+  kubernetes_sd_configs: *nodes
+  relabel_configs: *node
+  metric_relabel_configs:
+    - action: keep_metrics
+      regex:
+        - container_cpu_usage_seconds_total
+        - container_memory_(rss|working_set_bytes)
+        - container_oom_events_total
+        - container_network_(receive|transmit)_bytes_total
+        - container_fs_(limit|usage)_bytes
+    # Containers, and the node (id "/"). Not the control groups between them; of the network only eth0 of pods.
+    - {action: drop, if: '{pod="",id!="/"}'}
+    - {action: drop, if: '{pod="",__name__=~"container_network_.+"}'}
+    - {action: drop, if: '{interface!~"|eth0"}'}
+    - {action: drop, if: '{pod!="",container="",__name__!~"container_network_.+"}'}
+    # Of the disks only real ones: every pod has a shm and an overlay, which repeat the disk of the node.
+    - {action: drop, if: '{__name__=~"container_fs_.+",device!~"/dev/[a-z]+[0-9a-z]*"}'}
+    - {action: drop, if: '{__name__=~"container_fs_.+",device="/dev/shm"}'}
+    - {action: labeldrop, regex: id|image|name}
+    - *team
+    - *env
+# It offers 110,000 samples in 16 MB; these are about 1500.
+- job_name: apiserver
+  scrape_interval: 60s
+  scrape_timeout: 20s
+  max_scrape_size: 64MiB
+  stream_parse: true
+  scheme: https
+  authorization: *token
+  tls_config: {ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt}
+  static_configs:
+    - targets: [kubernetes.default.svc:443]
+  metric_relabel_configs:
+    - action: keep_metrics
+      regex:
+        - apiserver_request_total
+        - apiserver_current_inflight_requests
+        - apiserver_admission_webhook_(fail_open_count|rejection_count)
+        - process_(cpu_seconds_total|resident_memory_bytes)
+# A job of its own, because it also offers a second copy of what kube-state-metrics says.
+- job_name: opencost
+  scrape_interval: 60s
+  scrape_timeout: 20s
+  # The namespace, pod and container that it reports about.
+  honor_labels: true
+  static_configs:
+    - targets: [opencost.opencost-system.svc:9003]
+  metric_relabel_configs:
+    - action: keep_metrics
+      regex:
+        - container_(cpu_allocation|memory_allocation_bytes)
+        - node_(cpu|ram)_hourly_cost
+        - pod_pvc_allocation
+        - pv_hourly_cost
+    - {action: labeldrop, regex: uid}
+    - *team
+    - *env
+- job_name: tenants
+  # Short, because a canary step lasts one minute (charts/app).
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  # A label the app exposes itself never replaces one set below; it becomes exported_<name>.
+  honor_labels: false
+  honor_timestamps: false
+  # The targets are tenant code: it must not send the scraper elsewhere or fill the storage.
+  follow_redirects: false
+  sample_limit: 5000
+  kubernetes_sd_configs: *pods
+  relabel_configs:
+    # Only charts/team puts this label on a namespace.
+    - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
+      regex: .+
+      action: keep
+    - source_labels: [__meta_kubernetes_pod_container_port_name]
+      regex: metrics
+      action: keep
+    # A database: its network policy (charts/app) admits nobody to its metrics.
+    - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
+      regex: ""
+      action: keep
+    # team and env come from the namespace, which a team cannot label.
+    - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_team]
+      target_label: team
+    - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
+      target_label: env
+    - source_labels: [__meta_kubernetes_namespace]
+      target_label: namespace
+    - source_labels: [__meta_kubernetes_pod_name]
+      target_label: pod
+    - source_labels: [__meta_kubernetes_pod_label_platform_bnidp_io_app]
+      target_label: app
+    # Tells the pods of a canary from the stable ones.
+    - source_labels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
+      target_label: pod_template_hash

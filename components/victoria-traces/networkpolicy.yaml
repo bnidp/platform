@@ -17,6 +17,9 @@ spec:
             app.kubernetes.io/name: vmauth
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: vmsingle
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: victoria-metrics
       toPorts:
         - ports:
@@ -44,6 +47,9 @@ spec:
         - ports:
             - {port: "4318", protocol: TCP}
     - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: vmsingle
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: victoria-metrics

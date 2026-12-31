@@ -38,10 +38,12 @@ running() {
 running="$(running | sort --unique)"
 versions | jq --raw-output --arg running "${running}" '
   ($running | split("\n") | map(capture("^(?<name>[^@]+):(?<tag>[^:/@]+)(@(?<digest>.+))?$"))) as $running
-  | ["COMPONENT", "WANTED", "RUNNING", ""], (to_entries[] | .value as $wanted
+  | ["COMPONENT", "WANTED", "RUNNING", ""], (to_entries[] | select(.key | startswith("checks.") | not) | .value as $wanted
     # A chart is known by its own name, whatever registry it came from; v1.2.3 may be 1.2.3 in the chart.
     | (if .key | endswith(".chart") then "chart/" + ($wanted.name | split("/") | last) else $wanted.name end) as $name
-    | [$running[] | select(.name == $name)] as $found
+    # One name can have images for several purposes: `v1.2.3` and `reloader-v1.2.3`.
+    | ($wanted.tag | sub("v?[0-9].*"; "")) as $purpose
+    | [$running[] | select(.name == $name and (.tag | sub("v?[0-9].*"; "")) == $purpose)] as $found
     | [.key, $wanted.tag, ($found | map(.tag) | unique | join(", ") | if . == "" then "-" else . end),
        (if $found == [] then "NOT RUNNING"
         elif any($found[]; (.tag | ltrimstr("v")) != ($wanted.tag | ltrimstr("v"))) then "DIFFERENT"

@@ -72,6 +72,26 @@ spec:
       toPorts:
         - ports:
             - {port: "53", protocol: ANY}
+---
+# VictoriaMetrics reads the metrics of the apps. Not in charts/app, where a change deploys every app again.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-metrics
+  namespace: {{ $ns }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: app
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: vmsingle
+      toPorts:
+        - ports:
+            # The port of this name, whatever its number.
+            - {port: metrics, protocol: TCP}
 {{- if ne $env "preview" }}
 ---
 # Databases reach the backup storage, nothing else of the team does. The storage gives a team's credentials

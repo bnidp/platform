@@ -10,6 +10,9 @@ spec:
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: vmsingle
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: victoria-metrics
       toPorts:
         - ports:
@@ -17,6 +20,9 @@ spec:
   egress:
     - toEntities: [kube-apiserver]
     - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: vmsingle
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: victoria-metrics

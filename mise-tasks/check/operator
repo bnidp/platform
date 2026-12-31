@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#MISE description="Check that the operator of VictoriaMetrics accepts our objects, and the stores what it makes of them; without the lab"
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/versions.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/versions.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/probe.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/probe.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/operator.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/operator.sh"
+
+probe_begin
+kubectl kustomize "${PROBE_DIR}/stage/components/victoria-metrics" |
+  yq 'select(.kind == "Secret")' >"${PROBE_DIR}/configuration.yaml"
+start_operator "${PROBE_DIR}/configuration.yaml"
+
+made="${PROBE_DIR}/made"
+mkdir "${made}"
+wait_until "the configuration of the scraper" made_file secret vmsingle-platform scrape.yaml.gz
+made_file secret vmsingle-platform scrape.yaml.gz >"${made}/scrape.yaml"
+chmod -R a+rX "${made}"
+diff <(yq '.[].job_name' components/victoria-metrics/scrape.yaml) <(yq '.scrape_configs[].job_name' "${made}/scrape.yaml") ||
+  die "the operator changes the jobs of scrape.yaml"
+docker run --rm --volume "${made}:/etc/check:ro" "$(version victoria-metrics.server)" -promscrape.config=/etc/check/scrape.yaml -dryRun
+echo "the operator accepts all objects, and VictoriaMetrics the $(yq '.scrape_configs | length' "${made}/scrape.yaml") jobs to scrape"

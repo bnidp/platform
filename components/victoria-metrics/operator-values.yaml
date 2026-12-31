@@ -1,0 +1,55 @@
+# Only the operator, and the kinds it knows. What it makes is in values.yaml.
+fullnameOverride: platform
+victoria-metrics-operator:
+  fullnameOverride: victoria-metrics-operator
+  image:
+    repository: ${versions.victoria-metrics.operator.name}
+    tag: ${versions.victoria-metrics.operator.tag}@${versions.victoria-metrics.operator.digest}
+  configReloader:
+    image:
+      repository: ${versions.victoria-metrics.config-reloader.name}
+      tag: ${versions.victoria-metrics.config-reloader.tag}@${versions.victoria-metrics.config-reloader.digest}
+  # It works in its own namespace and has no right in any other one: a VMRule or a VMUser elsewhere means nothing.
+  watchNamespaces: [victoria-metrics-system]
+  crds:
+    # Without the schemas of the specs, which cost the API server 110 MiB more. `mise run check:operator` compares our objects
+    # with them.
+    plain: false
+    cleanup:
+      enabled: false
+  rbac:
+    # Otherwise the ClusterRoles `admin` and `view` of Kubernetes would include these kinds.
+    aggregatedClusterRoles:
+      enabled: false
+  serviceMonitor:
+    enabled: false
+  admissionWebhooks:
+    enabled: false
+  operator:
+    disable_prometheus_converter: true
+  env:
+    # Pod Security `restricted` for everything it makes.
+    - {name: VM_ENABLESTRICTSECURITY, value: "true"}
+    # scrape.yaml has them all.
+    - {name: VM_DISABLESELFSERVICESCRAPECREATION, value: "true"}
+    - {name: GOMEMLIMIT, value: 96MiB}
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {memory: 192Mi}
+
+vmsingle: &no {enabled: false}
+vmalert: *no
+vmagent: *no
+alertmanager: *no
+kube-state-metrics: *no
+prometheus-node-exporter: *no
+grafana: *no
+kubelet: *no
+kubeApiServer: *no
+kubeControllerManager: *no
+coreDns: *no
+kubeEtcd: *no
+kubeScheduler: *no
+defaultDashboards: *no
+defaultRules: *no
+syncJob: *no
