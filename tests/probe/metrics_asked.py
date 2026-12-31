@@ -41,8 +41,9 @@ def dashboard_queries(value: Any, source: str) -> Iterator[str]:
     if isinstance(value, dict):
         source = (value["datasource"] or {}).get("uid", source) if isinstance(value.get("datasource"), dict) else source
         for key, inner in value.items():
-            if isinstance(inner, str) and source == "metrics":
-                variable = re.fullmatch(r"label_values\((.+),\s*\w+\)", inner)
+            # A dashboard from elsewhere has a variable for the datasource, which is of this kind only.
+            if isinstance(inner, str) and (source == "metrics" or source.startswith("$")):
+                variable = re.fullmatch(r"label_values\((.+),\s*\w+\)", inner.strip())
                 if key == "expr":
                     yield inner
                 elif key == "query" and variable:

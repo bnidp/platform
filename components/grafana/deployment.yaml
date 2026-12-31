@@ -72,6 +72,7 @@ spec:
             - {name: datasources, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
             - {name: dashboard-provider, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
             - {name: dashboards, mountPath: /etc/grafana/dashboards, readOnly: true}
+            - {name: upstream, mountPath: /etc/grafana/upstream, readOnly: true}
             - {name: secret, mountPath: /etc/grafana/secret, readOnly: true}
             - {name: organizations, mountPath: /etc/grafana/organizations, readOnly: true}
             - {name: database, mountPath: /etc/grafana/database, readOnly: true}
@@ -94,6 +95,11 @@ spec:
             items:
               - {key: team.json, path: team/team.json}
               - {key: platform.json, path: platform/platform.json}
+        - name: upstream
+          projected:
+            sources:
+              - configMap: {name: grafana-dashboards-metrics}
+              - configMap: {name: grafana-dashboards-logs}
         - name: secret
           secret:
             # Made by the backup keeper: derived from the key of the backups, so a database that comes back from

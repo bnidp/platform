@@ -135,6 +135,13 @@ spec:
             runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#applicationnothealthy
     - name: platform
       rules:
+        - alert: Watchdog
+          # Always. components/watchdog notices when it does not arrive any more.
+          expr: vector(1)
+          labels: {severity: none}
+          annotations:
+            summary: "Alerting works"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#watchdog
         - alert: CertificateExpiring
           # cert-manager renews a third of the lifetime ahead, which is a month.
           expr: |

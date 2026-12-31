@@ -10,7 +10,13 @@ cd "${ROOT}"
 # Metrics that are not there while all is well, and what makes them.
 optional="$(sed 's/ *#.*//' <<'EOF'
 ALERTS # an alert that is pending or fires
+aggregator_unavailable_apiservice_total # an API of another program that failed
+apiserver_request_terminations_total # a request that the API server broke off
 backup_problem # a backup that failed or is late
+kube_horizontalpodautoscaler_spec_max_replicas # an app that scales
+kube_horizontalpodautoscaler_spec_min_replicas # an app that scales
+kube_horizontalpodautoscaler_status_condition # an app that scales
+kube_horizontalpodautoscaler_status_current_replicas # an app that scales
 kube_job_failed # a Job that failed
 kube_pod_container_status_last_terminated_reason # a container that ended
 kube_pod_container_status_waiting_reason # a container that cannot start
@@ -21,7 +27,7 @@ trivy_medium_vulnerability_info # a medium vulnerability in one
 EOF
 )"
 
-asked="$(python3 tests/probe/metrics_asked.py components/grafana/dashboards/*.json components/alerting/{rules,cost}.yaml \
+asked="$(python3 tests/probe/metrics_asked.py components/grafana/dashboards/*.json components/alerting/{rules,cost,kubernetes}.yaml \
   charts/team/templates/analysis.yaml extensions/kargo/bridge/{observe,resource}.go)"
 forward victoria-metrics-system vmsingle-platform 8428
 # The names of the 7 days that it keeps.

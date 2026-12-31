@@ -52,6 +52,15 @@ Commands need `--context kind-bnidp`, left out here.
 
 ## Alerts
 
+An alert whose text links to runbooks.prometheus-operator.dev has its section there: `components/alerting/kubernetes.yaml`.
+
+### Watchdog
+
+This one always fires, and is as it should be. When it does **not**, alerting itself is broken, and no alert here means nothing. The dashboard
+Platform shows it (**Alerting last heard** is red) and `mise run lab:status` (the pod `watchdog` is not ready); a minute more or less
+after a restart is normal. The way is vmalert, Alertmanager, watchdog: `kubectl -n victoria-metrics-system get pods`, then the logs of the first of them
+that does not work. vmalert needs the store: `vmsingle-platform`.
+
 ### PodCrashLooping
 
 A container has kept crashing for 10 minutes. Look at its previous logs and the exit code (`kubectl describe pod`):
@@ -108,6 +117,22 @@ the loud one. `{kubernetes.pod_namespace="<namespace>"} source:=budget` in Grafa
 many lines each lost. Mostly one repeats an error without a pause, or logs at `debug`. What it wrote last:
 `kubectl -n <namespace> logs <pod> --tail=20`. Stop that, or log less per request; the budget fills up again by itself.
 
+### KubeJobFailed
+
+A Job has failed for good: for an app a hook, mostly a migration, so the sync of Argo CD stands still and the version before runs. Its logs
+in Grafana, Team, **Logs**, also when the pod is gone. After the fix release again; the alert ends when the Job is deleted, which the next sync does.
+For the platform: `kubectl -n <namespace> describe job <name>`.
+
+### KubeHpaMaxedOut
+
+The app has as many pods as `autoscaling.hpa.maxReplicas` allows and would take more. Is it real traffic, or a loop? Grafana, Team, **Requests by
+status** and **CPU by pod**. Raise `maxReplicas`, if the quota has room, or the CPU that a pod requests.
+
+### KubeQuotaAlmostFull
+
+A namespace uses more than 90 % of its quota. A release needs room for one more pod of the app, so the next one may not start. Grafana, Team,
+**What the apps need** shows who requests more than it uses. Lower that, close previews, or ask for more: `quota` in the catalog.
+
 ### FixableVulnerability
 
 An image of the team runs in prod with a critical vulnerability for which a fix exists. When it was released it was not known,
@@ -125,6 +150,21 @@ Platform, **Memory by namespace**: what grew? Close previews, or stop what is no
 
 The disk is over 85 % full. All volumes, images and logs share it, also those of other containers of Docker. `docker system
 df` shows what takes it. Old images are the usual reason; do not prune volumes, the backups' data is next to them.
+
+### NodeSystemSaturation
+
+For a quarter of an hour more than two programs have waited for each CPU. Everything is slow, and probes start to fail. Grafana, Platform, **CPU by
+namespace**; outside the cluster `docker stats`: a build or another cluster on the same machine counts too.
+
+### NodeMemoryMajorPagesFaults
+
+The node reads parts of programs from the disk again and again, because memory is short: that comes before
+[NodeMemoryLow](#nodememorylow). Do the same.
+
+### NodeDiskIOSaturation
+
+Requests wait for the disk. Grafana, Platform, **Pods waiting for memory, disk or CPU**. Often it is memory again, or a backup, a scan of images or
+a build. etcd suffers first: the API server becomes slow.
 
 ### VolumeFilling
 
@@ -174,6 +214,20 @@ reason: mostly the registry does not answer, limits how much somebody may fetch,
 
 A component runs and does not answer with its metrics, so other alerts are blind for it. Is its pod ready? Does its network
 policy admit VictoriaMetrics? For an app: `/metrics` on the port `metrics`; its next canary would be stopped.
+
+### VictoriaMetrics itself
+
+Alerts about the programs that watch the rest. Each has a dashboard by its authors in Grafana, folder **Monitoring itself**, for platform admins.
+
+| Alert | Then |
+|---|---|
+| ConfigurationReloadFailure, AlertingRulesError, RecordingRulesError | a rule is wrong, which CI should have found. Logs of `deployment/vmalert-platform` |
+| TooManyMissedIterations | the store answers slowly. Its dashboard: slow queries, memory |
+| RemoteWriteErrors | vmalert cannot write into the store, so teams do not see their alerts. Is `vmsingle-platform` ready? |
+| AlertmanagerErrors | Alertmanager does not answer: `vmalertmanager-platform-0` |
+| ReconcileErrors | the operator cannot make what an object says. Its status has the reason: `kubectl -n victoria-metrics-system get vmsingle,vmalert,vmalertmanager,vmauth,vmuser,vmrule,vlsingle,vtsingle -o yaml`. What runs keeps running as before |
+| RowsRejectedOnIngestion | a store refuses data; the label `reason` says why. Too old or in the future: a clock. Too long, or too many labels: who sends that? |
+| TooHighMemoryUsage | more than 80 % of its limit for ten minutes: soon it is killed. New series, or a large query? Otherwise raise the limit |
 
 ### ScrapeConfigRefused
 

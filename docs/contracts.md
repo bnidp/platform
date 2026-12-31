@@ -420,7 +420,7 @@ VictoriaMetrics scrapes the pods of tenant namespaces every 5 seconds and keeps 
 | Containers and the node | the kubelet, and node-exporter, of the [chart](#the-operator) | 30 s |
 | API server | its own metrics | 60 s |
 
-Of the platform only the metrics that `components/victoria-metrics/scrape.yaml` lists are kept: about 5,000 series
+Of the platform only the metrics that `components/victoria-metrics/scrape.yaml` lists are kept: about 10,000 series
 of some 150,000. **A dashboard or an alert that needs another one adds its name there.** Of teams' apps everything is kept.
 
 **Labels.** Everything about a namespace of a team has `team` and `env`, whoever measured it: requests, containers,
@@ -470,7 +470,7 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 | Paths | only those that read, by name. Nobody writes, deletes or exports from there |
 | How much | 4 queries of a team at a time; more wait, so that no team takes the stores from the others. VictoriaLogs runs two at a time for all, and refuses one that needs more than 48 MB: ask for less time or fewer groups |
 | Who leaves a team | has access for an hour at most: Kanidm fixes the scopes at the sign-in, so Grafana asks for a new one every hour |
-| Dashboards | `Team` for everybody and `Platform` for platform admins are files in `components/grafana/dashboards`. Teams [save their own](#grafana-for-teams) |
+| Dashboards | `Team` for everybody and `Platform` for platform admins are files in `components/grafana/dashboards`. So are those that VictoriaMetrics writes about its own programs, in the folder `Monitoring itself`, for platform admins. Teams [save their own](#grafana-for-teams) |
 
 In Argo CD the tab `Metrics & Logs` shows the same for one app, or for one of its resources. It does not go through vmauth: its backend knows the
 person from Argo CD, and [adds the filters itself](kargo-ui.md#security).
@@ -494,14 +494,20 @@ touch no cluster. The others only read the lab. `mise run check:<name>`:
 |---|---|
 | `operator` | An API server with the full schemas accepts our objects, the operator can use them, and VictoriaMetrics, vmalert and Alertmanager accept what it makes of them. `alert-route` and `separation` run on what it makes, too |
 | `separation` | A pod of one team cannot write into the traces of another, whatever it says about itself. A member of one team gets nothing of another through vmauth and `kargo-bridge`: queries, subqueries, arguments and headers that try, paths that are not listed, and tokens that are expired, unsigned, signed by somebody else, for another audience or without a team. Most requests are made as an admin as well, who must get the data by them. **Whoever changes the filters, or what the bridge asks, adds what it could give away** |
-| `alert-route` | A real rule fires and arrives at a receiver, through vmalert and Alertmanager with their real rules and route. Only the waiting times and the address of the receiver are the test's |
+| `alert-route` | A real rule fires and arrives at a receiver, through vmalert and Alertmanager with their real rules and route, and the watchdog notices when vmalert stops. Only the waiting times and the address of the receiver are the test's |
 | `metrics-kept` | `scrape.yaml` keeps every metric that a dashboard, an alert or the tab in Argo CD asks for |
 | `metrics` | All of them, and those of the canary, are in the store. The script lists the few that are there only when something is wrong |
 | `alerts` | No alert fires but those that the script lists, with the reason |
 
-**Alerts** are rules in `components/alerting/rules.yaml`, a VMRule, each with a section in the [runbook](runbook.md). vmalert
+**Alerts** are VMRules in `components/alerting`: ours in `rules.yaml`, and in `kubernetes.yaml` those that the chart would bring and that make
+sense on one node of kind. Where both said the same, ours stayed: `components/alerting/NOTICE` lists what was left out and why. Each has a section in the [runbook](runbook.md) or links to that of its
+authors. vmalert
 evaluates them and Alertmanager groups and silences them. A team sees its own by the label `team`, platform admins see all
 and may silence them. Where they are sent is a setting, `components/victoria-metrics/receivers.yaml`: in this lab nowhere.
+
+**Who watches the alerts.** One alert, `Watchdog`, always fires. Alertmanager sends it every minute to `components/watchdog`, a small program that belongs to
+neither. When nothing has come for five minutes, its pod is not ready any more, so `lab:status` and an event of Kubernetes say it, and the dashboard
+Platform. Nothing leaves the cluster. When the whole cluster stands still nobody notices: that would need somebody outside.
 
 **Secrets in logs.** Kaniop writes a link into an event, `TokenCreated` of a `KanidmPersonAccount`, with which anybody
 who has it sets the password of that person. A policy (`components/kaniop/events-policy.yaml`) replaces the text before

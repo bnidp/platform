@@ -1,0 +1,29 @@
+kubernetes.yaml has alerts of other projects:
+
+  https://github.com/prometheus-operator/kube-prometheus, commit 54a465834112664de359c82a1c5d117a580dc97e
+    groups kubernetes, kube-state-metrics, node-exporter and alertmanager. Those of the first and third are of
+    https://github.com/kubernetes-monitoring/kubernetes-mixin and https://github.com/prometheus/node_exporter
+  https://github.com/VictoriaMetrics/VictoriaMetrics, commit dc941f10a3c03c11f20aad378fb9d73b340ee0a9
+  https://github.com/VictoriaMetrics/VictoriaLogs, commit 277116b9697f57246265606f5090b610eaf39fd3
+  https://github.com/VictoriaMetrics/VictoriaTraces, commit 4cf4e3c557041920c04b7036f1ce9201127ce668
+  https://github.com/VictoriaMetrics/operator, commit e854e18ae3137d0a4c5783c28370d4ea29133cbd
+    group victoriametrics
+
+Licence of all: Apache License, Version 2.0; the text is in LICENSE at the root of this repository.
+
+Changes, December 2026: selectors for clusters, jobs and namespaces that do not exist here removed; summaries written anew;
+`runbook_url` is `runbook`; the two alerts about quotas are one, as are those of the three stores about refused data.
+
+Left out, of what the chart installs, because of
+  one node of kind     etcd, scheduler and controller-manager (no way to their metrics), kube-proxy (there is none), node
+                       clock (that of the host), network interfaces, RAID, systemd, bonding, clusters of Alertmanager and
+                       kube-state-metrics, overcommitment (counts on a second node), file systems and volumes (directories
+                       of the one disk: NodeDiskFilling, VolumeFilling)
+  an alert of ours     KubePodCrashLooping: PodCrashLooping. KubePodNotReady, KubeContainerWaiting: PodNotStarting. Replicas
+                       and rollouts of Deployments, StatefulSets, DaemonSets: PlatformWorkloadDown, AppDown. TargetDown,
+                       ServiceDown, KubeletDown, KubeAPIDown: TargetDown, MetricsMissing. NodeMemoryHighUtilization:
+                       NodeMemoryLow. DiskRunsOutOfSpace: VolumeFilling. TooManyRestarts: ContainerOOMKilled
+  7 days of metrics    kube-apiserver-slos and its recording rules, which look back 30 days
+  nobody would act     CPU throttling (there are no CPU limits), CPU usage, churn rate, log lines, requests that failed (a
+                       wrong query in Grafana is one)
+  no dashboard here    all recording rules

@@ -1,0 +1,230 @@
+# Alerts of kube-prometheus and of the programs of VictoriaMetrics, which the chart would fetch by itself: those that can fire
+# with one node of kind and that nothing in rules.yaml says already. NOTICE has their origin, and why the others are left out.
+# A runbook that exists there is linked; the rest have one here.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: kubernetes
+  namespace: victoria-metrics-system
+spec:
+  groups:
+    - name: kubernetes
+      rules:
+        # These three can be about a team, which then sees them.
+        - alert: KubeJobFailed
+          expr: kube_job_failed{condition="true"} > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "Job {{ $labels.namespace }}/{{ $labels.job_name }} failed"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#kubejobfailed
+        - alert: KubeHpaMaxedOut
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas == kube_horizontalpodautoscaler_spec_max_replicas
+            and on (namespace, horizontalpodautoscaler) kube_horizontalpodautoscaler_spec_max_replicas != kube_horizontalpodautoscaler_spec_min_replicas
+            and on (namespace, horizontalpodautoscaler) kube_horizontalpodautoscaler_status_condition{condition="ScalingLimited",status="true"} == 1
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} has all the pods that it may have, and would take more"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#kubehpamaxedout
+        - alert: KubeQuotaAlmostFull
+          expr: |
+            kube_resourcequota{type="used"} / ignoring (type) (kube_resourcequota{type="hard"} > 0) > 0.9
+          for: 15m
+          labels: {severity: info}
+          annotations:
+            summary: "{{ $labels.namespace }} uses {{ $value | humanizePercentage }} of its quota of {{ $labels.resource }}"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#kubequotaalmostfull
+        - alert: KubeNodeNotReady
+          expr: |
+            kube_node_status_condition{condition="Ready",status="true"} == 0
+            and on (node) kube_node_spec_unschedulable == 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "The node {{ $labels.node }} has not been ready for 15 minutes"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubenodenotready
+        - alert: KubeletTooManyPods
+          expr: |
+            (max by (instance) (kubelet_running_pods > 1) * on (instance) group_left (node) max by (instance, node) (kubelet_node_name))
+            / on (node) group_left () max by (node) (kube_node_status_capacity{resource="pods"} != 1) > 0.95
+          for: 15m
+          labels: {severity: info}
+          annotations:
+            summary: "The node {{ $labels.node }} runs {{ $value | humanizePercentage }} of the pods that it may run"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubelettoomanypods
+        - alert: KubeletPlegDurationHigh
+          expr: |
+            histogram_quantile(0.99, sum by (instance, node, le) (rate(kubelet_pleg_relist_duration_seconds_bucket[5m]))) >= 10
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "The kubelet needs {{ $value | humanizeDuration }} to look at its pods"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletplegdurationhigh
+        - alert: KubeClientCertificateExpiration
+          expr: |
+            histogram_quantile(0.01, sum without (namespace, service, endpoint) (rate(apiserver_client_certificate_expiration_seconds_bucket{job="apiserver"}[5m]))) < 604800
+            and on (job, instance) apiserver_client_certificate_expiration_seconds_count{job="apiserver"} > 0
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "Somebody signs in to the API server with a certificate that ends within a week"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeclientcertificateexpiration
+        - alert: KubeAggregatedAPIErrors
+          expr: sum by (instance, name, reason) (increase(aggregator_unavailable_apiservice_total{job="apiserver"}[1m])) > 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "The API {{ $labels.name }}, which another program serves, fails: {{ $labels.reason }}"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeaggregatedapierrors
+        - alert: KubeAggregatedAPIDown
+          expr: (1 - max by (name) (avg_over_time(aggregator_unavailable_apiservice{job="apiserver"}[10m]))) * 100 < 85
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "The API {{ $labels.name }}, which another program serves, answered only {{ $value | humanize }} % of the last 10 minutes"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeaggregatedapidown
+        - alert: KubeAPITerminatedRequests
+          expr: |
+            sum(rate(apiserver_request_terminations_total{job="apiserver"}[10m]))
+            / (sum(rate(apiserver_request_total{job="apiserver"}[10m])) + sum(rate(apiserver_request_terminations_total{job="apiserver"}[10m]))) > 0.2
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "The API server broke off {{ $value | humanizePercentage }} of its requests"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapiterminatedrequests
+    - name: kube-state-metrics
+      rules:
+        - alert: KubeStateMetricsListErrors
+          expr: |
+            sum(rate(kube_state_metrics_list_total{result="error"}[5m])) / sum(rate(kube_state_metrics_list_total[5m])) > 0.01
+          for: 15m
+          labels: {severity: critical}
+          annotations:
+            summary: "kube-state-metrics cannot list objects, so what other alerts are made of is missing"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricslisterrors
+        - alert: KubeStateMetricsWatchErrors
+          expr: |
+            sum(rate(kube_state_metrics_watch_total{result="error"}[5m])) / sum(rate(kube_state_metrics_watch_total[5m])) > 0.01
+          for: 15m
+          labels: {severity: critical}
+          annotations:
+            summary: "kube-state-metrics cannot follow objects, so what other alerts are made of is old"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricswatcherrors
+    - name: node-exporter
+      rules:
+        - alert: NodeFileDescriptorLimit
+          expr: node_filefd_allocated * 100 / node_filefd_maximum > 70
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $value | humanize }} % of the file descriptors of the node are in use"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/node/nodefiledescriptorlimit
+        - alert: NodeSystemSaturation
+          expr: node_load1 / count without (cpu, mode) (node_cpu_seconds_total{mode="idle"}) > 2
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $value | humanize }} programs wait for each CPU of the node"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#nodesystemsaturation
+        - alert: NodeMemoryMajorPagesFaults
+          expr: rate(node_vmstat_pgmajfault[5m]) > 500
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "The node reads {{ $value | humanize }} pages of memory a second from its disk"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#nodememorymajorpagesfaults
+        - alert: NodeDiskIOSaturation
+          expr: |
+            rate(node_disk_io_time_weighted_seconds_total{device=~"(/dev/)?(nvme.+|sd.+|vd.+|dm-.+)"}[5m]) > 10
+          for: 30m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $value | humanize }} requests wait for the disk {{ $labels.device }}"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#nodediskiosaturation
+    - name: alertmanager
+      rules:
+        - alert: AlertmanagerFailedReload
+          expr: max_over_time(alertmanager_config_last_reload_successful[5m]) == 0
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            summary: "Alertmanager refuses its new configuration"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedreload
+        - alert: AlertmanagerFailedToSendAlerts
+          expr: |
+            rate(alertmanager_notifications_failed_total[15m]) / ignoring (reason) group_left () rate(alertmanager_notifications_total[15m]) > 0.01
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "Alertmanager could not send {{ $value | humanizePercentage }} of its messages through {{ $labels.integration }}"
+            runbook: https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedtosendalerts
+    # VictoriaMetrics has no runbooks for these: ours has one section for all of them.
+    - name: victoriametrics
+      rules:
+        - alert: ConfigurationReloadFailure
+          expr: vmalert_config_last_reload_successful != 1
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "vmalert refuses the new rules and goes on with those before"
+            runbook: &itself https://github.com/bnidp/platform/blob/main/docs/runbook.md#victoriametrics-itself
+        - alert: AlertingRulesError
+          expr: sum by (group) (increase(vmalert_alerting_rules_errors_total[5m])) > 0
+          # Longer than the store needs to restart, which every rule counts as an error.
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "vmalert cannot evaluate alerts of the group {{ $labels.group }}"
+            runbook: *itself
+        - alert: RecordingRulesError
+          expr: sum by (group) (increase(vmalert_recording_rules_errors_total[5m])) > 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "vmalert cannot calculate metrics of the group {{ $labels.group }}"
+            runbook: *itself
+        - alert: TooManyMissedIterations
+          expr: increase(vmalert_iteration_missed_total[5m]) > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "The rules of the group {{ $labels.group }} take longer than their interval"
+            runbook: *itself
+        - alert: RemoteWriteErrors
+          expr: increase(vmalert_remotewrite_errors_total[5m]) > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "vmalert cannot write the state of alerts into the store: teams do not see theirs"
+            runbook: *itself
+        - alert: AlertmanagerErrors
+          expr: increase(vmalert_alerts_send_errors_total[5m]) > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "vmalert does not reach Alertmanager"
+            runbook: *itself
+        - alert: ReconcileErrors
+          expr: sum by (controller) (rate(controller_runtime_reconcile_errors_total{job="operator"}[5m])) > 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "The operator of VictoriaMetrics cannot make or change a {{ $labels.controller }}"
+            runbook: *itself
+        - alert: RowsRejectedOnIngestion
+          expr: |
+            rate(vm_rows_ignored_total[5m]) > 0 or rate(vl_rows_dropped_total[5m]) > 0 or rate(vt_rows_dropped_total[5m]) > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.job }} refuses data: {{ $labels.reason }}"
+            runbook: *itself
+        - alert: TooHighMemoryUsage
+          expr: min_over_time(process_resident_memory_anon_bytes[10m]) / vm_available_memory_bytes > 0.8
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: "{{ $labels.job }} has used {{ $value | humanizePercentage }} of its memory for 10 minutes"
+            runbook: *itself
