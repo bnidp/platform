@@ -27,7 +27,7 @@ spec:
       successCondition: len(result) == 1 && result[0] > 0
       provider:
         prometheus:
-          address: http://victoria-metrics.victoria-metrics-system.svc:8428
+          address: http://vmsingle-platform.victoria-metrics-system.svc:8428
           timeout: 5
           query: count(http_requests_total{ {{- $canary }},status=~"[1-5]..",route!=""})
     # Counted since the canary pods started. Without a request other than a probe there is no result,
@@ -39,7 +39,7 @@ spec:
       successCondition: len(result) == 0 || isNaN(result[0]) || result[0] < 0.05
       provider:
         prometheus:
-          address: http://victoria-metrics.victoria-metrics-system.svc:8428
+          address: http://vmsingle-platform.victoria-metrics-system.svc:8428
           timeout: 5
           query: |
             (sum(http_requests_total{ {{- $requests }},status=~"5.."}) or vector(0))

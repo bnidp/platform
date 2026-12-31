@@ -10,14 +10,15 @@ spec:
       app.kubernetes.io/name: victoria-metrics
   ingress:
     - fromEndpoints:
+        # Until it is removed: that it answers.
+        - matchLabels:
+            app.kubernetes.io/name: vmsingle
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: argo-rollouts-system
             app.kubernetes.io/name: argo-rollouts
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: alerting-system
             app.kubernetes.io/name: vmalert
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: vmauth-system
             app.kubernetes.io/name: vmauth
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: opencost-system
@@ -84,5 +85,89 @@ spec:
       toPorts:
         - ports:
             - {port: "8080", protocol: TCP}
+  egress:
+    - toEntities: [kube-apiserver]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: vmalert
+  namespace: victoria-metrics-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: vmalert
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: vmsingle
+      toPorts:
+        - ports:
+            - {port: "8880", protocol: TCP}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: vmsingle
+      toPorts:
+        - ports:
+            - {port: "8428", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: vmalertmanager
+      toPorts:
+        - ports:
+            - {port: "9093", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}
+---
+# Whoever reaches its port can silence every alert.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: vmalertmanager
+  namespace: victoria-metrics-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: vmalertmanager
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: vmalert
+        - matchLabels:
+            app.kubernetes.io/name: vmauth
+        - matchLabels:
+            app.kubernetes.io/name: vmsingle
+      toPorts:
+        - ports:
+            - {port: "9093", protocol: TCP}
+  # Its configuration, which the operator writes into a Secret. Otherwise it calls nobody, until receivers.yaml names somebody.
+  egress:
+    - toEntities: [kube-apiserver]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kube-state-metrics
+  namespace: victoria-metrics-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: kube-state-metrics
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: vmsingle
+        - matchLabels:
+            app.kubernetes.io/name: victoria-metrics
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+            - {port: "8081", protocol: TCP}
   egress:
     - toEntities: [kube-apiserver]

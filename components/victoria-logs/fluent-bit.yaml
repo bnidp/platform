@@ -40,7 +40,7 @@ pipeline:
   outputs:
     - name: http
       match: events
-      host: victoria-logs.victoria-logs-system.svc
+      host: vlsingle-platform.victoria-metrics-system.svc
       port: 9428
       uri: /insert/jsonline?_msg_field=message&_time_field=date&_stream_fields=source,kubernetes.pod_namespace
       format: json_lines

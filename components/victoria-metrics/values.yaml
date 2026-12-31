@@ -1,4 +1,5 @@
-# The metrics: one VictoriaMetrics that scrapes and stores. The operator is in operator-values.yaml.
+# The metrics: one VictoriaMetrics that scrapes and stores, the alerts, and what tells about Kubernetes and the node. The
+# operator is in operator-values.yaml.
 fullnameOverride: platform
 victoria-metrics-operator: &no {enabled: false}
 
@@ -43,11 +44,134 @@ vmsingle:
       requests: {cpu: 5m, memory: 16Mi}
       limits: {memory: 64Mi}
 
-vmalert: *no
+# Evaluates every VMRule of this namespace (components/alerting) and tells Alertmanager. The state of every alert is a
+# metric too (ALERTS), which is how the teams see their own.
+vmalert:
+  spec:
+    image:
+      repository: ${versions.victoria-metrics.alert.name}
+      tag: ${versions.victoria-metrics.alert.tag}@${versions.victoria-metrics.alert.digest}
+    port: "8880"
+    evaluationInterval: 30s
+    disableAutomountServiceAccountToken: true
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+    configReloaderResources: *reloader
+
+# Groups alerts, silences them, and sends them to where receivers.yaml says. A new pod has forgotten the silences.
+alertmanager:
+  spec:
+    image:
+      repository: ${versions.alertmanager.server.name}
+      tag: ${versions.alertmanager.server.tag}@${versions.alertmanager.server.digest}
+    configSecret: receivers
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 96Mi}
+    configReloaderResources: *reloader
+  monzoTemplate: *no
+
+# The state of Kubernetes objects as metrics: requests, restarts, why a container does not run.
+kube-state-metrics:
+  image:
+    registry: registry.k8s.io
+    repository: kube-state-metrics/kube-state-metrics
+    tag: ${versions.kube-state-metrics.server.tag}
+    sha: ${versions.kube-state-metrics.server.digest}
+  vmScrape: *no
+  # It keeps every object of these kinds in memory, so only those something asks for. It may read these, the two below and the
+  # list of all kinds: no Secrets and no ConfigMaps.
+  collectors: [daemonsets, deployments, horizontalpodautoscalers, jobs, nodes, persistentvolumeclaims, pods, resourcequotas, statefulsets]
+  metricAllowlist:
+    - ^kube_daemonset_status_(desired_number_scheduled|number_ready)$
+    - ^kube_deployment_(spec_replicas|status_replicas_available)$
+    - ^kube_horizontalpodautoscaler_(spec_max_replicas|status_current_replicas)$
+    - ^kube_job_failed$
+    - ^kube_node_status_(allocatable|capacity|condition)$
+    - ^kube_persistentvolumeclaim_resource_requests_storage_bytes$
+    - ^kube_pod_(info|labels|status_(phase|ready|reason))$
+    - ^kube_pod_container_(resource_(limits|requests)|status_(last_terminated_reason|restarts_total|waiting_reason))$
+    - ^kube_pod_init_container_status_waiting_reason$
+    - ^kube_resourcequota$
+    - ^kube_statefulset_(replicas|status_replicas_ready)$
+    - ^rollout_stable$
+    - ^kargo_stage_info$
+  metricLabelsAllowlist:
+    - pods=[platform.bnidp.io/app]
+  # States that their own controllers do not export.
+  rbac:
+    extraRules:
+      - {apiGroups: [argoproj.io], resources: [rollouts], verbs: [list, watch]}
+      - {apiGroups: [kargo.akuity.io], resources: [stages], verbs: [list, watch]}
+  customResourceState:
+    enabled: true
+    config:
+      kind: CustomResourceStateMetrics
+      spec:
+        resources:
+          # Which pods are the stable version: the others with the label pod_template_hash are the canary.
+          - groupVersionKind: {group: argoproj.io, version: v1alpha1, kind: Rollout}
+            metricNamePrefix: rollout
+            labelsFromPath:
+              namespace: [metadata, namespace]
+              app: [metadata, labels, platform.bnidp.io/app]
+              rollout: [metadata, name]
+            metrics:
+              - name: stable
+                help: The pod template hash of the stable version
+                each:
+                  type: Info
+                  info:
+                    labelsFromPath:
+                      pod_template_hash: [status, stableRS]
+          # Kargo has no metric about promotions. Its project namespace is the name of the team.
+          - groupVersionKind: {group: kargo.akuity.io, version: v1alpha1, kind: Stage}
+            metricNamePrefix: kargo_stage
+            labelsFromPath:
+              team: [metadata, namespace]
+              stage: [metadata, name]
+            metrics:
+              - name: info
+                help: The last promotion of a stage, and its health
+                each:
+                  type: Info
+                  info:
+                    labelsFromPath:
+                      promotion: [status, lastPromotion, name]
+                      phase: [status, lastPromotion, status, phase]
+                      health: [status, health, status]
+  resources:
+    requests: {cpu: 10m, memory: 48Mi}
+    limits: {memory: 192Mi}
+
+# Memory, disk activity and pressure of the node. How full the disk is says the kubelet, so this one sees no files of
+# the node, only /proc and /sys. Nor is it on the network of the host.
+prometheus-node-exporter:
+  # The one that may read the node itself: components/node-agents.
+  namespaceOverride: node-agents-system
+  image:
+    registry: quay.io
+    repository: prometheus/node-exporter
+    tag: ${versions.node-exporter.server.tag}
+    digest: ${versions.node-exporter.server.digest}
+  vmScrape: *no
+  hostNetwork: false
+  hostPID: false
+  hostRootFsMount: {enabled: false}
+  defaultArgs:
+    - --collector.disable-defaults
+    - --collector.cpu
+    - --collector.diskstats
+    - --collector.loadavg
+    - --collector.meminfo
+    - --collector.pressure
+    - --collector.vmstat
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {memory: 64Mi}
+
 vmagent: *no
-alertmanager: *no
-kube-state-metrics: *no
-prometheus-node-exporter: *no
 # A component of its own.
 grafana: *no
 # What the chart would scrape by itself; scrape.yaml has what of it exists here.

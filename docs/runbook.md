@@ -2,7 +2,7 @@
 
 What to do when something does not work. Alerts are in Grafana (https://grafana.lab.localhost): a team sees its own in
 the dashboard Team, platform admins see all under Alerting. **Nobody is called**: where alerts go is set in
-`components/alerting/receivers.yaml`, and this lab has nowhere.
+`components/victoria-metrics/receivers.yaml`, and this lab has nowhere.
 
 Commands need `--context kind-bnidp`, left out here.
 
@@ -72,10 +72,11 @@ is requested. Previews go first; close some pull requests.
 ### PlatformWorkloadDown
 
 A component has fewer pods ready than it should. Its pods, events and logs, and its `HelmRelease` or `Kustomization`:
-`kubectl get kustomizations,helmreleases -A`. What stops meanwhile: without Kyverno no pod of a team starts, without
+`kubectl get kustomizations,helmreleases -A`. What VictoriaMetrics' operator makes has a status of its own, with the reason:
+`kubectl -n victoria-metrics-system get vmsingle,vmalert,vmalertmanager,vmauth,vmuser,vmrule,vlsingle,vtsingle`. What stops meanwhile: without Kyverno no pod of a team starts, without
 Envoy nobody reaches anything, without VictoriaMetrics every canary is stopped.
 
-A StatefulSet (VictoriaMetrics, VictoriaLogs, OpenBao) does not replace a pod that never became ready, also not after the fix:
+A StatefulSet (Alertmanager, OpenBao) does not replace a pod that never became ready, also not after the fix:
 delete the pod then.
 
 ### AppErrors
@@ -177,9 +178,9 @@ policy admit VictoriaMetrics? For an app: `/metrics` on the port `metrics`; its 
 ### ScrapeConfigRefused
 
 Something in `components/victoria-metrics/scrape.yaml` is wrong, which CI should have found. The file before is still in use.
-The log of `victoria-metrics-0` names the line. Correct it before the pod restarts: then it could not start.
+The log of `deployment/vmsingle-platform` in `victoria-metrics-system` names the line. Correct it before the pod restarts: then it could not start.
 
 ### MetricsMissing
 
 Something that alerts are made of is not there at all. The dashboard Platform, **Targets down**, and the pods of
-`kube-state-metrics-system`, `node-agents-system` and `victoria-logs-system`. No alert here means anything until they are back.
+`victoria-metrics-system` and `node-agents-system`. No alert here means anything until they are back.

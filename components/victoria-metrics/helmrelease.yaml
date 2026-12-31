@@ -76,3 +76,11 @@ spec:
       kind: VMSingle
       current: status.updateStatus == 'operational'
       failed: status.updateStatus == 'failed'
+    - apiVersion: operator.victoriametrics.com/v1beta1
+      kind: VMAlert
+      current: status.updateStatus == 'operational'
+      failed: status.updateStatus == 'failed'
+    - apiVersion: operator.victoriametrics.com/v1beta1
+      kind: VMAlertmanager
+      current: status.updateStatus == 'operational'
+      failed: status.updateStatus == 'failed'

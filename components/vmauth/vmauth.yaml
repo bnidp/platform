@@ -1,0 +1,42 @@
+# The one way for people to the metrics, logs and traces.
+#
+# A person is known by the access token that Kanidm made for Grafana, which Grafana sends with each query. The token names no
+# groups, but the scopes that components/grafana/oauth2-client.yaml gives to a group. This is where a team is held to its own
+# data: what Grafana shows or hides does not matter. platform.yaml has the entry of the platform admins; platform:pack adds
+# the entries of every team of the catalog, made from team.yaml.
+#
+# ~~The ID token, which has the groups~~: Grafana sends it without the word Bearer, and vmauth wants that.
+#
+# Paths that are not listed are refused, so nobody writes, deletes or exports from here. A list of names in full: a new
+# version of a store may add a path that does not know the filter.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAuth
+metadata:
+  name: platform
+  namespace: victoria-metrics-system
+spec:
+  image:
+    repository: ${versions.victoria-metrics.auth.name}
+    tag: ${versions.victoria-metrics.auth.tag}@${versions.victoria-metrics.auth.digest}
+  # Every VMUser of this namespace. The operator sees no other one.
+  selectAllByDefault: true
+  # Its own metrics and debug pages are not for those who query.
+  internalListenPort: "8426"
+  extraArgs:
+    # For each entry, so for each team: the stores work on a few queries at a time, and without this one
+    # team could take all of them. More wait for 10 seconds, and then get 429.
+    maxConcurrentPerUserRequests: "4"
+  extraEnvs:
+    # Trust the lab CA to reach Kanidm.
+    - {name: SSL_CERT_DIR, value: /etc/lab-ca}
+  volumes:
+    - name: lab-ca
+      configMap: {name: lab-root-ca}
+  volumeMounts:
+    - {name: lab-ca, mountPath: /etc/lab-ca, readOnly: true}
+  resources:
+    requests: {cpu: 10m, memory: 24Mi}
+    limits: {memory: 96Mi}
+  configReloaderResources:
+    requests: {cpu: 5m, memory: 16Mi}
+    limits: {memory: 64Mi}

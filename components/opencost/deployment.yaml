@@ -37,7 +37,7 @@ spec:
         - name: opencost
           image: ${versions.opencost.server}
           env:
-            - {name: PROMETHEUS_SERVER_ENDPOINT, value: "http://victoria-metrics.victoria-metrics-system.svc:8428"}
+            - {name: PROMETHEUS_SERVER_ENDPOINT, value: "http://vmsingle-platform.victoria-metrics-system.svc:8428"}
             - {name: INSTALL_NAMESPACE, value: opencost-system}
             - {name: CLUSTER_ID, value: bnidp}
             # The prices of prices.json, not those of a cloud.

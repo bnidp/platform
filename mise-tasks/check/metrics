@@ -23,7 +23,7 @@ EOF
 
 asked="$(python3 tests/probe/metrics_asked.py components/grafana/dashboards/*.json components/alerting/{rules,cost}.yaml \
   charts/team/templates/analysis.yaml extensions/kargo/bridge/{observe,resource}.go)"
-forward victoria-metrics-system victoria-metrics 8428
+forward victoria-metrics-system vmsingle-platform 8428
 # The names of the 7 days that it keeps.
 stored="$(curl --silent --show-error --fail --get "${FORWARDED}/api/v1/label/__name__/values" --data-urlencode start=7d |
   jq --raw-output '.data[]' | sort --unique)"

@@ -2,9 +2,11 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: vmauth
-  namespace: vmauth-system
+  namespace: victoria-metrics-system
 spec:
-  endpointSelector: {}
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: vmauth
   ingress:
     - fromEndpoints:
         - matchLabels:
@@ -15,40 +17,37 @@ spec:
             - {port: "8427", protocol: TCP}
     - fromEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: victoria-metrics
+            app.kubernetes.io/name: vmsingle
       toPorts:
         - ports:
             - {port: "8426", protocol: TCP}
   egress:
     - toEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: victoria-metrics
+            app.kubernetes.io/name: vmsingle
       toPorts:
         - ports:
             - {port: "8428", protocol: TCP}
     - toEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-logs-system
-            app.kubernetes.io/name: victoria-logs
+            app.kubernetes.io/name: vlsingle
       toPorts:
         - ports:
             - {port: "9428", protocol: TCP}
     - toEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-traces-system
-            app.kubernetes.io/name: victoria-traces
+            app.kubernetes.io/name: vtsingle
       toPorts:
         - ports:
             - {port: "10428", protocol: TCP}
     - toEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: alerting-system
-            app.kubernetes.io/name: alertmanager
+            app.kubernetes.io/name: vmalertmanager
       toPorts:
         - ports:
             - {port: "9093", protocol: TCP}
+    # Its configuration, which the operator writes into a Secret.
+    - toEntities: [kube-apiserver]
     # The keys of Kanidm, by its public name, which CoreDNS answers with the gateway.
     - toEndpoints:
         - matchLabels:

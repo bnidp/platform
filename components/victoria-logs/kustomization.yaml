@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - victoria-logs.yaml
+  - vlsingle.yaml
   - events.yaml
   - networkpolicy.yaml
 configMapGenerator:

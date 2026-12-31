@@ -32,3 +32,8 @@ secretGenerator:
     namespace: victoria-metrics-system
     files: [scrape.yaml]
     options: *same
+  # The same: an address of a receiver would come from a file.
+  - name: receivers
+    namespace: victoria-metrics-system
+    files: [alertmanager.yaml=receivers.yaml]
+    options: *same

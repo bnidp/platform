@@ -23,9 +23,6 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: vmsingle
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: victoria-metrics
       toPorts:
         - ports:
             - {port: "8428", protocol: TCP}

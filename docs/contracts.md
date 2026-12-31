@@ -415,8 +415,8 @@ VictoriaMetrics scrapes the pods of tenant namespaces every 5 seconds and keeps 
 | Teams' apps | port `metrics` of their pods | 5 s |
 | The platform's components | every container port named `metrics`, `http-metrics`, `http-prom`, `metrics-port` or `prometheus` outside the teams' namespaces | 30 s |
 | What containers are charged for, and prices | `components/opencost` | 60 s |
-| State of Kubernetes objects, Rollouts and Kargo's stages | `components/kube-state-metrics` | 30 s |
-| Containers and the node | the kubelet, and `components/node-agents` | 30 s |
+| State of Kubernetes objects, Rollouts and Kargo's stages | kube-state-metrics, of the [chart](#the-operator) | 30 s |
+| Containers and the node | the kubelet, and node-exporter, of the [chart](#the-operator) | 30 s |
 | API server | its own metrics | 60 s |
 
 Of the platform only the metrics that `components/victoria-metrics/scrape.yaml` lists are kept: about 5,000 series
@@ -425,9 +425,9 @@ of some 150,000. **A dashboard or an alert that needs another one adds its name 
 **Labels.** Everything about a namespace of a team has `team` and `env`, whoever measured it: requests, containers,
 quotas, Rollouts, Argo CD's applications, the routes of the gateway. So `team` is the one label to filter by.
 
-**One process** scrapes and stores: a second one for the platform would cost its memory again. A change of
+**One process** scrapes and stores: a second one, like VMAgent, would cost its memory again. A change of
 `scrape.yaml` is read without a restart, within two minutes, and refused when it is wrong. A new version restarts it,
-for about 2 seconds, which a [canary](#canary) does not notice.
+for about 15 seconds, which a [canary](#canary) does not notice.
 
 **Logs** of every container are in VictoriaLogs (`components/victoria-logs`), read from the files of the node by
 `components/node-agents`, which may read those files and nothing else there. JSON lines become
@@ -482,8 +482,8 @@ with several replicas. Two replicas are possible now, and one is enough here.
 The stores have no login of their own. Whoever reaches their port reads everything and can delete it, so their
 network policies name each caller.
 
-**For other programs.** Prometheus' API is `http://victoria-metrics.victoria-metrics-system.svc:8428`, LogsQL is
-`http://victoria-logs.victoria-logs-system.svc:9428`, Jaeger's API for traces `http://victoria-traces.victoria-traces-system.svc:10428/select/jaeger`. A new caller needs a line in the network policy of the store.
+**For other programs.** Prometheus' API is `http://vmsingle-platform.victoria-metrics-system.svc:8428`, LogsQL is
+`http://vlsingle-platform.victoria-metrics-system.svc:9428`, Jaeger's API for traces `http://vtsingle-platform.victoria-metrics-system.svc:10428/select/jaeger`. A new caller needs a line in the network policy of the store.
 If it answers teams it has to add the filters above itself, from an identity that it has checked.
 
 **Checks that can be run again.** The first four run in CI too, with containers of their own and the configuration of this repository, and
@@ -491,16 +491,16 @@ touch no cluster. The others only read the lab. `mise run check:<name>`:
 
 | | Checks |
 |---|---|
-| `operator` | The operator accepts our objects, field by field, and VictoriaMetrics what it makes of `scrape.yaml` |
+| `operator` | An API server with the full schemas accepts our objects, the operator can use them, and VictoriaMetrics, vmalert and Alertmanager accept what it makes of them. `alert-route` and `separation` run on what it makes, too |
 | `separation` | A pod of one team cannot write into the traces of another, whatever it says about itself. A member of one team gets nothing of another through vmauth and `kargo-bridge`: queries, subqueries, arguments and headers that try, paths that are not listed, and tokens that are expired, unsigned, signed by somebody else, for another audience or without a team. Most requests are made as an admin as well, who must get the data by them. **Whoever changes the filters, or what the bridge asks, adds what it could give away** |
 | `alert-route` | A real rule fires and arrives at a receiver, through vmalert and Alertmanager with their real rules and route. Only the waiting times and the address of the receiver are the test's |
 | `metrics-kept` | `scrape.yaml` keeps every metric that a dashboard, an alert or the tab in Argo CD asks for |
 | `metrics` | All of them, and those of the canary, are in the store. The script lists the few that are there only when something is wrong |
 | `alerts` | No alert fires but those that the script lists, with the reason |
 
-**Alerts** are rules in `components/alerting/rules.yaml`, each with a section in the [runbook](runbook.md). vmalert
+**Alerts** are rules in `components/alerting/rules.yaml`, a VMRule, each with a section in the [runbook](runbook.md). vmalert
 evaluates them and Alertmanager groups and silences them. A team sees its own by the label `team`, platform admins see all
-and may silence them. Where they are sent is a setting, `components/alerting/receivers.yaml`: in this lab nowhere.
+and may silence them. Where they are sent is a setting, `components/victoria-metrics/receivers.yaml`: in this lab nowhere.
 
 **Secrets in logs.** Kaniop writes a link into an event, `TokenCreated` of a `KanidmPersonAccount`, with which anybody
 who has it sets the password of that person. A policy (`components/kaniop/events-policy.yaml`) replaces the text before
@@ -515,10 +515,20 @@ another form is not caught, so an app must log none (Behaviour, Logs).
 `components/victoria-metrics` is the official chart of VictoriaMetrics (`victoria-metrics-k8s-stack`), in two releases: the operator with
 its 27 kinds, and what is made of them.
 
+| | Made of | In |
+|---|---|---|
+| Metrics, alerts, exporters | VMSingle, VMAlert, VMAlertmanager, kube-state-metrics, node-exporter | the chart: `components/victoria-metrics/values.yaml` |
+| Alert rules and [cost](#cost) | VMRule | `components/alerting` |
+| Logs and events | VLSingle | `components/victoria-logs` |
+| Traces | VTSingle | `components/victoria-traces` |
+| Who reads what | VMAuth, and VMUsers that `platform:pack` makes for every team | `components/vmauth` |
+
+
 | | |
 |---|---|
 | Works in | `victoria-metrics-system` only (`watchNamespaces`), with a Role there and no ClusterRole. It can read and write every Secret of this namespace, and no other one |
 | Objects of teams | impossible, three times over: the operator does not look into other namespaces; no role of a team has these kinds, and the chart does not add them to the roles `admin` and `view` of Kubernetes; admission refuses them outside this namespace (`policies/monitoring.yaml`). A rule or a user of the proxy has no filter for a team, so one would read everything |
+| Grafana | is not that of the chart but [ours](#grafana-for-teams), with an organization for every team |
 | Scraping | `scrape.yaml`, as a whole. The store has a ServiceAccount of ours, because one that the operator makes would find pods in this namespace only. Objects like VMPodScrape are not used: with a file it is one place that says what is kept |
 | Costs | the operator 40 MiB, a second container of 9 MiB next to everything that reads a configuration, and 30 to 60 MiB in the API server |
 | Kinds without schemas | the chart has them with the schemas of their specs too, and then the API server needs 110 MiB more. Without them nobody complains about a misspelt field in the cluster: `mise run check:operator` does, in CI, with an API server that has the schemas |
