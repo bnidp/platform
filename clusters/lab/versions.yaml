@@ -51,6 +51,10 @@ kargo:
 metrics-server:
   chart: https://kubernetes-sigs.github.io/metrics-server/metrics-server:3.14.0
 victoria-metrics:
+  chart: ghcr.io/victoriametrics/helm-charts/victoria-metrics-k8s-stack:0.102.0@sha256:c513473766f69a0df0f6565d3870f9d1927f99fc27812374e3a643e1aa6f15b9
+  # The operator of that chart, and what puts new configuration into what it makes.
+  operator: docker.io/victoriametrics/operator:v0.76.0@sha256:c0655485e33b4bcac00839f4842778fa807a9344d33729684a14f26e5a1e2755
+  config-reloader: docker.io/victoriametrics/operator:config-reloader-v0.76.0@sha256:9cd445beaa43c3e6481918562c0aaa4e81c0afc9e10e2895f120b553b3079381
   server: docker.io/victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
   alert: docker.io/victoriametrics/vmalert:v1.159.0@sha256:def50f99c54475118ef0d03f0f06e0675fed67a90e7eb5bcf9ead2f12a0c795c
   auth: docker.io/victoriametrics/vmauth:v1.159.0@sha256:67f64c6321c1703cb9c0f80e65c5ba337ff620c2b995c9feb3ccf75281ae3666
@@ -96,3 +100,8 @@ barman-cloud:
 postgresql:
   # charts/app names it too, because Argo CD renders that chart from git: CI compares them.
   image: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d
+
+# Not in the cluster: for checks that need an API server and no cluster (mise-tasks/lib/operator.sh)
+checks:
+  apiserver: registry.k8s.io/kube-apiserver:v1.37.0@sha256:d1045e5c6d2f016797d22143eba7502e1bb712a4681836a7c35763a9c192dd70
+  etcd: registry.k8s.io/etcd:3.7.0-0@sha256:6ecefbe2510c4a30573a62a4d6dd175acf881ca67003fcd91849a16df7a724d5

@@ -486,11 +486,12 @@ network policies name each caller.
 `http://victoria-logs.victoria-logs-system.svc:9428`, Jaeger's API for traces `http://victoria-traces.victoria-traces-system.svc:10428/select/jaeger`. A new caller needs a line in the network policy of the store.
 If it answers teams it has to add the filters above itself, from an identity that it has checked.
 
-**Checks that can be run again.** The first three run in CI too, with containers of their own and the configuration of this repository, and
+**Checks that can be run again.** The first four run in CI too, with containers of their own and the configuration of this repository, and
 touch no cluster. The others only read the lab. `mise run check:<name>`:
 
 | | Checks |
 |---|---|
+| `operator` | The operator accepts our objects, field by field, and VictoriaMetrics what it makes of `scrape.yaml` |
 | `separation` | A pod of one team cannot write into the traces of another, whatever it says about itself. A member of one team gets nothing of another through vmauth and `kargo-bridge`: queries, subqueries, arguments and headers that try, paths that are not listed, and tokens that are expired, unsigned, signed by somebody else, for another audience or without a team. Most requests are made as an admin as well, who must get the data by them. **Whoever changes the filters, or what the bridge asks, adds what it could give away** |
 | `alert-route` | A real rule fires and arrives at a receiver, through vmalert and Alertmanager with their real rules and route. Only the waiting times and the address of the receiver are the test's |
 | `metrics-kept` | `scrape.yaml` keeps every metric that a dashboard, an alert or the tab in Argo CD asks for |
@@ -509,8 +510,20 @@ another form is not caught, so an app must log none (Behaviour, Logs).
 
 **Lost with the cluster.** `lab:down` keeps no metrics, logs, traces, events or silences. `lab:up` starts them empty.
 
-**No operator.** The VictoriaMetrics operator and its chart would add 27 kinds with 3.4 MB of schemas to the 10 MB
-that the API server holds now, which costs it some 400 MiB: more than everything here together. The components are plain YAML.
+### The operator
+
+`components/victoria-metrics` is the official chart of VictoriaMetrics (`victoria-metrics-k8s-stack`), in two releases: the operator with
+its 27 kinds, and what is made of them.
+
+| | |
+|---|---|
+| Works in | `victoria-metrics-system` only (`watchNamespaces`), with a Role there and no ClusterRole. It can read and write every Secret of this namespace, and no other one |
+| Objects of teams | impossible, three times over: the operator does not look into other namespaces; no role of a team has these kinds, and the chart does not add them to the roles `admin` and `view` of Kubernetes; admission refuses them outside this namespace (`policies/monitoring.yaml`). A rule or a user of the proxy has no filter for a team, so one would read everything |
+| Scraping | `scrape.yaml`, as a whole. The store has a ServiceAccount of ours, because one that the operator makes would find pods in this namespace only. Objects like VMPodScrape are not used: with a file it is one place that says what is kept |
+| Costs | the operator 40 MiB, a second container of 9 MiB next to everything that reads a configuration, and 30 to 60 MiB in the API server |
+| Kinds without schemas | the chart has them with the schemas of their specs too, and then the API server needs 110 MiB more. Without them nobody complains about a misspelt field in the cluster: `mise run check:operator` does, in CI, with an API server that has the schemas |
+| Removing it | what it made has a finalizer that only the operator takes off. So delete the HelmRelease `victoria-metrics` first and wait, and only then what has the operator: together they leave stores behind that nobody can delete |
+| What the chart fetches by itself | is switched off: rules and dashboards from the main branches of five repositories, while it is installed. The cluster runs only what `release.yaml` signed |
 
 ### Grafana for teams
 

@@ -32,3 +32,29 @@ subjects:
   - kind: ServiceAccount
     name: victoria-metrics
     namespace: victoria-metrics-system
+---
+# Its configuration, which the operator writes into a Secret. A second container next to it follows that one.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vmsingle-configuration
+  namespace: victoria-metrics-system
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [vmsingle-platform]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vmsingle-configuration
+  namespace: victoria-metrics-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vmsingle-configuration
+subjects:
+  - kind: ServiceAccount
+    name: victoria-metrics
+    namespace: victoria-metrics-system

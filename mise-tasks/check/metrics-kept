@@ -5,7 +5,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
 cd "${ROOT}"
 
-kept="$(yq '.scrape_configs[].metric_relabel_configs[] | select(.action == "keep_metrics") | .regex[]' components/victoria-metrics/scrape.yaml)"
+kept="$(yq '.[].metric_relabel_configs[] | select(.action == "keep_metrics") | .regex[]' components/victoria-metrics/scrape.yaml)"
 recorded="$(yq --no-doc '.groups[].rules[].record | select(. != null)' components/alerting/{rules,cost}.yaml)"
 # Made by vmalert and by the scraper itself, and by the apps, of which everything is kept.
 always='ALERTS|up|scrape_.+|http_request.+'

@@ -1,0 +1,63 @@
+# The metrics: one VictoriaMetrics that scrapes and stores. The operator is in operator-values.yaml.
+fullnameOverride: platform
+victoria-metrics-operator: &no {enabled: false}
+
+vmsingle:
+  spec:
+    image:
+      repository: ${versions.victoria-metrics.server.name}
+      tag: ${versions.victoria-metrics.server.tag}@${versions.victoria-metrics.server.digest}
+    retentionPeriod: 7d
+    # It scrapes too. ~~VMAgent~~: one more process with a buffer of its own.
+    ingestOnlyMode: false
+    # Only what scrape.yaml says. Objects like VMPodScrape are not looked for.
+    selectAllByDefault: false
+    additionalScrapeConfigs: {name: scrape-config, key: scrape.yaml}
+    # Otherwise every series has one more label, `prometheus`.
+    externalLabelName: ""
+    # rbac.yaml. One that the operator makes could not look for pods outside this namespace.
+    serviceAccountName: victoria-metrics
+    extraArgs:
+      # The defaults, 30s each, would hide half of a canary step: how soon a new pod is scraped,
+      # and how soon a query sees a sample.
+      promscrape.kubernetesSDCheckInterval: 5s
+      search.latencyOffset: 1s
+      # The chart would name vmalert here, for a page that nobody opens, and restart the store when vmalert is switched on.
+      vmalert.proxyURL: ""
+    volumes:
+      - name: kubelet-ca
+        configMap: {name: kubelet-ca}
+    volumeMounts:
+      - {name: kubelet-ca, mountPath: /etc/kubelet-ca, readOnly: true}
+    # A canary is judged by it: away as briefly as possible. The operator would let it wait for 15 s before it ends.
+    preStopSleepSeconds: 0
+    storage:
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: 1Gi
+    resources:
+      requests: {cpu: 50m, memory: 192Mi}
+      limits: {memory: 512Mi}
+    configReloaderResources: &reloader
+      requests: {cpu: 5m, memory: 16Mi}
+      limits: {memory: 64Mi}
+
+vmalert: *no
+vmagent: *no
+alertmanager: *no
+kube-state-metrics: *no
+prometheus-node-exporter: *no
+# A component of its own.
+grafana: *no
+# What the chart would scrape by itself; scrape.yaml has what of it exists here.
+kubelet: *no
+kubeApiServer: *no
+kubeControllerManager: *no
+coreDns: *no
+kubeEtcd: *no
+kubeScheduler: *no
+# These come from the main branches of other repositories while they are installed. Here they are in git.
+defaultDashboards: *no
+defaultRules: *no
+syncJob: *no

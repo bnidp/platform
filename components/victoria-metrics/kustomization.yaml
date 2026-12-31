@@ -5,14 +5,30 @@ resources:
   - rbac.yaml
   - kubelet-ca.yaml
   - victoria-metrics.yaml
+  - helmrelease.yaml
   - networkpolicy.yaml
+components:
+  - ../helm-values
+generatorOptions:
+  annotations:
+    # Flux fills in kubelet-ca.yaml only.
+    kustomize.toolkit.fluxcd.io/substitute: disabled
 configMapGenerator:
   - name: scrape-config
     namespace: victoria-metrics-system
-    files: [scrape.yaml]
-    options:
-      # Always the same name, so that a change restarts nothing: VictoriaMetrics reads the file again.
+    files: [scrape.yaml=old-scrape.yaml, jobs.yaml=scrape.yaml]
+    options: &same
+      # Always the same name, so that a change restarts nothing: it is read again.
       disableNameSuffixHash: true
-      annotations:
-        # Flux fills in kubelet-ca.yaml only.
-        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: victoria-metrics-operator-values
+    namespace: victoria-metrics-system
+    files: [values.yaml=operator-values.yaml]
+  - name: victoria-metrics-values
+    namespace: victoria-metrics-system
+    files: [values.yaml]
+secretGenerator:
+  # Nothing in it is secret; the operator reads it from nowhere else.
+  - name: scrape-config
+    namespace: victoria-metrics-system
+    files: [scrape.yaml]
+    options: *same
