@@ -7,25 +7,37 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/versions.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/probe.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/probe.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/operator.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/operator.sh"
 
 probe_begin
-alerting="${PROBE_DIR}/stage/components/alerting"
+components="${PROBE_DIR}/stage/components"
 # Two things differ from the lab: nothing waits, and the receiver, which is one that does nothing, gets an address.
-yq --inplace '(.groups[].rules[] | select(.for)).for = "0s"' "${alerting}/rules.yaml"
-yq --inplace '.route.group_wait = "0s" | .receivers[].webhook_configs = [{"url": "http://receiver:8080/"}]' "${alerting}/receivers.yaml"
+yq --inplace '(.spec.groups[].rules[] | select(.for)).for = "0s"' "${components}/alerting/rules.yaml"
+yq --inplace '.vmalert.spec.evaluationInterval = "1s"' "${components}/victoria-metrics/values.yaml"
+yq --inplace '.route.group_wait = "0s" | .receivers[].webhook_configs = [{"url": "http://receiver:8080/"}]' "${components}/victoria-metrics/receivers.yaml"
+start_operator "$(objects victoria-metrics Secret)" "$(objects alerting VMRule)"
 
 probe_start receiver --volume "${ROOT}/tests/probe:/probe:ro" --entrypoint /venv/bin/python3 "$(version barman-cloud.sidecar)" -u /probe/receiver.py
-probe_start victoria-metrics.victoria-metrics-system.svc --publish 127.0.0.1::8428 "$(version victoria-metrics.server)" -search.latencyOffset=0s
-store="$(probe_url victoria-metrics.victoria-metrics-system.svc 8428)"
+probe_start "vmsingle-platform.${MONITORING}.svc.cluster.local" --publish 127.0.0.1::8428 "$(version victoria-metrics.server)" -search.latencyOffset=0s
+store="$(probe_url vmsingle-platform 8428)"
 wait_until VictoriaMetrics curl --silent --fail "${store}/health"
 # A canary that was stopped, in a namespace of a team.
 rollout='rollout_info{team="probe",env="prod",namespace="probe-prod",name="cart",phase="Degraded"} 1'
 curl --silent --show-error --fail "${store}/api/v1/import/prometheus" --data-binary "${rollout}"
 
-probe_start alertmanager.alerting-system.svc --volume "${alerting}:/etc/alertmanager:ro" "$(version alertmanager.server)" \
-  --config.file=/etc/alertmanager/receivers.yaml --storage.path=/tmp --cluster.listen-address=
-probe_start vmalert --volume "${alerting}:/etc/vmalert:ro" "$(version victoria-metrics.alert)" -rule=/etc/vmalert/rules.yaml -evaluationInterval=1s \
-  -datasource.url=http://victoria-metrics.victoria-metrics-system.svc:8428 -notifier.url=http://alertmanager.alerting-system.svc:9093
+made="${PROBE_DIR}/made"
+mkdir -p "${made}"/{alertmanager,rules}
+route_made() { made_file secret vmalertmanager-platform-config alertmanager.yaml.gz | grep receiver:8080; }
+wait_until "the route" route_made
+made_file secret vmalertmanager-platform-config alertmanager.yaml.gz >"${made}/alertmanager/alertmanager.yaml"
+rules_made() { made_file configmap vm-platform-rulefiles-0 rules.yaml | grep CanaryAborted; }
+wait_until "the rules" rules_made
+made_file configmap vm-platform-rulefiles-0 rules.yaml >"${made}/rules/rules.yaml"
+chmod -R a+rX "${made}"
+start_made statefulset vmalertmanager-platform alertmanager "vmalertmanager-platform-0.vmalertmanager-platform.${MONITORING}.svc.cluster.local" \
+  --volume "${made}/alertmanager:/etc/alertmanager/config:ro"
+start_made deployment vmalert-platform vmalert vmalert --volume "${made}/rules:/etc/vmalert/rules-out/rules-src-0:ro"
 
 arrived() {
   docker logs "${PROBE}-receiver" 2>&1 | grep '^{' | jq --exit-status --slurp 'map(.alerts[] | select(.status == "firing" and .labels.alertname == "CanaryAborted")) | first // empty'

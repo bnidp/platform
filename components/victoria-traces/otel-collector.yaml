@@ -78,7 +78,7 @@ connectors:
 
 exporters:
   otlp_http/all:
-    endpoint: http://victoria-traces.victoria-traces-system.svc:10428/insert/opentelemetry
+    endpoint: http://vtsingle-platform.victoria-metrics-system.svc:10428/insert/opentelemetry
     compression: none
     headers: {AccountID: "1"}
     sending_queue:

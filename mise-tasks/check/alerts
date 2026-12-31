@@ -12,7 +12,7 @@ FixableVulnerability # an image of a team, which the team releases again
 EOF
 )"
 
-forward victoria-metrics-system victoria-metrics 8428
+forward victoria-metrics-system vmsingle-platform 8428
 ask() {
   curl --silent --show-error --fail --get "${FORWARDED}/api/v1/query" --data-urlencode "query=$1"
 }

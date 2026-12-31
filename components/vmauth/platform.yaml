@@ -1,0 +1,35 @@
+# The platform admins read everything.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMUser
+metadata:
+  name: platform
+  namespace: victoria-metrics-system
+spec:
+  name: platform
+  disable_secret_creation: true
+  jwt:
+    oidc:
+      issuer: https://idm.lab.localhost/oauth2/openid/grafana
+    matchClaims:
+      aud: ^grafana$
+      # Its third claim makes this entry win for somebody who is in a team as well.
+      iss: .+
+      scope: ^(.+ )?platform( .+)?$
+    # Kanidm's tokens have no claim vm_access, and vmauth refuses a token without one unless this is here.
+    defaultVMAccessClaim: {}
+  targetRefs:
+    - paths: ["/metrics/api/v1/(query|query_range|series|labels|label/[^/]+/values|metadata|status/buildinfo|status/tsdb)"]
+      drop_src_path_prefix_parts: 1
+      static: {url: "http://vmsingle-platform.victoria-metrics-system.svc:8428/"}
+    - paths: ["/logs/select/logsql/(query|hits|facets|field_names|field_values|streams|stream_ids|stream_field_names|stream_field_values|stats_query|stats_query_range|tail)"]
+      drop_src_path_prefix_parts: 1
+      static: {url: "http://vlsingle-platform.victoria-metrics-system.svc:9428/"}
+    # Tenant 1 has the traces of all teams (components/victoria-traces).
+    - paths: ["/traces/api/(services|services/[^/]+/operations|traces|traces/[0-9a-f]+|dependencies)"]
+      drop_src_path_prefix_parts: 1
+      headers: ["AccountID: 1", "ProjectID: 0"]
+      static: {url: "http://vtsingle-platform.victoria-metrics-system.svc:10428/select/jaeger/"}
+    # Alertmanager knows no teams, so this is for administrators, who may also silence an alert.
+    - paths: ["/alertmanager/api/v2/.+"]
+      drop_src_path_prefix_parts: 1
+      static: {url: "http://vmalertmanager-platform.victoria-metrics-system.svc:9093/"}

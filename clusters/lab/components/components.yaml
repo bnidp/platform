@@ -141,6 +141,8 @@ spec:
   path: ./components/victoria-metrics
   dependsOn:
     - name: cilium
+    # The chart puts the exporter of the node into its namespace.
+    - name: node-agents
   # The CA of the kubelet, base64: public, but particular to this node (lab:up reads it).
   postBuild:
     substituteFrom:
@@ -150,22 +152,13 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: kube-state-metrics
-  namespace: flux-system
-spec:
-  path: ./components/kube-state-metrics
-  dependsOn:
-    - name: cilium
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
   name: victoria-logs
   namespace: flux-system
 spec:
   path: ./components/victoria-logs
   dependsOn:
-    - name: cilium
+    # The operator makes the store.
+    - name: victoria-metrics
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -175,7 +168,8 @@ metadata:
 spec:
   path: ./components/victoria-traces
   dependsOn:
-    - name: cilium
+    # The operator makes the store.
+    - name: victoria-metrics
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -195,7 +189,8 @@ metadata:
 spec:
   path: ./components/alerting
   dependsOn:
-    - name: cilium
+    # The operator knows what a VMRule is.
+    - name: victoria-metrics
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -226,6 +221,7 @@ metadata:
 spec:
   path: ./components/vmauth
   dependsOn:
+    - name: victoria-metrics
     # It asks Kanidm for the keys of the client `grafana` when it starts, and again only after minutes.
     - name: grafana
   # The lab root certificate, base64: public, but particular to this machine (lab:up creates it).

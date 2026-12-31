@@ -1,33 +1,49 @@
-# The entries of one team in auth.yaml. The arguments in url_prefix win over those of the caller.
-- name: TEAM
+# What platform:pack makes for one team. The arguments in a URL win over those of the caller.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMUser
+metadata:
+  name: TEAM
+  namespace: victoria-metrics-system
+spec:
+  name: TEAM
+  disable_secret_creation: true
   jwt:
     oidc:
       issuer: https://idm.lab.localhost/oauth2/openid/grafana
-    match_claims:
+    matchClaims:
       aud: ^grafana$
       scope: ^(.+ )?SCOPE( .+)?$
-    default_vm_access_claim: {}
-  url_map:
-    - src_paths: ["/metrics/api/v1/(query|query_range|series|labels|label/[^/]+/values)"]
+    defaultVMAccessClaim: {}
+  targetRefs:
+    - paths: ["/metrics/api/v1/(query|query_range|series|labels|label/[^/]+/values)"]
       drop_src_path_prefix_parts: 1
-      url_prefix: http://victoria-metrics.victoria-metrics-system.svc:8428/?extra_label=team=TEAM
-    - src_paths: ["/logs/select/logsql/(query|hits|facets|field_names|field_values|streams|stream_ids|stream_field_names|stream_field_values|stats_query|stats_query_range|tail)"]
+      static: {url: "http://vmsingle-platform.victoria-metrics-system.svc:8428/?extra_label=team=TEAM"}
+    - paths: ["/logs/select/logsql/(query|hits|facets|field_names|field_values|streams|stream_ids|stream_field_names|stream_field_values|stats_query|stats_query_range|tail)"]
       drop_src_path_prefix_parts: 1
       # Its three environments, and its Kargo project. The whole name has to match. Without a space: vmauth does not
       # encode this for a caller that sends no arguments of its own, and the request would be malformed.
-      url_prefix: http://victoria-logs.victoria-logs-system.svc:9428/?extra_stream_filters={kubernetes.pod_namespace=~"TEAM(-(staging|prod|preview))?"}
+      static: {url: 'http://vlsingle-platform.victoria-metrics-system.svc:9428/?extra_stream_filters={kubernetes.pod_namespace=~"TEAM(-(staging|prod|preview))?"}'}
     # The API of Jaeger, for the view of a trace, knows no filter. So the team has a tenant of its own, and this sets which one,
     # whatever the caller says. A version of the store may know other headers for it: check:separation tries them.
-    - src_paths: ["/traces/api/(services|services/[^/]+/operations|traces|traces/[0-9a-f]+|dependencies)"]
+    - paths: ["/traces/api/(services|services/[^/]+/operations|traces|traces/[0-9a-f]+|dependencies)"]
       drop_src_path_prefix_parts: 1
       headers: ["AccountID: ACCOUNT", "ProjectID: 0"]
-      url_prefix: http://victoria-traces.victoria-traces-system.svc:10428/select/jaeger/
+      static: {url: "http://vtsingle-platform.victoria-metrics-system.svc:10428/select/jaeger/"}
+---
 # Its alert rules, which Grafana evaluates without a person: metrics only, with the same filter. Grafana puts the header on
 # what a rule asks for. A dashboard and Explore do not have it, so there a person needs their own token.
-- name: TEAM/alerts
-  bearer_token: "%{ALERTS_SCOPE}"
-  url_map:
-    - src_paths: ["/metrics/api/v1/(query|query_range)"]
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMUser
+metadata:
+  # No team has a dot in its name.
+  name: TEAM.alerts
+  namespace: victoria-metrics-system
+spec:
+  name: TEAM/alerts
+  disable_secret_creation: true
+  tokenRef: {name: alert-tokens, key: SCOPE}
+  targetRefs:
+    - paths: ["/metrics/api/v1/(query|query_range)"]
       src_headers: ["FromAlert: true"]
       drop_src_path_prefix_parts: 1
-      url_prefix: http://victoria-metrics.victoria-metrics-system.svc:8428/?extra_label=team=TEAM
+      static: {url: "http://vmsingle-platform.victoria-metrics-system.svc:8428/?extra_label=team=TEAM"}

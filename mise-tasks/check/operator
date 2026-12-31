@@ -11,16 +11,29 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/operator.sh"
 
 probe_begin
-kubectl kustomize "${PROBE_DIR}/stage/components/victoria-metrics" |
-  yq 'select(.kind == "Secret")' >"${PROBE_DIR}/configuration.yaml"
-start_operator "${PROBE_DIR}/configuration.yaml"
+start_operator "$(objects victoria-metrics Secret)" "$(objects victoria-logs VLSingle)" "$(objects victoria-traces VTSingle)" \
+  "$(objects vmauth VMAuth VMUser)" "$(objects alerting VMRule)"
 
 made="${PROBE_DIR}/made"
 mkdir "${made}"
 wait_until "the configuration of the scraper" made_file secret vmsingle-platform scrape.yaml.gz
 made_file secret vmsingle-platform scrape.yaml.gz >"${made}/scrape.yaml"
-chmod -R a+rX "${made}"
 diff <(yq '.[].job_name' components/victoria-metrics/scrape.yaml) <(yq '.scrape_configs[].job_name' "${made}/scrape.yaml") ||
   die "the operator changes the jobs of scrape.yaml"
+# has_rules: the operator reads them after its first look, and leaves out those that it cannot parse.
+has_rules() {
+  made_file configmap vm-platform-rulefiles-0 rules.yaml >"${made}/rules.yaml"
+  diff <(yq --no-doc '.spec.groups[].name' components/alerting/*.yaml | sort) <(yq '.groups[].name' "${made}/rules.yaml" | sort)
+}
+wait_until "all groups of rules" has_rules
+chmod -R a+rX "${made}"
 docker run --rm --volume "${made}:/etc/check:ro" "$(version victoria-metrics.server)" -promscrape.config=/etc/check/scrape.yaml -dryRun
-echo "the operator accepts all objects, and VictoriaMetrics the $(yq '.scrape_configs | length' "${made}/scrape.yaml") jobs to scrape"
+docker run --rm --volume "${made}:/etc/check:ro" "$(version victoria-metrics.alert)" -rule=/etc/check/rules.yaml -dryRun
+docker run --rm --volume "${PROBE_DIR}/stage/components/victoria-metrics:/etc/check:ro" --entrypoint amtool "$(version alertmanager.server)" \
+  check-config /etc/check/receivers.yaml
+# failed: what the operator says about objects that it could not use. Only tokens may be missing: External Secrets makes them.
+failed="$(made get vmsingles,vmalerts,vmalertmanagers,vmauths,vmusers,vmrules,vlsingles,vtsingles --output json | jq --raw-output '.items[]
+  | [.status.conditions[]? | select(.status == "False") | .message] + [select(.status.updateStatus == "failed") | .status.reason]
+  | .[] | select(test("alert-tokens") | not)')"
+[[ -z "${failed}" ]] || die "the operator cannot use an object: ${failed}"
+echo "the operator accepts all objects, VictoriaMetrics the $(yq '.scrape_configs | length' "${made}/scrape.yaml") jobs to scrape, and vmalert the rules"

@@ -76,20 +76,21 @@ traces_tenant() {
 }
 
 # admit_readers <team>...: a scope for the members of every team in the tokens for Grafana, and an entry in the
-# configuration of vmauth that lets this scope read the data of the team. Kanidm wants no hyphen in a scope, and a
+# users of vmauth that lets this scope read the data of the team. Kanidm wants no hyphen in a scope, and a
 # team has no underscore in its name. The token of its alert rules is derived as in components/grafana/organizations.py.
 admit_readers() {
   local team scope vmauth="${stage}/components/vmauth"
+  # The file stays valid for Kustomize while the catalog is empty.
+  echo "# One VMUser for the people of every team, and one for its alert rules: platform:pack." >"${vmauth}/teams.yaml"
   for team in "$@"; do
     scope="team_${team//-/_}"
     # Admins and viewers read the same.
     team="${team}" scope="${scope}" yq --inplace \
       '.spec.supScopeMap += [{"group": strenv(team), "scopes": [strenv(scope)]}, {"group": strenv(team) + "-viewers", "scopes": [strenv(scope)]}]' \
       "${stage}/components/grafana/oauth2-client.yaml"
-    key="ALERTS_${scope}" value="{{ printf \"%s/${team}\" .key | sha256sum }}" yq --inplace \
+    key="${scope}" value="{{ printf \"%s/${team}\" .key | sha256sum }}" yq --inplace \
       '(select(.kind == "ExternalSecret") | .spec.target.template.data[strenv(key)]) = strenv(value)' "${vmauth}/alert-tokens.yaml"
-    entry="$(sed "s/TEAM/${team}/g; s/SCOPE/${scope}/g; s/ACCOUNT/$(traces_tenant "${team}")/g" "${vmauth}/team.yaml")" \
-      yq --inplace '.users += (strenv(entry) | from_yaml)' "${vmauth}/auth.yaml"
+    { echo --- && sed "s/TEAM/${team}/g; s/SCOPE/${scope}/g; s/ACCOUNT/$(traces_tenant "${team}")/g" "${vmauth}/team.yaml"; } >>"${vmauth}/teams.yaml"
   done
   rm "${vmauth}/team.yaml"
 }

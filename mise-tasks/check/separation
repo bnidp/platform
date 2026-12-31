@@ -10,10 +10,12 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/versions.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/probe.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/probe.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/operator.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/operator.sh"
 
-METRICS_HOST=victoria-metrics.victoria-metrics-system.svc
-LOGS_HOST=victoria-logs.victoria-logs-system.svc
-TRACES_HOST=victoria-traces.victoria-traces-system.svc
+METRICS_HOST=vmsingle-platform.victoria-metrics-system.svc
+LOGS_HOST=vlsingle-platform.victoria-metrics-system.svc
+TRACES_HOST=vtsingle-platform.victoria-metrics-system.svc
 ISSUER=https://idm.lab.localhost/oauth2/openid/grafana
 # In everything that belongs to the other team, and in nothing else.
 MARK=onlyofother
@@ -71,13 +73,20 @@ wait_until VictoriaTraces curl --silent --fail "${traces}/health"
 
 # args_of <file>: the arguments of the container in a Deployment, one per line.
 args_of() { yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].args[]' "$1"; }
-# The tokens of alert rules; the names are those that auth.yaml asks for.
-alert_env=()
-while IFS= read -r name; do alert_env+=(--env "${name}=rules-of-${name#ALERTS_}"); done < <(grep --only-matching 'ALERTS_[a-z0-9_]*' "${components}/vmauth/auth.yaml")
-vmauth_args=()
-while IFS= read -r arg; do vmauth_args+=("${arg}"); done < <(args_of "${components}/vmauth/deployment.yaml")
-probe_start vmauth --publish 127.0.0.1::8427 "${alert_env[@]}" --env SSL_CERT_DIR=/etc/lab-ca --volume "${files}/ca.crt:/etc/lab-ca/ca.crt:ro" \
-  --volume "${components}/vmauth/auth.yaml:/etc/vmauth/auth.yaml:ro" "$(version victoria-metrics.auth)" "${vmauth_args[@]}"
+# The tokens of alert rules; the names are those that External Secrets gives them.
+yq --output-format json 'select(.kind == "ExternalSecret")' "${components}/vmauth/alert-tokens.yaml" | jq --arg namespace "${MONITORING}" '
+  {apiVersion: "v1", kind: "Secret", metadata: {name: "alert-tokens", $namespace},
+    stringData: (.spec.target.template.data | with_entries(.value = "rules-of-\(.key)"))}' >"${files}/alert-tokens.json"
+start_operator "${files}/alert-tokens.json" "$(objects victoria-metrics Secret)" "$(objects vmauth VMAuth VMUser)"
+# What the operator makes of the users: one entry for each.
+users_made() {
+  made_file secret vmauth-config-platform config.yaml.gz >"${files}/config.yaml"
+  [[ "$(yq '.users | length' "${files}/config.yaml")" == "$(yq --no-doc '.metadata.name' "$(objects vmauth VMUser)" | wc -l | tr -d ' ')" ]]
+}
+wait_until "the users of vmauth" users_made
+chmod a+r "${files}/config.yaml"
+start_made deployment vmauth-platform vmauth vmauth --publish 127.0.0.1::8427 --env SSL_CERT_DIR=/etc/lab-ca \
+  --volume "${files}/ca.crt:/etc/lab-ca/ca.crt:ro" --volume "${files}/config.yaml:/opt/vmauth/config.yaml:ro"
 vmauth="$(probe_url vmauth 8427)"
 
 image="$(docker build --quiet --file extensions/kargo/Containerfile extensions/kargo)"
@@ -285,6 +294,12 @@ echo "== traces, in through the collector and out through vmauth"
 trace="/traces/api/traces/${TRACE}"
 arrived() { as "${admin}" "${trace}" && [[ "${ANSWER}" == *"of ${team}"* && "${ANSWER}" == *"${MARK}"* && "${ANSWER}" == *"${FORGED}"* ]]; }
 wait_until "the trace" arrived
+# Every team has a copy of its own, which comes by another way.
+arrived_at_teams() {
+  as "${member}" "${trace}" && [[ "${ANSWER}" == *"of ${team}"* && "${ANSWER}" == *"${FORGED}"* ]] &&
+    as "$(token "$(claims "openid team_${other//-/_}")" "${files}/issuer.key")" "${trace}" && [[ "${ANSWER}" == *"${MARK}"* ]]
+}
+wait_until "the parts of the teams" arrived_at_teams
 as "${admin}" "${trace}"
 [[ "${ANSWER}" != *"${NOBODY}"* ]] || fail "a span that belongs to no pod was taken: ${ANSWER:0:300}"
 [[ "${ANSWER}" != *token=* && "${ANSWER}" != *q=* ]] || fail "a query is in the trace: ${ANSWER:0:300}"

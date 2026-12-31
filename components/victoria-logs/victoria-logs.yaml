@@ -18,6 +18,8 @@ metadata:
 spec:
   replicas: 1
   serviceName: victoria-logs
+  # Nobody asks it any more. When it is removed, its volume goes too.
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Delete, whenScaled: Retain}
   selector:
     matchLabels:
       app.kubernetes.io/name: victoria-logs

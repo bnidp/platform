@@ -6,7 +6,7 @@ set -euo pipefail
 cd "${ROOT}"
 
 kept="$(yq '.[].metric_relabel_configs[] | select(.action == "keep_metrics") | .regex[]' components/victoria-metrics/scrape.yaml)"
-recorded="$(yq --no-doc '.groups[].rules[].record | select(. != null)' components/alerting/{rules,cost}.yaml)"
+recorded="$(yq --no-doc '.spec.groups[].rules[].record | select(. != null)' components/alerting/{rules,cost}.yaml)"
 # Made by vmalert and by the scraper itself, and by the apps, of which everything is kept.
 always='ALERTS|up|scrape_.+|http_request.+'
 missing="$(python3 tests/probe/metrics_asked.py components/grafana/dashboards/*.json components/alerting/{rules,cost}.yaml \

@@ -1,197 +1,203 @@
 # Every alert has a section of its name in docs/runbook.md, which CI checks. An alert about a team's namespace has the
 # label `team`, by which the team sees it. severity: critical means that something does not work now, warning that it
 # will not if nobody looks.
-groups:
-  - name: pods
-    rules:
-      - alert: PodCrashLooping
-        expr: max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}[5m]) == 1
-        for: 10m
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ $labels.namespace }}/{{ $labels.pod }}: container {{ $labels.container }} keeps crashing"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#podcrashlooping
-      - alert: ContainerOOMKilled
-        expr: |
-          increase(kube_pod_container_status_restarts_total[15m]) > 0.5
-          and on (namespace, pod, container) kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ $labels.namespace }}/{{ $labels.pod }}: container {{ $labels.container }} was killed at its memory limit"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#containeroomkilled
-      - alert: PodNotStarting
-        expr: kube_pod_status_phase{phase="Pending"} == 1
-        for: 15m
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ $labels.namespace }}/{{ $labels.pod }} has not started for 15 minutes"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#podnotstarting
-      - alert: PlatformWorkloadDown
-        expr: |
-          kube_deployment_status_replicas_available{namespace=~".+-system"} < kube_deployment_spec_replicas
-          or kube_statefulset_status_replicas_ready{namespace=~".+-system"} < kube_statefulset_replicas
-          or kube_daemonset_status_number_ready{namespace=~".+-system"} < kube_daemonset_status_desired_number_scheduled
-        for: 10m
-        labels: {severity: critical}
-        annotations:
-          summary: "{{ $labels.namespace }}: {{ $labels.deployment }}{{ $labels.statefulset }}{{ $labels.daemonset }} has fewer pods ready than it should"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#platformworkloaddown
-  - name: apps
-    rules:
-      - alert: AppErrors
-        # From one failed request in 20 on, as for a canary, and not for a single one.
-        expr: |
-          sum by (team, env, namespace, app) (rate(http_requests_total{job="tenants",status=~"5..",route!~"|/healthz|/readyz"}[5m]))
-            / sum by (team, env, namespace, app) (rate(http_requests_total{job="tenants",route!~"|/healthz|/readyz"}[5m])) > 0.05
-          and sum by (team, env, namespace, app) (increase(http_requests_total{job="tenants",status=~"5..",route!~"|/healthz|/readyz"}[5m])) > 5
-        for: 5m
-        labels: {severity: critical}
-        annotations:
-          summary: "{{ $labels.app }} in {{ $labels.env }} answers {{ $value | humanizePercentage }} of its requests with 5xx"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#apperrors
-      - alert: AppDown
-        expr: rollout_info_replicas_available == 0 and rollout_info_replicas_desired > 0
-        for: 5m
-        labels: {severity: critical}
-        annotations:
-          summary: "{{ $labels.name }} in {{ $labels.namespace }} has no pod that answers"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#appdown
-      - alert: CanaryAborted
-        expr: rollout_info{phase="Degraded"} == 1
-        for: 1m
-        labels: {severity: warning}
-        annotations:
-          summary: "The new version of {{ $labels.name }} in {{ $labels.namespace }} was stopped; the one before keeps running"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#canaryaborted
-      - alert: PromotionFailed
-        expr: kargo_stage_info{phase=~"Failed|Errored|Aborted"} == 1
-        for: 5m
-        labels: {severity: warning}
-        annotations:
-          summary: "The last promotion to {{ $labels.stage }} of team {{ $labels.team }} is {{ $labels.phase }}"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#promotionfailed
-      - alert: LogsDropped
-        expr: sum by (team, env, namespace) (increase(logs_dropped_lines_total[15m])) > 0
-        for: 5m
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ $labels.namespace }} writes more logs than its budget: {{ $value | humanize }} lines dropped in 15 minutes"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#logsdropped
-      - alert: FixableVulnerability
-        # What stops a release in CI too. Only the team's own images: those of the platform are not the team's to fix,
-        # and Renovate offers their new versions without an alert.
-        expr: max by (team, env, namespace, app, image) (trivy_image_vulnerabilities{severity="CRITICAL",fixable="true",app!="",env="prod"}) > 0
-        for: 1h
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ $labels.image }} runs in {{ $labels.namespace }} with {{ $value }} critical vulnerabilities that have a fix"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#fixablevulnerability
-  - name: node
-    rules:
-      - alert: NodeMemoryLow
-        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.08
-        for: 10m
-        labels: {severity: critical}
-        annotations:
-          summary: "The node has {{ $value | humanizePercentage }} of its memory left"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#nodememorylow
-      - alert: NodeDiskFilling
-        expr: max by (node, device) (container_fs_usage_bytes{pod=""} / container_fs_limit_bytes{pod=""}) > 0.85
-        for: 15m
-        labels: {severity: critical}
-        annotations:
-          summary: "The disk of {{ $labels.node }} is {{ $value | humanizePercentage }} full"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#nodediskfilling
-      - alert: VolumeFilling
-        # Volumes of this lab are directories on the disk of the node: nothing measures them from outside, and
-        # nothing stops them at their size. So this asks who knows how much it has stored.
-        expr: sum(vm_data_size_bytes) / on () group_right () kube_persistentvolumeclaim_resource_requests_storage_bytes{namespace="victoria-metrics-system"} > 0.85
-        for: 1h
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#volumefilling
-  - name: delivery
-    rules:
-      - alert: FluxNotReady
-        expr: flux_resource_info{ready!="True",suspended="False"} == 1 or flux_instance_info{ready!="True"} == 1
-        for: 15m
-        labels: {severity: critical}
-        annotations:
-          summary: "Flux: {{ $labels.kind }} {{ $labels.exported_namespace }}/{{ $labels.name }} is not ready: {{ $labels.reason }}"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#fluxnotready
-      - alert: ApplicationNotHealthy
-        expr: argocd_app_info{health_status=~"Degraded|Missing|Unknown"} == 1 or argocd_app_info{sync_status!="Synced"} == 1
-        for: 15m
-        labels: {severity: warning}
-        annotations:
-          summary: "Argo CD: {{ $labels.name }} is {{ $labels.health_status }} and {{ $labels.sync_status }}"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#applicationnothealthy
-  - name: platform
-    rules:
-      - alert: CertificateExpiring
-        # cert-manager renews a third of the lifetime ahead, which is a month.
-        expr: |
-          certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 86400
-          or certmanager_certificate_ready_status{condition="True"} == 0
-        for: 1h
-        labels: {severity: warning}
-        annotations:
-          summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not renewed"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#certificateexpiring
-      - alert: ExternalSecretNotReady
-        expr: externalsecret_status_condition{condition="Ready",status="False"} == 1
-        for: 15m
-        labels: {severity: warning}
-        annotations:
-          summary: "External Secrets cannot make {{ $labels.namespace }}/{{ $labels.name }}"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#externalsecretnotready
-      - alert: BackupProblem
-        expr: backup_problem == 1
-        for: 15m
-        labels: {severity: critical}
-        annotations:
-          summary: "Backup: {{ $labels.name }} has a problem"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#backupproblem
-      - alert: BackupKeeperStopped
-        expr: time() - backup_checked_timestamp_seconds > 900 or absent(backup_checked_timestamp_seconds)
-        for: 5m
-        labels: {severity: critical}
-        annotations:
-          summary: "Nobody has looked at the backups for 15 minutes"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#backupkeeperstopped
-      - alert: VulnerabilityScanStale
-        # Images are scanned once a day. Without this a scanner that finds nothing looks like one that does not work.
-        expr: |
-          count(time() - trivy_scan_timestamp_seconds > 3 * 86400
-            or trivy_scan_failed == 1 unless on (namespace, app, image) trivy_scan_timestamp_seconds) > 0
-        for: 6h
-        labels: {severity: warning}
-        annotations:
-          summary: "{{ $value }} images that run have not been scanned for vulnerabilities for days"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#vulnerabilityscanstale
-      - alert: TargetDown
-        expr: up == 0
-        for: 10m
-        labels: {severity: warning}
-        annotations:
-          summary: "No metrics from {{ $labels.job }} {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.instance }})"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#targetdown
-      - alert: ScrapeConfigRefused
-        expr: vm_promscrape_config_last_reload_successful == 0
-        for: 5m
-        labels: {severity: warning}
-        annotations:
-          summary: "VictoriaMetrics refuses the new scrape.yaml and goes on with the one before"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#scrapeconfigrefused
-      - alert: MetricsMissing
-        # A target that is not there at all is not down.
-        expr: |
-          absent(kube_pod_info) or absent(container_cpu_usage_seconds_total) or absent(node_memory_MemAvailable_bytes)
-          or absent(flux_resource_info) or absent(certmanager_certificate_expiration_timestamp_seconds)
-          or absent(up{job="apiserver"}) or absent(vl_data_size_bytes)
-        for: 10m
-        labels: {severity: warning}
-        annotations:
-          summary: "Metrics that other alerts are made of do not arrive"
-          runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#metricsmissing
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: platform
+  namespace: victoria-metrics-system
+spec:
+  groups:
+    - name: pods
+      rules:
+        - alert: PodCrashLooping
+          expr: max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}[5m]) == 1
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }}: container {{ $labels.container }} keeps crashing"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#podcrashlooping
+        - alert: ContainerOOMKilled
+          expr: |
+            increase(kube_pod_container_status_restarts_total[15m]) > 0.5
+            and on (namespace, pod, container) kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }}: container {{ $labels.container }} was killed at its memory limit"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#containeroomkilled
+        - alert: PodNotStarting
+          expr: kube_pod_status_phase{phase="Pending"} == 1
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} has not started for 15 minutes"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#podnotstarting
+        - alert: PlatformWorkloadDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace=~".+-system"} < kube_deployment_spec_replicas
+            or kube_statefulset_status_replicas_ready{namespace=~".+-system"} < kube_statefulset_replicas
+            or kube_daemonset_status_number_ready{namespace=~".+-system"} < kube_daemonset_status_desired_number_scheduled
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            summary: "{{ $labels.namespace }}: {{ $labels.deployment }}{{ $labels.statefulset }}{{ $labels.daemonset }} has fewer pods ready than it should"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#platformworkloaddown
+    - name: apps
+      rules:
+        - alert: AppErrors
+          # From one failed request in 20 on, as for a canary, and not for a single one.
+          expr: |
+            sum by (team, env, namespace, app) (rate(http_requests_total{job="tenants",status=~"5..",route!~"|/healthz|/readyz"}[5m]))
+              / sum by (team, env, namespace, app) (rate(http_requests_total{job="tenants",route!~"|/healthz|/readyz"}[5m])) > 0.05
+            and sum by (team, env, namespace, app) (increase(http_requests_total{job="tenants",status=~"5..",route!~"|/healthz|/readyz"}[5m])) > 5
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: "{{ $labels.app }} in {{ $labels.env }} answers {{ $value | humanizePercentage }} of its requests with 5xx"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#apperrors
+        - alert: AppDown
+          expr: rollout_info_replicas_available == 0 and rollout_info_replicas_desired > 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: "{{ $labels.name }} in {{ $labels.namespace }} has no pod that answers"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#appdown
+        - alert: CanaryAborted
+          expr: rollout_info{phase="Degraded"} == 1
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: "The new version of {{ $labels.name }} in {{ $labels.namespace }} was stopped; the one before keeps running"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#canaryaborted
+        - alert: PromotionFailed
+          expr: kargo_stage_info{phase=~"Failed|Errored|Aborted"} == 1
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "The last promotion to {{ $labels.stage }} of team {{ $labels.team }} is {{ $labels.phase }}"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#promotionfailed
+        - alert: LogsDropped
+          expr: sum by (team, env, namespace) (increase(logs_dropped_lines_total[15m])) > 0
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.namespace }} writes more logs than its budget: {{ $value | humanize }} lines dropped in 15 minutes"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#logsdropped
+        - alert: FixableVulnerability
+          # What stops a release in CI too. Only the team's own images: those of the platform are not the team's to fix,
+          # and Renovate offers their new versions without an alert.
+          expr: max by (team, env, namespace, app, image) (trivy_image_vulnerabilities{severity="CRITICAL",fixable="true",app!="",env="prod"}) > 0
+          for: 1h
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.image }} runs in {{ $labels.namespace }} with {{ $value }} critical vulnerabilities that have a fix"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#fixablevulnerability
+    - name: node
+      rules:
+        - alert: NodeMemoryLow
+          expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.08
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            summary: "The node has {{ $value | humanizePercentage }} of its memory left"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#nodememorylow
+        - alert: NodeDiskFilling
+          expr: max by (node, device) (container_fs_usage_bytes{pod=""} / container_fs_limit_bytes{pod=""}) > 0.85
+          for: 15m
+          labels: {severity: critical}
+          annotations:
+            summary: "The disk of {{ $labels.node }} is {{ $value | humanizePercentage }} full"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#nodediskfilling
+        - alert: VolumeFilling
+          # Volumes of this lab are directories on the disk of the node: nothing measures them from outside, and
+          # nothing stops them at their size. So this asks who knows how much it has stored.
+          expr: sum(vm_data_size_bytes) / on () group_right () kube_persistentvolumeclaim_resource_requests_storage_bytes{persistentvolumeclaim="vmsingle-platform"} > 0.85
+          for: 1h
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#volumefilling
+    - name: delivery
+      rules:
+        - alert: FluxNotReady
+          expr: flux_resource_info{ready!="True",suspended="False"} == 1 or flux_instance_info{ready!="True"} == 1
+          for: 15m
+          labels: {severity: critical}
+          annotations:
+            summary: "Flux: {{ $labels.kind }} {{ $labels.exported_namespace }}/{{ $labels.name }} is not ready: {{ $labels.reason }}"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#fluxnotready
+        - alert: ApplicationNotHealthy
+          expr: argocd_app_info{health_status=~"Degraded|Missing|Unknown"} == 1 or argocd_app_info{sync_status!="Synced"} == 1
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "Argo CD: {{ $labels.name }} is {{ $labels.health_status }} and {{ $labels.sync_status }}"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#applicationnothealthy
+    - name: platform
+      rules:
+        - alert: CertificateExpiring
+          # cert-manager renews a third of the lifetime ahead, which is a month.
+          expr: |
+            certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 86400
+            or certmanager_certificate_ready_status{condition="True"} == 0
+          for: 1h
+          labels: {severity: warning}
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not renewed"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#certificateexpiring
+        - alert: ExternalSecretNotReady
+          expr: externalsecret_status_condition{condition="Ready",status="False"} == 1
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "External Secrets cannot make {{ $labels.namespace }}/{{ $labels.name }}"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#externalsecretnotready
+        - alert: BackupProblem
+          expr: backup_problem == 1
+          for: 15m
+          labels: {severity: critical}
+          annotations:
+            summary: "Backup: {{ $labels.name }} has a problem"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#backupproblem
+        - alert: BackupKeeperStopped
+          expr: time() - backup_checked_timestamp_seconds > 900 or absent(backup_checked_timestamp_seconds)
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: "Nobody has looked at the backups for 15 minutes"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#backupkeeperstopped
+        - alert: VulnerabilityScanStale
+          # Images are scanned once a day. Without this a scanner that finds nothing looks like one that does not work.
+          expr: |
+            count(time() - trivy_scan_timestamp_seconds > 3 * 86400
+              or trivy_scan_failed == 1 unless on (namespace, app, image) trivy_scan_timestamp_seconds) > 0
+          for: 6h
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $value }} images that run have not been scanned for vulnerabilities for days"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#vulnerabilityscanstale
+        - alert: TargetDown
+          expr: up == 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "No metrics from {{ $labels.job }} {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.instance }})"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#targetdown
+        - alert: ScrapeConfigRefused
+          expr: vm_promscrape_config_last_reload_successful == 0
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "VictoriaMetrics refuses the new scrape.yaml and goes on with the one before"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#scrapeconfigrefused
+        - alert: MetricsMissing
+          # A target that is not there at all is not down.
+          expr: |
+            absent(kube_pod_info) or absent(container_cpu_usage_seconds_total) or absent(node_memory_MemAvailable_bytes)
+            or absent(flux_resource_info) or absent(certmanager_certificate_expiration_timestamp_seconds)
+            or absent(up{job="apiserver"}) or absent(vl_data_size_bytes)
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "Metrics that other alerts are made of do not arrive"
+            runbook: https://github.com/bnidp/platform/blob/main/docs/runbook.md#metricsmissing

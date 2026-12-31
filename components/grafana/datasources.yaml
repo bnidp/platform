@@ -8,7 +8,7 @@ datasources:
     uid: metrics
     type: prometheus
     access: proxy
-    url: http://vmauth.vmauth-system.svc:8427/metrics
+    url: http://vmauth-platform.victoria-metrics-system.svc:8427/metrics
     isDefault: true
     editable: false
     jsonData:
@@ -20,7 +20,7 @@ datasources:
     uid: logs
     type: victoriametrics-logs-datasource
     access: proxy
-    url: http://vmauth.vmauth-system.svc:8427/logs
+    url: http://vmauth-platform.victoria-metrics-system.svc:8427/logs
     editable: false
     jsonData:
       oauthPassThru: true
@@ -31,7 +31,7 @@ datasources:
     uid: traces
     type: jaeger
     access: proxy
-    url: http://vmauth.vmauth-system.svc:8427/traces
+    url: http://vmauth-platform.victoria-metrics-system.svc:8427/traces
     editable: false
     jsonData:
       oauthPassThru: true
@@ -48,7 +48,7 @@ datasources:
     orgId: 1
     type: alertmanager
     access: proxy
-    url: http://vmauth.vmauth-system.svc:8427/alertmanager
+    url: http://vmauth-platform.victoria-metrics-system.svc:8427/alertmanager
     editable: false
     jsonData:
       oauthPassThru: true

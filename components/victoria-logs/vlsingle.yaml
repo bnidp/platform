@@ -1,0 +1,37 @@
+# The logs of all pods (components/node-agents) and the events of Kubernetes (events.yaml). In the namespace of the
+# operator, which works in no other one.
+apiVersion: operator.victoriametrics.com/v1
+kind: VLSingle
+metadata:
+  name: platform
+  namespace: victoria-metrics-system
+spec:
+  image:
+    repository: ${versions.victoria-logs.server.name}
+    tag: ${versions.victoria-logs.server.tag}@${versions.victoria-logs.server.digest}
+  port: "9428"
+  retentionPeriod: 7d
+  # Whole days go, the oldest first, when all of it takes more. The volume does not enforce its size.
+  retentionMaxDiskSpaceUsageBytes: 800MiB
+  disableAutomountServiceAccountToken: true
+  extraArgs:
+    # A new cluster sends all logs of its first minutes at once. With one insert per CPU it was killed at 384Mi.
+    maxConcurrentInserts: "2"
+    # Anybody who may read logs may ask a query that reads all of them, and one was enough to end this at 384Mi.
+    # A query that needs more than half of this share of the limit is refused. What it reads is not counted, so
+    # there are few at a time; the others wait for up to 10 s.
+    memory.allowedPercent: "15"
+    search.maxConcurrentRequests: "2"
+  extraEnvs:
+    # Go collects its garbage before it reaches the limit, not after twice what is in use.
+    - {name: GOMEMLIMIT, value: 400MiB}
+    # Every query reads with as many workers, and each has blocks of its own in memory.
+    - {name: GOMAXPROCS, value: "2"}
+  storage:
+    accessModes: [ReadWriteOnce]
+    resources:
+      requests:
+        storage: 1Gi
+  resources:
+    requests: {cpu: 20m, memory: 96Mi}
+    limits: {memory: 640Mi}

@@ -60,7 +60,8 @@ spec:
     - toEntities: [kube-apiserver]
     - toEndpoints:
         - matchLabels:
-            app.kubernetes.io/name: victoria-traces
+            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
+            app.kubernetes.io/name: vtsingle
       toPorts:
         - ports:
             - {port: "10428", protocol: TCP}
@@ -71,3 +72,29 @@ spec:
       toPorts:
         - ports:
             - {port: "53", protocol: ANY}
+---
+# The same for the store that the operator makes.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: vtsingle
+  namespace: victoria-metrics-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: vtsingle
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: victoria-traces-system
+            app.kubernetes.io/name: collector
+        - matchLabels:
+            app.kubernetes.io/name: vmauth
+        - matchLabels:
+            app.kubernetes.io/name: vmsingle
+      toPorts:
+        - ports:
+            - {port: "10428", protocol: TCP}
+  # It answers, and calls nobody.
+  egress:
+    - {}

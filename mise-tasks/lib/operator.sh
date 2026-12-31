@@ -30,7 +30,7 @@ start_api() {
   echo 'probe,probe,probe,"system:masters"' >"${PROBE_DIR}/tokens.csv"
   chmod a+r "${PROBE_DIR}"/{accounts.key,tokens.csv}
   probe_start etcd "$(version checks.etcd)" etcd --data-dir=/tmp/etcd --listen-client-urls=http://0.0.0.0:2379 --advertise-client-urls=http://etcd:2379
-  probe_start api --network-alias kubernetes.default.svc --publish 127.0.0.1::6443 --volume "${PROBE_DIR}/accounts.key:/accounts.key:ro" \
+  probe_start api --publish 127.0.0.1::6443 --volume "${PROBE_DIR}/accounts.key:/accounts.key:ro" \
     --volume "${PROBE_DIR}/tokens.csv:/tokens.csv:ro" \
     "$(version checks.apiserver)" kube-apiserver --etcd-servers=http://etcd:2379 --cert-dir=/tmp/certificates --token-auth-file=/tokens.csv \
     --service-account-issuer=https://kubernetes.default.svc --service-account-key-file=/accounts.key --service-account-signing-key-file=/accounts.key \
@@ -40,6 +40,17 @@ start_api() {
     clusters: [{name: "probe", cluster: {$server, "insecure-skip-tls-verify": true}}],
     contexts: [{name: "probe", context: {cluster: "probe", user: "probe"}}], users: [{name: "probe", user: {token: "probe"}}]}' >"${PROBE_DIR}/kubeconfig"
   wait_until "the API server" made --request-timeout=5s get --raw /readyz
+}
+
+# objects <component> <kind>...: these objects of what platform:pack made, in a file, whose name is the answer.
+objects() {
+  local component="$1" file
+  shift
+  file="$(mktemp "${PROBE_DIR}/objects.XXXXXX")"
+  kubectl kustomize "${PROBE_DIR}/stage/components/${component}" |
+    kinds="$*" yq 'select(.kind as $kind | strenv(kinds) | split(" ") | contains([$kind]))' >"${file}"
+  [[ -s "${file}" ]] || die "${component} has none of: $*"
+  echo "${file}"
 }
 
 # start_operator <file of objects>...: with the custom resources of the chart and of these files. Fails when the API server refuses one.
@@ -62,7 +73,7 @@ start_operator() {
   while IFS= read -r line; do env+=(--env "${line}"); done < <(
     yq '.spec.template.spec.containers[0].env[] | select(has("value")) | .name + "=" + .value' "${PROBE_DIR}/operator.yaml")
   while IFS= read -r line; do args+=("${line}"); done < <(yq '.spec.template.spec.containers[0].args[]' "${PROBE_DIR}/operator.yaml")
-  jq '.clusters[0].cluster.server = "https://kubernetes.default.svc:6443"' "${PROBE_DIR}/kubeconfig" >"${PROBE_DIR}/kubeconfig-inside"
+  jq '.clusters[0].cluster.server = "https://api:6443"' "${PROBE_DIR}/kubeconfig" >"${PROBE_DIR}/kubeconfig-inside"
   chmod a+r "${PROBE_DIR}/kubeconfig-inside"
   probe_start operator "${env[@]}" --env KUBECONFIG=/kubeconfig --env POD_NAME=operator --env "POD_NAMESPACE=${MONITORING}" \
     --volume "${PROBE_DIR}/kubeconfig-inside:/kubeconfig:ro" "$(version victoria-metrics.operator)" "${args[@]}" "--leader-elect=false"
@@ -70,13 +81,23 @@ start_operator() {
 
 # made_file <Secret or ConfigMap> <name> <key>: the content, unpacked when it is.
 made_file() {
-  local content
-  content="$(made get "$1" "$2" --output json | jq --exit-status --raw-output --arg key "$3" '
-    if .kind == "Secret" then .data[$key] else (.data[$key] | @base64) end // error("no key \($key)")')" || return 1
-  if [[ "$3" == *.gz ]]; then base64 --decode <<<"${content}" | gunzip; else base64 --decode <<<"${content}"; fi
+  local file
+  file="$(mktemp "${PROBE_DIR}/made.XXXXXX")"
+  made get "$1" "$2" --output json | jq --exit-status --raw-output --arg key "$3" '
+    if .kind == "Secret" or .binaryData[$key] then .binaryData[$key] // .data[$key] else (.data[$key] | @base64) end // error("no key \($key)")' |
+    base64 --decode >"${file}" || return 1
+  if gzip --test "${file}" 2>/dev/null; then gunzip --stdout <"${file}"; else cat "${file}"; fi
 }
 
-# made_args <Deployment or StatefulSet> <name> <container>: its arguments, one per line.
-made_args() {
-  made get "$1" "$2" --output json | jq --exit-status --raw-output --arg name "$3" '.spec.template.spec.containers[] | select(.name == $name) | .args[]'
+# start_made <Deployment or StatefulSet> <name> <container> <host name> <argument of docker run>...: with the image and the arguments
+# that the operator gave it.
+start_made() {
+  local kind="$1" name="$2" container="$3" host="$4" args=() arg image
+  shift 4
+  wait_until "${kind} ${name}" made get "${kind}" "${name}"
+  image="$(made get "${kind}" "${name}" --output json | jq --exit-status --raw-output --arg name "${container}" '
+    .spec.template.spec.containers[] | select(.name == $name) | .image')"
+  while IFS= read -r arg; do args+=("${arg}"); done < <(made get "${kind}" "${name}" --output json |
+    jq --exit-status --raw-output --arg name "${container}" '.spec.template.spec.containers[] | select(.name == $name) | .args[]')
+  probe_start "${host}" "$@" "${image}" "${args[@]}"
 }

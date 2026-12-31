@@ -23,9 +23,12 @@
     - source_labels: [__meta_kubernetes_namespace_label_platform_bnidp_io_env]
       regex: ""
       action: keep
-    - source_labels: [__meta_kubernetes_pod_container_port_name]
-      regex: metrics|http-metrics|http-prom|metrics-port|prometheus
-      action: keep
+    # What the operator of VictoriaMetrics makes names its ports in another way.
+    - action: keep
+      if:
+        - '{__meta_kubernetes_pod_container_port_name=~"metrics|http-metrics|http-prom|metrics-port|prometheus"}'
+        - '{__meta_kubernetes_namespace="victoria-metrics-system",__meta_kubernetes_pod_container_port_name=~"http|web",__meta_kubernetes_pod_container_name!~"vmauth|vmsingle"}'
+        - '{__meta_kubernetes_namespace="victoria-metrics-system",__meta_kubernetes_pod_container_port_name="internal",__meta_kubernetes_pod_container_name="vmauth"}'
     # Finished pods answer nothing.
     - source_labels: [__meta_kubernetes_pod_phase]
       regex: Succeeded|Failed

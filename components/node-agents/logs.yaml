@@ -158,7 +158,7 @@ pipeline:
       port: 2021
     - name: http
       match_regex: ^(kube\.|dropped\.lines)
-      host: victoria-logs.victoria-logs-system.svc
+      host: vlsingle-platform.victoria-metrics-system.svc
       port: 9428
       uri: /insert/jsonline?_msg_field=message&_time_field=date&_stream_fields=kubernetes.pod_namespace,kubernetes.pod_name,kubernetes.container_name
       format: json_lines
