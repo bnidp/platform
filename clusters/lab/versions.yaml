@@ -40,7 +40,7 @@ kyverno:
 
 # Delivery of the teams' apps
 argocd:
-  chart: ghcr.io/argoproj/argo-helm/argo-cd:10.21.1@sha256:438ec660697c3276045253070c32c6099911e8f720f54f13197fe1dc9de39040
+  chart: ghcr.io/argoproj/argo-helm/argo-cd:10.21.2@sha256:b959c0060b5ac9322dc3c787a68a301417f098ab00fe175941125ef9e3248662
   valkey: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
   rollout-extension: github.com/argoproj-labs/rollout-extension:0.4.5
 argo-rollouts:
