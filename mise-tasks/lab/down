@@ -1,8 +1,23 @@
 #!/usr/bin/env bash
-#MISE description="Back up, then delete the lab cluster; the backups, the CA and the keys in ~/.config stay"
+#MISE description="Wait for running promotions, back up, then delete the lab cluster; the backups, the CA and the keys in ~/.config stay"
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
+
+# A promotion that ends with the cluster leaves its pull request in gitops behind, which nobody finishes. One to staging
+# takes a minute or two; one to prod waits for a person.
+unfinished() {
+  kc get promotions.kargo.akuity.io --all-namespaces --output json |
+    jq --raw-output '.items[] | select(.status.phase | IN("Succeeded", "Failed", "Errored", "Aborted") | not) | "\(.metadata.namespace)/\(.spec.stage)"'
+}
+for _ in {1..30}; do
+  promotions="$(unfinished)"
+  [[ -n "${promotions}" ]] || break
+  echo "waiting for promotions: ${promotions//$'\n'/, }"
+  sleep 10
+done
+[[ -z "${promotions}" ]] ||
+  die "the cluster stays, because these promotions are not finished: ${promotions//$'\n'/, }. Merge their pull requests in gitops, or abort them in Argo CD, tab Pipeline. To delete it all the same: kind delete cluster --name ${CLUSTER}"
 
 "${ROOT}/mise-tasks/backup/now" ||
   die "the cluster stays, because what changed since the last backup would be lost. To delete it all the same: kind delete cluster --name ${CLUSTER}"
