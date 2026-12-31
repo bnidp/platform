@@ -10,3 +10,10 @@ providers:
     allowUiUpdates: false
     options:
       path: /etc/grafana/dashboards/platform
+  # The programs of VictoriaMetrics, by those who write them (dashboards/upstream/NOTICE). For administrators too: only their
+  # organization reads this file.
+  - name: upstream
+    folder: Monitoring itself
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/upstream

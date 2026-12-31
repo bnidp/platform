@@ -104,12 +104,16 @@ jobs:
           for check in operator metrics-kept alert-route separation; do
             mise run "check:$check"
           done
-      - name: Check that every alert has its section in the runbook
+      - name: Check that every alert has a runbook, and every section of ours an alert
         run: |
-          diff <(mise x -- yq '.spec.groups[].rules[] | (.alert | downcase)' components/alerting/rules.yaml | grep -v '^---$' | sort) \
-            <(sed -n 's/^### //p' docs/runbook.md | tr '[:upper:]' '[:lower:]' | sort)
-          diff <(mise x -- yq '.spec.groups[].rules[] | (.alert | downcase)' components/alerting/rules.yaml | grep -v '^---$' | sort) \
-            <(mise x -- yq '.spec.groups[].rules[].annotations.runbook' components/alerting/rules.yaml | grep -v '^---$' | sed 's/.*#//' | sort)
+          set -euo pipefail
+          links="$(mise x -- yq --no-doc 'explode(.) | .spec.groups[].rules[] | select(.alert) | .alert + " " + .annotations.runbook' components/alerting/{rules,kubernetes}.yaml)"
+          if grep --invert-match --extended-regexp ' https://(github\.com/bnidp/platform/blob/main/docs/runbook\.md#|runbooks\.prometheus-operator\.dev/runbooks/)' <<<"$links"; then
+            echo "::error::these alerts have no runbook"; exit 1
+          fi
+          # A team finds the section by the name of the alert (extensions/kargo/ui/src/model.ts).
+          diff <(sed -n 's/^[A-Za-z]* .*runbook\.md#//p' <<<"$links" | sort -u) \
+            <(sed -n 's/^### //p' docs/runbook.md | tr '[:upper:] ' '[:lower:]-' | sort)
       # Argo CD renders charts/app from git, so platform:pack cannot fill in its image.
       - name: Admission accepts the PostgreSQL that databases run, now and before this change
         run: |

@@ -40,7 +40,7 @@
       "type": "prometheus",
       "uid": "metrics"
      },
-     "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
+     "expr": "count(ALERTS{alertstate=\"firing\",alertname!=\"Watchdog\"}) or vector(0)",
      "legendFormat": "__auto",
      "range": false,
      "instant": true
@@ -79,6 +79,64 @@
     "x": 0,
     "y": 0,
     "w": 4,
+    "h": 4
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Alerting last heard",
+   "description": "An alert that always fires goes through vmalert and Alertmanager to a program that notes the time (components/watchdog). When this is red, no alert here means nothing.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "metrics"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "metrics"
+     },
+     "expr": "time() - max(watchdog_heard_timestamp_seconds)",
+     "legendFormat": "__auto",
+     "range": false,
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "value": null,
+        "color": "green"
+       },
+       {
+        "value": 300,
+        "color": "red"
+       }
+      ]
+     },
+     "noValue": "never"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   },
+   "id": 43,
+   "gridPos": {
+    "x": 4,
+    "y": 0,
+    "w": 3,
     "h": 4
    }
   },
@@ -133,9 +191,9 @@
    },
    "id": 2,
    "gridPos": {
-    "x": 4,
+    "x": 7,
     "y": 0,
-    "w": 4,
+    "w": 3,
     "h": 4
    }
   },
@@ -190,9 +248,9 @@
    },
    "id": 3,
    "gridPos": {
-    "x": 8,
+    "x": 10,
     "y": 0,
-    "w": 4,
+    "w": 3,
     "h": 4
    }
   },
@@ -247,9 +305,9 @@
    },
    "id": 4,
    "gridPos": {
-    "x": 12,
+    "x": 13,
     "y": 0,
-    "w": 4,
+    "w": 3,
     "h": 4
    }
   },
@@ -403,7 +461,7 @@
       "type": "prometheus",
       "uid": "metrics"
      },
-     "expr": "ALERTS{alertstate=\"firing\"}",
+     "expr": "ALERTS{alertstate=\"firing\",alertname!=\"Watchdog\"}",
      "legendFormat": "__auto",
      "range": false,
      "instant": true,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check that an alert travels from vmalert through Alertmanager to a receiver, with the real rules and route but without the lab"
+#MISE description="Check that an alert travels from vmalert through Alertmanager to a receiver, and that somebody notices when none does; without the lab"
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/lab.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/lab.sh"
@@ -15,10 +15,15 @@ components="${PROBE_DIR}/stage/components"
 # Two things differ from the lab: nothing waits, and the receiver, which is one that does nothing, gets an address.
 yq --inplace '(.spec.groups[].rules[] | select(.for)).for = "0s"' "${components}/alerting/rules.yaml"
 yq --inplace '.vmalert.spec.evaluationInterval = "1s"' "${components}/victoria-metrics/values.yaml"
-yq --inplace '.route.group_wait = "0s" | .receivers[].webhook_configs = [{"url": "http://receiver:8080/"}]' "${components}/victoria-metrics/receivers.yaml"
+yq --inplace '.route.group_wait = "0s" | (.receivers[] | select(.name == "grafana-only")).webhook_configs = [{"url": "http://receiver:8080/"}]
+  | .route.routes[0] += {"group_interval": "1s", "repeat_interval": "1s"}' "${components}/victoria-metrics/receivers.yaml"
+sed -i.before 's/^SILENCE = 300$/SILENCE = 15/' "${components}/watchdog/watchdog.py"
+grep --quiet '^SILENCE = 15$' "${components}/watchdog/watchdog.py" || die "watchdog.py has no line SILENCE = 300"
 start_operator "$(objects victoria-metrics Secret)" "$(objects alerting VMRule)"
 
 probe_start receiver --volume "${ROOT}/tests/probe:/probe:ro" --entrypoint /venv/bin/python3 "$(version barman-cloud.sidecar)" -u /probe/receiver.py
+probe_start "watchdog.${MONITORING}.svc" --publish 127.0.0.1::8080 --volume "${components}/watchdog:/watchdog:ro" \
+  --entrypoint /venv/bin/python3 "$(version barman-cloud.sidecar)" /watchdog/watchdog.py
 probe_start "vmsingle-platform.${MONITORING}.svc.cluster.local" --publish 127.0.0.1::8428 "$(version victoria-metrics.server)" -search.latencyOffset=0s
 store="$(probe_url vmsingle-platform 8428)"
 wait_until VictoriaMetrics curl --silent --fail "${store}/health"
@@ -47,3 +52,14 @@ alert="$(arrived)"
 jq --exit-status '.labels.team == "probe" and .labels.severity == "warning" and (.annotations.runbook | endswith("#canaryaborted"))
   and (.annotations.summary | contains("cart in probe-prod"))' <<<"${alert}" >/dev/null || die "the alert arrived without what the rule says: ${alert}"
 echo "CanaryAborted went from vmalert through Alertmanager to the receiver, with team, severity, summary and runbook"
+
+watchdog="$(probe_url watchdog 8080)"
+heard() { [[ "$(curl --silent --fail "${watchdog}/metrics")" == watchdog_heard_timestamp_seconds* ]]; }
+wait_until "the watchdog to hear from alerting" heard
+# As long as its silence, and it is still content: the alert comes again and again.
+sleep 16
+curl --silent --fail "${watchdog}/" >/dev/null || die "the watchdog barks while alerting works"
+docker stop "${PROBE}-vmalert" >/dev/null
+barks() { [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "${watchdog}/")" == 503 ]]; }
+wait_until "the watchdog to notice that vmalert is away" barks
+echo "the watchdog hears from alerting, and notices when vmalert stops"

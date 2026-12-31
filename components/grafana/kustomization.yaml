@@ -28,6 +28,18 @@ configMapGenerator:
     files:
       - dashboards/platform.json
       - dashboards/team.json
+  # Two, because one object may have 1 MiB.
+  - name: grafana-dashboards-metrics
+    namespace: grafana-system
+    files:
+      - dashboards/upstream/victoriametrics.json
+      - dashboards/upstream/vmalert.json
+      - dashboards/upstream/operator.json
+  - name: grafana-dashboards-logs
+    namespace: grafana-system
+    files:
+      - dashboards/upstream/victorialogs.json
+      - dashboards/upstream/victoriatraces.json
   - name: grafana-organizations
     namespace: grafana-system
     files: [organizations.py]

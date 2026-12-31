@@ -86,9 +86,9 @@ kube-state-metrics:
   metricAllowlist:
     - ^kube_daemonset_status_(desired_number_scheduled|number_ready)$
     - ^kube_deployment_(spec_replicas|status_replicas_available)$
-    - ^kube_horizontalpodautoscaler_(spec_max_replicas|status_current_replicas)$
+    - ^kube_horizontalpodautoscaler_(spec_(max|min)_replicas|status_(condition|current_replicas))$
     - ^kube_job_failed$
-    - ^kube_node_status_(allocatable|capacity|condition)$
+    - ^kube_node_(spec_unschedulable|status_(allocatable|capacity|condition))$
     - ^kube_persistentvolumeclaim_resource_requests_storage_bytes$
     - ^kube_pod_(info|labels|status_(phase|ready|reason))$
     - ^kube_pod_container_(resource_(limits|requests)|status_(last_terminated_reason|restarts_total|waiting_reason))$
@@ -163,6 +163,7 @@ prometheus-node-exporter:
     - --collector.disable-defaults
     - --collector.cpu
     - --collector.diskstats
+    - --collector.filefd
     - --collector.loadavg
     - --collector.meminfo
     - --collector.pressure

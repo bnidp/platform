@@ -1,0 +1,12 @@
+Dashboards of other projects, unchanged:
+
+  victoriametrics.json, vmalert.json  https://github.com/VictoriaMetrics/VictoriaMetrics, dashboards/, commit dc941f10a3c03c11f20aad378fb9d73b340ee0a9
+  victorialogs.json                   https://github.com/VictoriaMetrics/VictoriaLogs, dashboards/, commit 277116b9697f57246265606f5090b610eaf39fd3
+  victoriatraces.json                 https://github.com/VictoriaMetrics/VictoriaTraces, dashboards/, commit 4cf4e3c557041920c04b7036f1ce9201127ce668
+  operator.json                       https://github.com/VictoriaMetrics/operator, dashboards/, commit e854e18ae3137d0a4c5783c28370d4ea29133cbd
+
+Licence of all: Apache License, Version 2.0; the text is in LICENSE at the root of this repository.
+
+For a new version put the file of a newer commit here, and the commit above; `mise run check:metrics-kept` says which metrics it
+needs. The other dashboards of the chart are left out: those about Kubernetes and the node show what `platform.json` does, and need the names
+of all Secrets and ConfigMaps, or the network and the file systems of the node.

@@ -1,0 +1,21 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: watchdog
+  namespace: victoria-metrics-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: watchdog
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: vmalertmanager
+        - matchLabels:
+            app.kubernetes.io/name: vmsingle
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+  # It answers, and calls nobody.
+  egress:
+    - {}

@@ -8,6 +8,8 @@ set -euo pipefail
 
 # Alerts that may fire, and why nobody has to do something about the platform.
 expected="$(sed 's/ *#.*//' <<'EOF'
+KubeQuotaAlmostFull # a team that uses what it has
+KubeHpaMaxedOut # an app of a team that has much to do
 FixableVulnerability # an image of a team, which the team releases again
 EOF
 )"
@@ -16,9 +18,10 @@ forward victoria-metrics-system vmsingle-platform 8428
 ask() {
   curl --silent --show-error --fail --get "${FORWARDED}/api/v1/query" --data-urlencode "query=$1"
 }
-# Without vmalert nothing fires either.
-[[ "$(ask 'min(up{container="vmalert"})' | jq --raw-output '.data.result[0].value[1]')" == 1 ]] || die "vmalert is not up"
-firing="$(ask 'ALERTS{alertstate="firing"}')"
+# When alerting does not work nothing fires either.
+[[ "$(ask 'time() - max(watchdog_heard_timestamp_seconds) < bool 300' | jq --raw-output '.data.result[0].value[1]')" == 1 ]] ||
+  die "alerting does not work: docs/runbook.md, Watchdog"
+firing="$(ask 'ALERTS{alertstate="firing",alertname!="Watchdog"}')"
 unexpected="$(jq --raw-output --arg expected "${expected}" '($expected | split("\n")) as $expected | .data.result[].metric
   | select(.alertname | IN($expected[]) | not)
   | "  \(.alertname) \(.severity): \(del(.__name__, .alertname, .alertstate, .alertgroup, .severity) | to_entries | map("\(.key)=\(.value)") | join(" "))"' <<<"${firing}")"
