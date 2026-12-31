@@ -16,9 +16,6 @@ spec:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: vmsingle
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: victoria-metrics
-        - matchLabels:
             app.kubernetes.io/name: grafana-organizations
       toPorts:
         - ports:
