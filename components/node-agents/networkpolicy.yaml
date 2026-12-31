@@ -12,9 +12,6 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: vmsingle
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: victoria-metrics
       toPorts:
         - ports:
             - {port: "9100", protocol: TCP}
@@ -36,9 +33,6 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: vmsingle
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: victoria-metrics
       toPorts:
         - ports:
             - {port: "2020", protocol: TCP}

@@ -404,7 +404,8 @@ unknown path is counted with a fixed `route`, such as `unmatched`. No label may 
 make up, the method included. The histogram `http_request_duration_seconds` and the label `method` are in every
 template; more labels and metrics are welcome. A target with more than 5000 samples is not scraped.
 
-VictoriaMetrics scrapes the pods of tenant namespaces every 5 seconds and keeps 7 days. It sets
+VictoriaMetrics scrapes the pods of tenant namespaces every 5 seconds and keeps 7 days. The network policy `allow-metrics` of
+`charts/team` admits it; the one that `charts/app` makes names a store that is gone, and goes with the next change of that chart. It sets
 `namespace`, `pod`, `app`, `team`, `env` and `pod_template_hash`; the same label from an app becomes
 `exported_<label>`.
 

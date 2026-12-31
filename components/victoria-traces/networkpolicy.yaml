@@ -1,33 +1,3 @@
-# The port also accepts writes, without a login and for every tenant: only what is named here reaches it.
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata:
-  name: victoria-traces
-  namespace: victoria-traces-system
-spec:
-  endpointSelector:
-    matchLabels:
-      app.kubernetes.io/name: victoria-traces
-  ingress:
-    - fromEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: collector
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: vmauth-system
-            app.kubernetes.io/name: vmauth
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: vmsingle
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: victoria-metrics
-      toPorts:
-        - ports:
-            - {port: "10428", protocol: TCP}
-  # It answers, and calls nobody.
-  egress:
-    - {}
----
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -50,9 +20,6 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: victoria-metrics-system
             app.kubernetes.io/name: vmsingle
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: victoria-metrics-system
-            app.kubernetes.io/name: victoria-metrics
       toPorts:
         - ports:
             - {port: "8888", protocol: TCP}
@@ -73,7 +40,7 @@ spec:
         - ports:
             - {port: "53", protocol: ANY}
 ---
-# The same for the store that the operator makes.
+# The port also accepts writes, without a login and for every tenant: only what is named here reaches it.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

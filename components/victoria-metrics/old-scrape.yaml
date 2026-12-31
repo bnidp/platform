@@ -1,2 +1,0 @@
-# For the store of before, until it is removed: the same jobs.
-scrape_config_files: [/etc/victoria-metrics/jobs.yaml]

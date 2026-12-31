@@ -4,7 +4,6 @@ resources:
   - namespace.yaml
   - rbac.yaml
   - kubelet-ca.yaml
-  - victoria-metrics.yaml
   - helmrelease.yaml
   - networkpolicy.yaml
 components:
@@ -14,12 +13,6 @@ generatorOptions:
     # Flux fills in kubelet-ca.yaml only.
     kustomize.toolkit.fluxcd.io/substitute: disabled
 configMapGenerator:
-  - name: scrape-config
-    namespace: victoria-metrics-system
-    files: [scrape.yaml=old-scrape.yaml, jobs.yaml=scrape.yaml]
-    options: &same
-      # Always the same name, so that a change restarts nothing: it is read again.
-      disableNameSuffixHash: true
   - name: victoria-metrics-operator-values
     namespace: victoria-metrics-system
     files: [values.yaml=operator-values.yaml]
@@ -31,7 +24,9 @@ secretGenerator:
   - name: scrape-config
     namespace: victoria-metrics-system
     files: [scrape.yaml]
-    options: *same
+    options: &same
+      # Always the same name: the operator looks again every minute, and no pod restarts for it.
+      disableNameSuffixHash: true
   # The same: an address of a receiver would come from a file.
   - name: receivers
     namespace: victoria-metrics-system

@@ -1,41 +1,4 @@
-# The port also accepts writes and deletes, without a login: only what is named here reaches it.
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata:
-  name: victoria-metrics
-  namespace: victoria-metrics-system
-spec:
-  endpointSelector:
-    matchLabels:
-      app.kubernetes.io/name: victoria-metrics
-  ingress:
-    - fromEndpoints:
-        # Until it is removed: that it answers.
-        - matchLabels:
-            app.kubernetes.io/name: vmsingle
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: argo-rollouts-system
-            app.kubernetes.io/name: argo-rollouts
-        - matchLabels:
-            app.kubernetes.io/name: vmalert
-        - matchLabels:
-            app.kubernetes.io/name: vmauth
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: opencost-system
-            app.kubernetes.io/name: opencost
-        # It holds a team to its own app itself (extensions/kargo/bridge/observe.go).
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: argocd-system
-            app.kubernetes.io/name: kargo-bridge
-      toPorts:
-        - ports:
-            - {port: "8428", protocol: TCP}
-  # It scrapes in every namespace, on ports that the teams choose, and the kubelet and the API server. Nothing
-  # outside the cluster.
-  egress:
-    - toEntities: [cluster]
----
-# The same for the store that the operator makes, whose rules and proxy are next to it.
+# The port of a store also accepts writes and deletes, without a login: only what is named here reaches it.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -163,8 +126,6 @@ spec:
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: vmsingle
-        - matchLabels:
-            app.kubernetes.io/name: victoria-metrics
       toPorts:
         - ports:
             - {port: "8080", protocol: TCP}
