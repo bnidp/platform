@@ -89,10 +89,6 @@
       regex: proxy;envoy-gateway-system
       target_label: __metrics_path__
       replacement: /stats/prometheus
-    - source_labels: [__meta_kubernetes_pod_container_name, __meta_kubernetes_pod_container_port_name]
-      regex: fluent-bit;metrics
-      target_label: __metrics_path__
-      replacement: /api/v2/metrics/prometheus
     - source_labels: [__meta_kubernetes_namespace]
       target_label: namespace
     - source_labels: [__meta_kubernetes_pod_name]
@@ -147,9 +143,10 @@
         - trivy_(image_secret_info|image_secrets|image_vulnerabilities|medium_vulnerability_info|scan_failed|scan_timestamp_seconds|vulnerability_info)
         # what brings logs and traces
         - watchdog_heard_timestamp_seconds
-        - fluentbit_output_(dropped_records_total|errors_total|proc_records_total)
         - logs_dropped_lines_total
-        - otelcol_exporter_(enqueue_failed_spans|send_failed_spans)
+        - otelcol_exporter_(enqueue_failed|send_failed)_(log_records|spans)
+        - otelcol_exporter_queue_(capacity|size)
+        - otelcol_receiver_(accepted|failed|refused)_log_records
         - otelcol_processor_filter_spans_filtered
         - otelcol_processor_tail_sampling_(count_traces_sampled|sampling_trace_dropped_too_early|traces_dropped_too_large)
         - otelcol_receiver_(accepted|refused)_spans

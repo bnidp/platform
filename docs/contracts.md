@@ -430,31 +430,40 @@ quotas, Rollouts, Argo CD's applications, the routes of the gateway. So `team` i
 `scrape.yaml` is read without a restart, within two minutes, and refused when it is wrong. A new version restarts it,
 for about 15 seconds, which a [canary](#canary) does not notice.
 
-**Logs** of every container are in VictoriaLogs (`components/victoria-logs`), read from the files of the node by
-`components/node-agents`, which may read those files and nothing else there. JSON lines become
-fields, `message` is the text, and the time is when the line was written. **Events** of Kubernetes are next to them:
-Kubernetes itself forgets them after an hour.
-Both are kept for 7 days, or as many whole days as fit into 800 MiB, together for all.
+**Logs** of every container are in VictoriaLogs (`components/victoria-logs`), read from the files of the node by the OpenTelemetry Collector
+in `components/node-agents`, which may read those files and nothing else there. It is the program that takes the [traces](#traces), too.
+JSON lines become fields, `message` is the text, and the time is when the line was written. **Events** of Kubernetes come the same way and are
+next to them: Kubernetes itself forgets them after an hour. Both are kept for 7 days, or as many whole days as fit into 800 MiB, together for all.
+A restart of the collector, or of the store, neither loses a line nor brings one twice: how far it has read is on a volume.
 
 **A namespace has a budget for its logs**, so that one container that writes without end does not shorten the memory of
 all. A team's namespace may write 16 MiB at once and 8 MiB an hour after that, a namespace of the platform four times as much.
-A line counts 100 bytes more than it is long. When the budget is used up, lines of that namespace are dropped until it has filled up a
-little, whichever container wrote them; the other namespaces notice nothing. Every minute a line with `source` `budget` says for each
+A line counts as it goes to the store, with its names, some 200 bytes more than its text. When the budget is used up, lines of that namespace are dropped
+until it has filled up a little, whichever container wrote them; the other namespaces notice nothing. Every minute a line with `source` `budget` says for each
 container how many were dropped, `logs_dropped_lines_total` counts them per namespace, and the alert `LogsDropped` tells the
 team. That is what the collector has read: the kubelet throws files away at 50 MB per container, and what somebody writes faster than it
-reads is lost uncounted. The apps here write about 0.2 MiB an hour. 8 MiB are some 6 requests a second with a line each: an app
+reads is lost uncounted. The apps here write about 0.2 MiB an hour. 8 MiB are some 5 requests a second with a line each: an app
 with more traffic should not log every request.
+
+The budget is a program of ours next to the collector, `components/node-agents/budget.py`, through which the lines go to the store. ~~The collector
+itself~~ counts bytes for traces only. ~~A receiver for each team that reads slowly~~: a look at a file reads it to its end, however seldom
+(`max_batches` counts files, not bytes), so it limits nothing and only delays lines. ~~A limit in the store~~: VictoriaLogs has one for everything together. ~~A collector
+built by us~~ with such a processor would be one more thing to build at every version.
 
 | Query (LogsQL) | Finds |
 |---|---|
-| `{kubernetes.pod_namespace="shop-prod"}` | logs and events of a namespace |
-| `{kubernetes.pod_namespace="shop-prod"} kubernetes.app:=orders` | logs of an app |
-| `{kubernetes.pod_name="orders-…"}` | of one pod, also when it is gone or was restarted |
+| `{k8s.namespace.name="shop-prod"}` | logs and events of a namespace |
+| `{k8s.namespace.name="shop-prod"} service.name:="orders-prod"` | logs of an app |
+| `{k8s.pod.name="orders-…"}` | of one pod, also when it is gone or was restarted |
 | `{source="events"} type:=Warning` | events only |
-| `{kubernetes.pod_namespace="shop-prod"} source:=budget` | how many lines were dropped |
+| `{k8s.namespace.name="shop-prod"} source:=budget` | how many lines were dropped |
 
-The names of the namespace, the pod and the container come from the node. Fields that a container prints as
-`kubernetes…`, `_…` or `source` are left out: otherwise a team could write into the logs of another.
+**The names are those of OpenTelemetry**, the same in logs, events and traces: `k8s.namespace.name`, `k8s.pod.name`, `k8s.container.name`, and
+`service.name`, which is `<app>-<env>`. The first three come from the path of the file, which the kubelet chose, and `service.name` from the label of the pod. Fields that a
+container prints as `k8s…`, `kubernetes…`, `platform…`, `service…`, `_…` or `source` are left out, also nested ones: otherwise a team could write into the logs of
+another. ~~vlagent~~, the collector of VictoriaLogs, was tried (1.57.0) and lets that happen: with it a line that prints a field `kubernetes.pod_namespace`, flat or nested, is in the
+logs of the namespace that it names, and its setting `ignoreFields` removes the true names as well. The OpenTelemetry Collector does the same when it takes JSON apart without care;
+`mise run check:logs` tries 17 ways.
 
 **Who sees what.** People look at https://grafana.lab.localhost, signed in through Kanidm. A team sees the metrics,
 logs and events of its own three namespaces and Kargo project, platform admins see all, anybody else nothing. Not
@@ -465,7 +474,7 @@ and vmauth adds the filter of the team to the query, whatever the query says, or
 |---|---|
 | Which team | a scope in the token, `team_<team>`, that Kanidm gives to admins and viewers of the team. `platform:pack` writes scope and filter for every team of the catalog |
 | Metrics | `extra_label=team=<team>` |
-| Logs and events | `extra_stream_filters={kubernetes.pod_namespace=~"<team>(-(staging\|prod\|preview))?"}` |
+| Logs and events | `extra_stream_filters={k8s.namespace.name=~"<team>(-(staging\|prod\|preview))?"}` |
 | Traces | a tenant of their own in the store: `AccountID`, set by vmauth |
 | Paths | only those that read, by name. Nobody writes, deletes or exports from there |
 | How much | 4 queries of a team at a time; more wait, so that no team takes the stores from the others. VictoriaLogs runs two at a time for all, and refuses one that needs more than 48 MB: ask for less time or fewer groups |
@@ -487,7 +496,7 @@ network policies name each caller.
 `http://vlsingle-platform.victoria-metrics-system.svc:9428`, Jaeger's API for traces `http://vtsingle-platform.victoria-metrics-system.svc:10428/select/jaeger`. A new caller needs a line in the network policy of the store.
 If it answers teams it has to add the filters above itself, from an identity that it has checked.
 
-**Checks that can be run again.** The first four run in CI too, with containers of their own and the configuration of this repository, and
+**Checks that can be run again.** The first five run in CI too, with containers of their own and the configuration of this repository, and
 touch no cluster. The others only read the lab. `mise run check:<name>`:
 
 | | Checks |
@@ -495,14 +504,14 @@ touch no cluster. The others only read the lab. `mise run check:<name>`:
 | `operator` | An API server with the full schemas accepts our objects, the operator can use them, and VictoriaMetrics, vmalert and Alertmanager accept what it makes of them. `alert-route` and `separation` run on what it makes, too |
 | `separation` | A pod of one team cannot write into the traces of another, whatever it says about itself. A member of one team gets nothing of another through vmauth and `kargo-bridge`: queries, subqueries, arguments and headers that try, paths that are not listed, and tokens that are expired, unsigned, signed by somebody else, for another audience or without a team. Most requests are made as an admin as well, who must get the data by them. **Whoever changes the filters, or what the bridge asks, adds what it could give away** |
 | `alert-route` | A real rule fires and arrives at a receiver, through vmalert and Alertmanager with their real rules and route, and the watchdog notices when vmalert stops. Only the waiting times and the address of the receiver are the test's |
+| `logs` | What a container prints never gets into the logs of another team, whatever it says about itself. No secret after `token=`, and no event with a link to set a password, is stored. No line is lost or comes twice when the collector, the budget or the store restarts, a file is put aside or a pod is gone. A flood of one team costs the others nothing |
 | `metrics-kept` | `scrape.yaml` keeps every metric that a dashboard, an alert or the tab in Argo CD asks for |
 | `metrics` | All of them, and those of the canary, are in the store. The script lists the few that are there only when something is wrong |
 | `alerts` | No alert fires but those that the script lists, with the reason |
 
 **Alerts** are VMRules in `components/alerting`: ours in `rules.yaml`, and in `kubernetes.yaml` those that the chart would bring and that make
 sense on one node of kind. Where both said the same, ours stayed: `components/alerting/NOTICE` lists what was left out and why. Each has a section in the [runbook](runbook.md) or links to that of its
-authors. vmalert
-evaluates them and Alertmanager groups and silences them. A team sees its own by the label `team`, platform admins see all
+authors. vmalert evaluates them and Alertmanager groups and silences them. A team sees its own by the label `team`, platform admins see all
 and may silence them. Where they are sent is a setting, `components/victoria-metrics/receivers.yaml`: in this lab nowhere.
 
 **Who watches the alerts.** One alert, `Watchdog`, always fires. Alertmanager sends it every minute to `components/watchdog`, a small program that belongs to
@@ -512,7 +521,7 @@ Platform. Nothing leaves the cluster. When the whole cluster stands still nobody
 **Secrets in logs.** Kaniop writes a link into an event, `TokenCreated` of a `KanidmPersonAccount`, with which anybody
 who has it sets the password of that person. A policy (`components/kaniop/events-policy.yaml`) replaces the text before
 Kubernetes stores the event, so nobody can read the link there, and the collector drops these events too. In every other event and log line
-what follows `token=` is replaced by `REDACTED`. That is a net for accidents: a program that logs a secret in
+what follows `token=` is replaced by `REDACTED`, before anything else is done with it. That is a net for accidents: a program that logs a secret in
 another form is not caught, so an app must log none (Behaviour, Logs).
 
 **Lost with the cluster.** `lab:down` keeps no metrics, logs, traces, events or silences. `lab:up` starts them empty.
@@ -529,7 +538,6 @@ its 27 kinds, and what is made of them.
 | Logs and events | VLSingle | `components/victoria-logs` |
 | Traces | VTSingle | `components/victoria-traces` |
 | Who reads what | VMAuth, and VMUsers that `platform:pack` makes for every team | `components/vmauth` |
-
 
 | | |
 |---|---|

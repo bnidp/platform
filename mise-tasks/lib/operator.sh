@@ -30,7 +30,8 @@ start_api() {
   echo 'probe,probe,probe,"system:masters"' >"${PROBE_DIR}/tokens.csv"
   chmod a+r "${PROBE_DIR}"/{accounts.key,tokens.csv}
   probe_start etcd "$(version checks.etcd)" etcd --data-dir=/tmp/etcd --listen-client-urls=http://0.0.0.0:2379 --advertise-client-urls=http://etcd:2379
-  probe_start api --publish 127.0.0.1::6443 --volume "${PROBE_DIR}/accounts.key:/accounts.key:ro" \
+  # `kubernetes` is a name in its certificate.
+  probe_start api --network-alias kubernetes --publish 127.0.0.1::6443 --volume "${PROBE_DIR}/accounts.key:/accounts.key:ro" \
     --volume "${PROBE_DIR}/tokens.csv:/tokens.csv:ro" \
     "$(version checks.apiserver)" kube-apiserver --etcd-servers=http://etcd:2379 --cert-dir=/tmp/certificates --token-auth-file=/tokens.csv \
     --service-account-issuer=https://kubernetes.default.svc --service-account-key-file=/accounts.key --service-account-signing-key-file=/accounts.key \

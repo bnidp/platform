@@ -1845,7 +1845,7 @@
      },
      "editorMode": "code",
      "queryType": "instant",
-     "expr": "{source=\"events\"} type:=Warning kubernetes.pod_namespace:~\"-system$\"",
+     "expr": "{source=\"events\"} type:=Warning k8s.namespace.name:~\"-system$\"",
      "maxLines": 200
     }
    ],
@@ -1881,7 +1881,7 @@
      },
      "editorMode": "code",
      "queryType": "instant",
-     "expr": "{kubernetes.pod_namespace=~\".+-system\"} level:~\"(?i)^(error|fatal|panic)$\"",
+     "expr": "{k8s.namespace.name=~\".+-system\"} level:~\"(?i)^(error|fatal|panic)$\"",
      "maxLines": 200
     }
    ],

@@ -1,0 +1,157 @@
+# Reads the logs of every container on the node, and the events of Kubernetes, and hands them to budget.py next to it, which writes them
+# to VictoriaLogs.
+#
+# WHOSE A LINE IS DECIDES THE PATH OF ITS FILE, which the kubelet chose: from it come the namespace, the pod and the container, and a team
+# sees the logs of its namespaces by them. So what a container prints must never replace them. Its JSON becomes fields of the
+# line, nested ones flattened, and every field that looks like one of ours is thrown away. `mise run check:logs` tries it.
+extensions:
+  # How far each file has been read, up to which event, and what the store has not taken yet. Without it a new pod sends all
+  # logs of the node again.
+  file_storage:
+    directory: /state
+    timeout: 10s
+    compaction: {on_start: true, directory: /state}
+  health_check: {endpoint: 0.0.0.0:13133}
+
+receivers:
+  file_log:
+    # The second is a file that the kubelet has just put aside, and that may have an end that was not read yet. Packed ones were read.
+    include: [/var/log/pods/*/*/*.log, /var/log/pods/*/*/*.log.*]
+    exclude: [/var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
+    start_at: beginning
+    include_file_name: false
+    include_file_path: true
+    poll_interval: 1s
+    # The parts of a long line end anywhere.
+    preserve_trailing_whitespaces: true
+    storage: file_storage
+    # When nothing takes them, it waits, and the lines stay in the files.
+    retry_on_failure: {enabled: true, max_elapsed_time: 0s}
+    operators:
+      # The names from the path, the time of the runtime, and the parts of a long line together.
+      - {type: container, format: containerd, max_log_size: 131072}
+  # Kubernetes forgets its events after an hour.
+  k8s_objects:
+    storage: file_storage
+    # At its start those that it has not seen yet, however long it was away.
+    include_initial_state: true
+    objects:
+      - {name: events, group: "", mode: watch, exclude_watch_type: [DELETED]}
+
+processors:
+  # Makes the receivers wait before the kernel ends this.
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+    spike_limit_mib: 40
+  transform/line:
+    error_mode: propagate
+    log_statements:
+      - context: log
+        statements:
+          # Some programs log the addresses they are asked for, and a link to set a password has its secret there. Before the
+          # line is taken apart, so in every field of it.
+          - replace_pattern(log.body, "(?i)(token=)[^\\s&\"'\\\\]+", "$${1}REDACTED")
+          # What the receiver says about the file.
+          - keep_matching_keys(log.attributes, "^$")
+      # What is no JSON stays as it is, without a word about it.
+      - context: log
+        error_mode: silent
+        statements:
+          - merge_maps(log.attributes, ParseJSON(log.body), "upsert") where IsMatch(log.body, "^\\s*[{]")
+      - context: log
+        statements:
+          - flatten(log.attributes)
+          - delete_matching_keys(log.attributes, "^((k8s|kubernetes|platform|service)([.].*)?|_.*|source)$")
+          - set(log.body, log.attributes["msg"]) where IsString(log.attributes["msg"])
+          - set(log.body, log.attributes["message"]) where IsString(log.attributes["message"])
+          - delete_key(log.attributes, "msg")
+          - delete_key(log.attributes, "message")
+          # The time at which the container runtime got the line is used.
+          - delete_key(log.attributes, "timestamp")
+  k8s_attributes:
+    # Otherwise the first lines after a restart would not know their app. Without the API server it starts again and again
+    # until it answers; the lines wait in the files.
+    wait_for_metadata: true
+    wait_for_metadata_timeout: 60s
+    filter:
+      node_from_env_var: NODE_NAME
+      labels:
+        - {key: platform.bnidp.io/app, op: exists}
+    pod_association:
+      - sources:
+          - {from: resource_attribute, name: k8s.pod.uid}
+    extract:
+      metadata: []
+      labels:
+        - {tag_name: platform.app, key: platform.bnidp.io/app, from: pod}
+  transform/names:
+    error_mode: propagate
+    log_statements:
+      - context: resource
+        statements:
+          # The same name as in a trace: <app>-<env>.
+          - set(resource.attributes["service.name"], Concat([resource.attributes["platform.app"], ExtractPatterns(resource.attributes["k8s.namespace.name"], "-(?P<env>staging|prod|preview)$$")["env"]], "-")) where resource.attributes["platform.app"] != nil and IsMatch(resource.attributes["k8s.namespace.name"], "-(staging|prod|preview)$$")
+          - keep_keys(resource.attributes, ["k8s.namespace.name", "k8s.pod.name", "k8s.container.name", "service.name"])
+  filter/events:
+    error_mode: propagate
+    log_conditions:
+      # Kaniop writes a link into this event with which anybody can set the password of the person.
+      - log.body["object"]["reason"] == "TokenCreated" and IsMatch(log.body["object"]["involvedObject"]["apiVersion"], "^kaniop[.]rs/")
+  transform/events:
+    error_mode: propagate
+    log_statements:
+      - context: log
+        statements:
+          - set(log.cache, log.body["object"])
+          - set(resource.attributes["k8s.namespace.name"], log.cache["metadata"]["namespace"])
+          - set(resource.attributes["k8s.pod.name"], log.cache["involvedObject"]["name"]) where log.cache["involvedObject"]["kind"] == "Pod"
+          - set(resource.attributes["source"], "events")
+          - keep_keys(resource.attributes, ["k8s.namespace.name", "k8s.pod.name", "source"])
+          - keep_matching_keys(log.attributes, "^$")
+          - set(log.attributes["type"], log.cache["type"])
+          - set(log.attributes["reason"], log.cache["reason"])
+          - set(log.attributes["count"], log.cache["count"]) where log.cache["count"] != nil
+          - set(log.attributes["component"], log.cache["reportingComponent"]) where log.cache["reportingComponent"] != nil
+          - set(log.attributes["component"], log.cache["source"]["component"]) where log.cache["source"]["component"] != nil
+          - set(log.attributes["object"], Concat([log.cache["involvedObject"]["kind"], log.cache["involvedObject"]["name"]], "/"))
+          - set(log.time, log.observed_time)
+          - set(log.time, Time(log.cache["lastTimestamp"], "%Y-%m-%dT%H:%M:%SZ")) where log.cache["lastTimestamp"] != nil
+          - set(log.body, "") where log.cache["message"] == nil
+          - set(log.body, log.cache["message"]) where log.cache["message"] != nil
+          # A second barrier, for a link in any other event.
+          - replace_pattern(log.body, "(?i)(token=)[^\\s&\"'\\\\]+", "$${1}REDACTED")
+
+exporters:
+  otlp_http:
+    endpoint: http://127.0.0.1:4318
+    encoding: json
+    compression: none
+    timeout: 60s
+    sending_queue:
+      storage: file_storage
+      sizer: bytes
+      # As much as fits: the store may be away for an upgrade. Then the receivers wait.
+      queue_size: 104857600
+      block_on_overflow: true
+      num_consumers: 1
+      batch: {sizer: bytes, flush_timeout: 1s, min_size: 262144, max_size: 2097152}
+    # As long as it takes.
+    retry_on_failure: {max_elapsed_time: 0s, max_interval: 10s}
+
+service:
+  extensions: [file_storage, health_check]
+  telemetry:
+    logs: {level: warn, encoding: json}
+    metrics:
+      readers:
+        - pull: {exporter: {prometheus: {host: 0.0.0.0, port: 8888}}}
+  pipelines:
+    logs/files:
+      receivers: [file_log]
+      processors: [memory_limiter, transform/line, k8s_attributes, transform/names]
+      exporters: [otlp_http]
+    logs/events:
+      receivers: [k8s_objects]
+      processors: [memory_limiter, filter/events, transform/events]
+      exporters: [otlp_http]

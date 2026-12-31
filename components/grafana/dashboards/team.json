@@ -1368,7 +1368,7 @@
      },
      "editorMode": "code",
      "queryType": "instant",
-     "expr": "{kubernetes.pod_namespace=\"$team-$env\"} kubernetes.app:=\"$app\" $search",
+     "expr": "{k8s.namespace.name=\"$team-$env\"} service.name:=\"$app-$env\" $search",
      "maxLines": 200
     }
    ],
@@ -1404,7 +1404,7 @@
      },
      "editorMode": "code",
      "queryType": "instant",
-     "expr": "{source=\"events\",kubernetes.pod_namespace=\"$team-$env\"} object:~\"/$app(-|$$)\"",
+     "expr": "{source=\"events\",k8s.namespace.name=\"$team-$env\"} object:~\"/$app(-|$$)\"",
      "maxLines": 200
     }
    ],

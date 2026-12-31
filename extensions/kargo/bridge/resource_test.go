@@ -18,14 +18,14 @@ func TestAResourceNarrowsAndNeverWidens(t *testing.T) {
 		app        string
 		charts     int
 	}{
-		"a Rollout":        {"Rollout", "shop", `shop-[2456789bcdfghjklmnpqrstvwxz]+-[2456789bcdfghjklmnpqrstvwxz]{5}`, `kubernetes.app:="shop"`, 9},
-		"a ReplicaSet":     {"ReplicaSet", "shop-6d5c", `shop-6d5c-[2456789bcdfghjklmnpqrstvwxz]{5}`, `kubernetes.app:="shop"`, 9},
-		"a StatefulSet":    {"StatefulSet", "shop", `shop-[0-9]+`, `kubernetes.app:="shop"`, 9},
-		"a CronJob":        {"CronJob", "shop", `shop-[0-9]+-[2456789bcdfghjklmnpqrstvwxz]{5}`, `kubernetes.app:="shop"`, 6},
-		"a Job of a hook":  {"Job", "shop-migrate", `shop-migrate-[2456789bcdfghjklmnpqrstvwxz]{5}`, `kubernetes.app:="shop"`, 6},
-		"a Pod":            {"Pod", "shop-6d5c-bcdfg", `shop-6d5c-bcdfg`, `kubernetes.app:="shop"`, 9},
-		"a database":       {"Cluster", "shop-db", `shop-db-[0-9]+`, `kubernetes.app:in("shop","")`, 6},
-		"a database's Pod": {"Pod", "shop-db-1", `shop-db-1`, `kubernetes.app:in("shop","")`, 9},
+		"a Rollout":        {"Rollout", "shop", `shop-[2456789bcdfghjklmnpqrstvwxz]+-[2456789bcdfghjklmnpqrstvwxz]{5}`, `service.name:="shop-staging"`, 9},
+		"a ReplicaSet":     {"ReplicaSet", "shop-6d5c", `shop-6d5c-[2456789bcdfghjklmnpqrstvwxz]{5}`, `service.name:="shop-staging"`, 9},
+		"a StatefulSet":    {"StatefulSet", "shop", `shop-[0-9]+`, `service.name:="shop-staging"`, 9},
+		"a CronJob":        {"CronJob", "shop", `shop-[0-9]+-[2456789bcdfghjklmnpqrstvwxz]{5}`, `service.name:="shop-staging"`, 6},
+		"a Job of a hook":  {"Job", "shop-migrate", `shop-migrate-[2456789bcdfghjklmnpqrstvwxz]{5}`, `service.name:="shop-staging"`, 6},
+		"a Pod":            {"Pod", "shop-6d5c-bcdfg", `shop-6d5c-bcdfg`, `service.name:="shop-staging"`, 9},
+		"a database":       {"Cluster", "shop-db", `shop-db-[0-9]+`, `service.name:in("shop-staging","")`, 6},
+		"a database's Pod": {"Pod", "shop-db-1", `shop-db-1`, `service.name:in("shop-staging","")`, 9},
 
 		"the Rollout of the other app":         {"Rollout", "shop-api", "", "", 0},
 		"its ReplicaSet":                       {"ReplicaSet", "shop-api-6d5c", "", "", 0},
@@ -72,7 +72,7 @@ func TestAResourceNarrowsAndNeverWidens(t *testing.T) {
 						t.Errorf("got cost by %s", last)
 					}
 				case "/app/logs":
-					if want := `{kubernetes.pod_namespace="team-a-staging"} ` + test.app + ` kubernetes.pod_name:~"^(` + test.pods + `)$"`; last != want {
+					if want := `{k8s.namespace.name="team-a-staging"} ` + test.app + ` k8s.pod.name:~"^(` + test.pods + `)$"`; last != want {
 						t.Errorf("got %s, want %s", last, want)
 					}
 				case "/app/events":
@@ -93,7 +93,7 @@ func TestATextIsOnlyAText(t *testing.T) {
 		"words":                     {"logs", "Order 17", "", ` *:~"(?i)Order 17"`},
 		"an operator":               {"logs", "x or *", "", ` *:~"(?i)x or \\*"`},
 		"a pipe":                    {"logs", `" | delete`, "", ` *:~"(?i)\" \\| delete"`},
-		"a field and a subquery":    {"logs", `x" kubernetes.pod_namespace:in({a="b"} | fields c)`, "", ` *:~"(?i)x\" kubernetes\\.pod_namespace:in\\(\\{a=\"b\"\\} \\| fields c\\)"`},
+		"a field and a subquery":    {"logs", `x" k8s.namespace.name:in({a="b"} | fields c)`, "", ` *:~"(?i)x\" k8s\\.namespace\\.name:in\\(\\{a=\"b\"\\} \\| fields c\\)"`},
 		"a backslash before quotes": {"logs", `\" or *`, "", ` *:~"(?i)\\\\\" or \\*"`},
 		"warnings":                  {"logs", "x", "warning", ` level:~"(?i)^(warn|warning|err|error|crit|critical|fatal|panic|alert|emerg|emergency)$" *:~"(?i)x"`},
 		"warnings of Kubernetes":    {"events", "", "warning", ` type:="Warning"`},

@@ -1,11 +1,5 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - namespace.yaml
   - vlsingle.yaml
-  - events.yaml
   - networkpolicy.yaml
-configMapGenerator:
-  - name: events-config
-    namespace: victoria-logs-system
-    files: [fluent-bit.yaml]

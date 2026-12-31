@@ -17,11 +17,14 @@ probe_begin() {
 }
 
 probe_end() {
-  local containers
+  local containers volumes
   containers="$(docker ps --all --quiet --filter "label=${PROBE}")"
   # shellcheck disable=SC2086 # one ID per word
   [[ -z "${containers}" ]] || docker rm --force ${containers} >/dev/null
   docker network rm "${PROBE}" >/dev/null || true
+  volumes="$(docker volume ls --quiet --filter "name=^${PROBE}-")"
+  # shellcheck disable=SC2086 # one name per word
+  [[ -z "${volumes}" ]] || docker volume rm ${volumes} >/dev/null
   rm -rf "${PROBE_DIR:?}"
 }
 
